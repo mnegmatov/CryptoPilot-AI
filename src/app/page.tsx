@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { BacktestView } from "@/components/backtest/BacktestView";
 import { BreakoutPaperView } from "@/components/breakout-paper/BreakoutPaperView";
 import { Header } from "@/components/layout/Header";
+import { MLLabView } from "@/components/ml-lab/MLLabView";
 import { PaperTradingView } from "@/components/paper/PaperTradingView";
 import { CommandPalette } from "@/components/terminal/CommandPalette";
 import { SignalDossier } from "@/components/terminal/SignalDossier";
@@ -14,7 +15,21 @@ import { WatchlistAsset } from "@/core/data/market-feed";
 import { Candle, MarketContextData, Timeframe, TradingSignal } from "@/core/types";
 
 export default function TerminalPage() {
-  const [activeTab, setActiveTab] = useState<"terminal" | "backtest" | "paper" | "breakout-paper">("terminal");
+  const [activeTab, setActiveTab] = useState<"terminal" | "backtest" | "paper" | "breakout-paper" | "ml-lab">("terminal");
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const tabParam = params.get("tab");
+    if (
+      tabParam === "terminal" ||
+      tabParam === "backtest" ||
+      tabParam === "paper" ||
+      tabParam === "breakout-paper" ||
+      tabParam === "ml-lab"
+    ) {
+      setActiveTab(tabParam);
+    }
+  }, []);
   const [selectedSymbol, setSelectedSymbol] = useState("BTCUSDT");
   const [timeframe, setTimeframe] = useState<Timeframe>("1h");
   const [mobileSection, setMobileSection] = useState<"chart" | "watchlist" | "signal">("chart");
@@ -369,6 +384,7 @@ export default function TerminalPage() {
 
         {activeTab === "paper" && <PaperTradingView />}
         {activeTab === "breakout-paper" && <BreakoutPaperView />}
+        {activeTab === "ml-lab" && <MLLabView />}
       </main>
 
       {/* ⌘K Command Palette */}

@@ -1,0 +1,941 @@
+[
+  {
+    "experiment_id": "ETHUSDT_LR_01",
+    "symbol": "ETHUSDT",
+    "model": "Linear Regression",
+    "hyperparameters": {
+      "feature_set": "lags_only",
+      "lag_window": 3,
+      "num_features": 4
+    },
+    "val_mae": 7.7209,
+    "val_rmse": 12.7972,
+    "val_directional_accuracy": 48.81,
+    "training_time_sec": 0.0014,
+    "status": "ok",
+    "error": "",
+    "selected": true,
+    "selection_reason": "Lowest validation MAE (7.7209) and RMSE (12.7972) across 9 feature/lag trials."
+  },
+  {
+    "experiment_id": "ETHUSDT_LR_02",
+    "symbol": "ETHUSDT",
+    "model": "Linear Regression",
+    "hyperparameters": {
+      "feature_set": "lags_only",
+      "lag_window": 6,
+      "num_features": 5
+    },
+    "val_mae": 7.7261,
+    "val_rmse": 12.8159,
+    "val_directional_accuracy": 48.74,
+    "training_time_sec": 0.0009,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_LR_03",
+    "symbol": "ETHUSDT",
+    "model": "Linear Regression",
+    "hyperparameters": {
+      "feature_set": "lags_only",
+      "lag_window": 12,
+      "num_features": 6
+    },
+    "val_mae": 7.7214,
+    "val_rmse": 12.8142,
+    "val_directional_accuracy": 49.18,
+    "training_time_sec": 0.0009,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_LR_04",
+    "symbol": "ETHUSDT",
+    "model": "Linear Regression",
+    "hyperparameters": {
+      "feature_set": "lags_only",
+      "lag_window": 24,
+      "num_features": 7
+    },
+    "val_mae": 7.7211,
+    "val_rmse": 12.8072,
+    "val_directional_accuracy": 50.22,
+    "training_time_sec": 0.001,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_LR_05",
+    "symbol": "ETHUSDT",
+    "model": "Linear Regression",
+    "hyperparameters": {
+      "feature_set": "ohlcv_technical",
+      "lag_window": 24,
+      "num_features": 17
+    },
+    "val_mae": 7.7554,
+    "val_rmse": 12.7584,
+    "val_directional_accuracy": 46.88,
+    "training_time_sec": 0.002,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_LR_06",
+    "symbol": "ETHUSDT",
+    "model": "Linear Regression",
+    "hyperparameters": {
+      "feature_set": "full",
+      "lag_window": 3,
+      "num_features": 36
+    },
+    "val_mae": 7.7526,
+    "val_rmse": 12.7019,
+    "val_directional_accuracy": 48.07,
+    "training_time_sec": 0.0037,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_LR_07",
+    "symbol": "ETHUSDT",
+    "model": "Linear Regression",
+    "hyperparameters": {
+      "feature_set": "full",
+      "lag_window": 6,
+      "num_features": 37
+    },
+    "val_mae": 7.7509,
+    "val_rmse": 12.6909,
+    "val_directional_accuracy": 47.84,
+    "training_time_sec": 0.0038,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_LR_08",
+    "symbol": "ETHUSDT",
+    "model": "Linear Regression",
+    "hyperparameters": {
+      "feature_set": "full",
+      "lag_window": 12,
+      "num_features": 38
+    },
+    "val_mae": 7.7493,
+    "val_rmse": 12.6866,
+    "val_directional_accuracy": 47.99,
+    "training_time_sec": 0.0038,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_LR_09",
+    "symbol": "ETHUSDT",
+    "model": "Linear Regression",
+    "hyperparameters": {
+      "feature_set": "full",
+      "lag_window": 24,
+      "num_features": 39
+    },
+    "val_mae": 7.7513,
+    "val_rmse": 12.6842,
+    "val_directional_accuracy": 47.54,
+    "training_time_sec": 0.0038,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_01",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 100,
+      "max_depth": 6,
+      "min_samples_leaf": 2,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.7293,
+    "val_rmse": 12.8209,
+    "val_directional_accuracy": 48.96,
+    "training_time_sec": 0.1632,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_02",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 100,
+      "max_depth": 6,
+      "min_samples_leaf": 5,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.7243,
+    "val_rmse": 12.8323,
+    "val_directional_accuracy": 48.74,
+    "training_time_sec": 0.1608,
+    "status": "ok",
+    "error": "",
+    "selected": true,
+    "selection_reason": "Lowest validation MAE (7.7243) and RMSE (12.8323) across 27 tree configurations."
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_03",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 100,
+      "max_depth": 6,
+      "min_samples_leaf": 10,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.7286,
+    "val_rmse": 12.8304,
+    "val_directional_accuracy": 49.4,
+    "training_time_sec": 0.1641,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_04",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 100,
+      "max_depth": 10,
+      "min_samples_leaf": 2,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.7422,
+    "val_rmse": 12.8372,
+    "val_directional_accuracy": 48.44,
+    "training_time_sec": 0.2484,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_05",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 100,
+      "max_depth": 10,
+      "min_samples_leaf": 5,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.7451,
+    "val_rmse": 12.8532,
+    "val_directional_accuracy": 49.55,
+    "training_time_sec": 0.232,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_06",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 100,
+      "max_depth": 10,
+      "min_samples_leaf": 10,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.7587,
+    "val_rmse": 12.8948,
+    "val_directional_accuracy": 48.81,
+    "training_time_sec": 0.231,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_07",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 100,
+      "max_depth": 14,
+      "min_samples_leaf": 2,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.7884,
+    "val_rmse": 12.9377,
+    "val_directional_accuracy": 49.18,
+    "training_time_sec": 0.3307,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_08",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 100,
+      "max_depth": 14,
+      "min_samples_leaf": 5,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.7522,
+    "val_rmse": 12.8976,
+    "val_directional_accuracy": 50.15,
+    "training_time_sec": 0.3162,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_09",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 100,
+      "max_depth": 14,
+      "min_samples_leaf": 10,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.7611,
+    "val_rmse": 12.9255,
+    "val_directional_accuracy": 51.04,
+    "training_time_sec": 0.3159,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_10",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 200,
+      "max_depth": 6,
+      "min_samples_leaf": 2,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.7277,
+    "val_rmse": 12.8175,
+    "val_directional_accuracy": 48.96,
+    "training_time_sec": 0.3301,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_11",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 200,
+      "max_depth": 6,
+      "min_samples_leaf": 5,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.7272,
+    "val_rmse": 12.8387,
+    "val_directional_accuracy": 49.18,
+    "training_time_sec": 0.3123,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_12",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 200,
+      "max_depth": 6,
+      "min_samples_leaf": 10,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.7293,
+    "val_rmse": 12.8465,
+    "val_directional_accuracy": 48.81,
+    "training_time_sec": 0.305,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_13",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 200,
+      "max_depth": 10,
+      "min_samples_leaf": 2,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.7436,
+    "val_rmse": 12.8465,
+    "val_directional_accuracy": 48.66,
+    "training_time_sec": 0.4812,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_14",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 200,
+      "max_depth": 10,
+      "min_samples_leaf": 5,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.7427,
+    "val_rmse": 12.8535,
+    "val_directional_accuracy": 49.48,
+    "training_time_sec": 0.4844,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_15",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 200,
+      "max_depth": 10,
+      "min_samples_leaf": 10,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.7539,
+    "val_rmse": 12.9026,
+    "val_directional_accuracy": 49.11,
+    "training_time_sec": 0.4731,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_16",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 200,
+      "max_depth": 14,
+      "min_samples_leaf": 2,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.775,
+    "val_rmse": 12.92,
+    "val_directional_accuracy": 49.63,
+    "training_time_sec": 0.6455,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_17",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 200,
+      "max_depth": 14,
+      "min_samples_leaf": 5,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.7605,
+    "val_rmse": 12.914,
+    "val_directional_accuracy": 50.0,
+    "training_time_sec": 0.6152,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_18",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 200,
+      "max_depth": 14,
+      "min_samples_leaf": 10,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.7595,
+    "val_rmse": 12.9296,
+    "val_directional_accuracy": 50.67,
+    "training_time_sec": 0.5929,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_19",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 300,
+      "max_depth": 6,
+      "min_samples_leaf": 2,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.726,
+    "val_rmse": 12.8167,
+    "val_directional_accuracy": 49.26,
+    "training_time_sec": 0.4616,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_20",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 300,
+      "max_depth": 6,
+      "min_samples_leaf": 5,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.7249,
+    "val_rmse": 12.8302,
+    "val_directional_accuracy": 49.93,
+    "training_time_sec": 0.4703,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_21",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 300,
+      "max_depth": 6,
+      "min_samples_leaf": 10,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.7263,
+    "val_rmse": 12.8443,
+    "val_directional_accuracy": 49.48,
+    "training_time_sec": 0.4631,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_22",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 300,
+      "max_depth": 10,
+      "min_samples_leaf": 2,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.7438,
+    "val_rmse": 12.852,
+    "val_directional_accuracy": 49.18,
+    "training_time_sec": 0.7051,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_23",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 300,
+      "max_depth": 10,
+      "min_samples_leaf": 5,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.7402,
+    "val_rmse": 12.8556,
+    "val_directional_accuracy": 49.93,
+    "training_time_sec": 0.709,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_24",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 300,
+      "max_depth": 10,
+      "min_samples_leaf": 10,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.742,
+    "val_rmse": 12.8927,
+    "val_directional_accuracy": 49.7,
+    "training_time_sec": 0.7096,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_25",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 300,
+      "max_depth": 14,
+      "min_samples_leaf": 2,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.7672,
+    "val_rmse": 12.8914,
+    "val_directional_accuracy": 50.22,
+    "training_time_sec": 0.9721,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_26",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 300,
+      "max_depth": 14,
+      "min_samples_leaf": 5,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.7524,
+    "val_rmse": 12.9015,
+    "val_directional_accuracy": 51.19,
+    "training_time_sec": 0.9233,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_RF_27",
+    "symbol": "ETHUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 300,
+      "max_depth": 14,
+      "min_samples_leaf": 10,
+      "max_features": "sqrt"
+    },
+    "val_mae": 7.7523,
+    "val_rmse": 12.9211,
+    "val_directional_accuracy": 50.15,
+    "training_time_sec": 0.8918,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_LSTM_01",
+    "symbol": "ETHUSDT",
+    "model": "LSTM",
+    "hyperparameters": {
+      "hidden_size_1": 32,
+      "hidden_size_2": 16,
+      "learning_rate": 0.001,
+      "batch_size": 64,
+      "sequence_length": 24,
+      "dropout": 0.2,
+      "sweep_group": "hidden_size",
+      "best_epoch": 1,
+      "device_used": "mps"
+    },
+    "val_mae": 7.7119,
+    "val_rmse": 12.8186,
+    "val_directional_accuracy": 48.59,
+    "training_time_sec": 4.6982,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_LSTM_02",
+    "symbol": "ETHUSDT",
+    "model": "LSTM",
+    "hyperparameters": {
+      "hidden_size_1": 64,
+      "hidden_size_2": 32,
+      "learning_rate": 0.001,
+      "batch_size": 64,
+      "sequence_length": 24,
+      "dropout": 0.2,
+      "sweep_group": "hidden_size",
+      "best_epoch": 1,
+      "device_used": "mps"
+    },
+    "val_mae": 7.7166,
+    "val_rmse": 12.8165,
+    "val_directional_accuracy": 49.55,
+    "training_time_sec": 4.7244,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_LSTM_03",
+    "symbol": "ETHUSDT",
+    "model": "LSTM",
+    "hyperparameters": {
+      "hidden_size_1": 96,
+      "hidden_size_2": 48,
+      "learning_rate": 0.001,
+      "batch_size": 64,
+      "sequence_length": 24,
+      "dropout": 0.2,
+      "sweep_group": "hidden_size",
+      "best_epoch": 1,
+      "device_used": "mps"
+    },
+    "val_mae": 7.7192,
+    "val_rmse": 12.8114,
+    "val_directional_accuracy": 48.44,
+    "training_time_sec": 5.2206,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_LSTM_04",
+    "symbol": "ETHUSDT",
+    "model": "LSTM",
+    "hyperparameters": {
+      "hidden_size_1": 64,
+      "hidden_size_2": 32,
+      "learning_rate": 0.0001,
+      "batch_size": 64,
+      "sequence_length": 24,
+      "dropout": 0.2,
+      "sweep_group": "learning_rate",
+      "best_epoch": 3,
+      "device_used": "mps"
+    },
+    "val_mae": 7.7102,
+    "val_rmse": 12.8157,
+    "val_directional_accuracy": 48.96,
+    "training_time_sec": 6.3567,
+    "status": "ok",
+    "error": "",
+    "selected": true,
+    "selection_reason": "Lowest validation MAE (7.7102) and RMSE (12.8157) across 11 neural configurations."
+  },
+  {
+    "experiment_id": "ETHUSDT_LSTM_05",
+    "symbol": "ETHUSDT",
+    "model": "LSTM",
+    "hyperparameters": {
+      "hidden_size_1": 64,
+      "hidden_size_2": 32,
+      "learning_rate": 0.0005,
+      "batch_size": 64,
+      "sequence_length": 24,
+      "dropout": 0.2,
+      "sweep_group": "learning_rate",
+      "best_epoch": 1,
+      "device_used": "mps"
+    },
+    "val_mae": 7.7154,
+    "val_rmse": 12.8205,
+    "val_directional_accuracy": 49.63,
+    "training_time_sec": 4.6394,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_LSTM_06",
+    "symbol": "ETHUSDT",
+    "model": "LSTM",
+    "hyperparameters": {
+      "hidden_size_1": 64,
+      "hidden_size_2": 32,
+      "learning_rate": 0.002,
+      "batch_size": 64,
+      "sequence_length": 24,
+      "dropout": 0.2,
+      "sweep_group": "learning_rate",
+      "best_epoch": 7,
+      "device_used": "mps"
+    },
+    "val_mae": 7.7303,
+    "val_rmse": 12.8113,
+    "val_directional_accuracy": 49.55,
+    "training_time_sec": 9.9489,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_LSTM_07",
+    "symbol": "ETHUSDT",
+    "model": "LSTM",
+    "hyperparameters": {
+      "hidden_size_1": 64,
+      "hidden_size_2": 32,
+      "learning_rate": 0.001,
+      "batch_size": 32,
+      "sequence_length": 24,
+      "dropout": 0.2,
+      "sweep_group": "batch_size",
+      "best_epoch": 2,
+      "device_used": "mps"
+    },
+    "val_mae": 7.7112,
+    "val_rmse": 12.8157,
+    "val_directional_accuracy": 49.03,
+    "training_time_sec": 11.5431,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_LSTM_08",
+    "symbol": "ETHUSDT",
+    "model": "LSTM",
+    "hyperparameters": {
+      "hidden_size_1": 64,
+      "hidden_size_2": 32,
+      "learning_rate": 0.001,
+      "batch_size": 64,
+      "sequence_length": 12,
+      "dropout": 0.2,
+      "sweep_group": "sequence_length",
+      "best_epoch": 5,
+      "device_used": "mps"
+    },
+    "val_mae": 7.719,
+    "val_rmse": 12.8222,
+    "val_directional_accuracy": 49.93,
+    "training_time_sec": 6.8475,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_LSTM_09",
+    "symbol": "ETHUSDT",
+    "model": "LSTM",
+    "hyperparameters": {
+      "hidden_size_1": 64,
+      "hidden_size_2": 32,
+      "learning_rate": 0.001,
+      "batch_size": 64,
+      "sequence_length": 48,
+      "dropout": 0.2,
+      "sweep_group": "sequence_length",
+      "best_epoch": 2,
+      "device_used": "mps"
+    },
+    "val_mae": 7.7102,
+    "val_rmse": 12.816,
+    "val_directional_accuracy": 49.26,
+    "training_time_sec": 9.6664,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_LSTM_10",
+    "symbol": "ETHUSDT",
+    "model": "LSTM",
+    "hyperparameters": {
+      "hidden_size_1": 64,
+      "hidden_size_2": 32,
+      "learning_rate": 0.001,
+      "batch_size": 64,
+      "sequence_length": 24,
+      "dropout": 0.1,
+      "sweep_group": "dropout",
+      "best_epoch": 1,
+      "device_used": "mps"
+    },
+    "val_mae": 7.7164,
+    "val_rmse": 12.8193,
+    "val_directional_accuracy": 48.51,
+    "training_time_sec": 4.6843,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "ETHUSDT_LSTM_11",
+    "symbol": "ETHUSDT",
+    "model": "LSTM",
+    "hyperparameters": {
+      "hidden_size_1": 64,
+      "hidden_size_2": 32,
+      "learning_rate": 0.001,
+      "batch_size": 64,
+      "sequence_length": 24,
+      "dropout": 0.3,
+      "sweep_group": "dropout",
+      "best_epoch": 1,
+      "device_used": "mps"
+    },
+    "val_mae": 7.7179,
+    "val_rmse": 12.8201,
+    "val_directional_accuracy": 48.81,
+    "training_time_sec": 4.8779,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  }
+]

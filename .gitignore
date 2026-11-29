@@ -39,3 +39,9 @@ format_results.js
 # Transpiled JS artifacts in src (source is TypeScript)
 src/**/*.js
 
+# Python ML virtual environment and caches
+ml_prediction/.venv/
+ml_prediction/**/__pycache__/
+*.pyc
+.pytest_cache/
+

@@ -1,0 +1,82 @@
+# CryptoPilot AI — Machine Learning Research Module Configuration
+project:
+  name: "CryptoPilot AI ML Prediction Lab"
+  random_seed: 42
+
+data:
+  symbols:
+    - "BTCUSDT"
+    - "ETHUSDT"
+  interval: "1h"
+  months: 12
+  # 12 months * 30.5 days * 24 hours ~= 8784 candles; fetch 9000 to ensure >= 12 full months after warmup
+  target_bars: 9000
+  binance_endpoints:
+    - "https://data-api.binance.vision"
+    - "https://api1.binance.com"
+    - "https://api2.binance.com"
+    - "https://api3.binance.com"
+    - "https://api.binance.com"
+  request_timeout_sec: 10
+  rate_limit_delay_sec: 0.12
+  max_retries: 3
+  cache_max_age_hours: 24
+
+split:
+  train_ratio: 0.70
+  val_ratio: 0.15
+  test_ratio: 0.15
+
+features:
+  default_feature_set: "full"
+  lag_periods: [1, 2, 3, 6, 12, 24]
+  sequence_length: 24
+
+models:
+  linear_regression:
+    feature_set: "full"
+    lag_window: 24
+    fit_intercept: true
+
+  random_forest:
+    n_estimators: 200
+    max_depth: 10
+    min_samples_split: 5
+    min_samples_leaf: 5
+    max_features: "sqrt"
+    n_jobs: -1
+
+  lstm:
+    hidden_size_1: 64
+    hidden_size_2: 32
+    dropout: 0.2
+    learning_rate: 0.001
+    batch_size: 64
+    sequence_length: 24
+    epochs: 40
+    early_stopping_patience: 7
+    weight_decay: 0.0001
+    grad_clip: 1.0
+
+optimization:
+  linear_regression:
+    feature_sets: ["lags_only", "ohlcv_technical", "full"]
+    lag_windows: [3, 6, 12, 24]
+
+  random_forest:
+    n_estimators: [100, 200, 300]
+    max_depth: [6, 10, 14]
+    min_samples_leaf: [2, 5, 10]
+
+  lstm:
+    hidden_configs:
+      - [32, 16]
+      - [64, 32]
+      - [96, 48]
+    learning_rates: [0.0001, 0.0005, 0.001, 0.002]
+    batch_sizes: [32, 64]
+    sequence_lengths: [12, 24, 48]
+    dropouts: [0.1, 0.2, 0.3]
+    # Keep epochs affordable on MacBook Air M2 8GB RAM
+    search_epochs: 25
+    search_patience: 5

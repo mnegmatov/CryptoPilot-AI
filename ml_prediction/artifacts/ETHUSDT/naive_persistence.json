@@ -1,0 +1,7 @@
+{
+  "name": "Naive Persistence",
+  "config": {
+    "rule": "y_hat[t+1] = close[t]"
+  },
+  "training_time_sec": 3.750086762011051e-06
+}

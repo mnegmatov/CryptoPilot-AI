@@ -1,0 +1,20 @@
+{
+  "symbol": "ETHUSDT",
+  "interval": "1h",
+  "source": "Binance Public Spot API (https://data-api.binance.vision)",
+  "collection_date_utc": "2026-11-28T09:05:38Z",
+  "raw_file": "/Users/itsnegmatov/.gemini/antigravity/worktrees/CryptoPilot AI/machine_learning_research_module/ml_prediction/data/raw/ETHUSDT_1h.csv",
+  "loaded_from_cache": false,
+  "initial_rows": 9010,
+  "invalid_numeric_dropped": 0,
+  "incomplete_candles_dropped": 1,
+  "duplicates_removed": 0,
+  "ohlc_anomalies_dropped": 0,
+  "missing_bars_detected": 0,
+  "missing_bars_filled": 0,
+  "final_observations": 9000,
+  "first_open_time_ms": 1763456400000,
+  "last_open_time_ms": 1795852800000,
+  "start_date_utc": "2025-11-18T09:00:00Z",
+  "end_date_utc": "2026-11-28T08:00:00Z"
+}
