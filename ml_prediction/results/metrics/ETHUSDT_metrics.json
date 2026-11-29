@@ -1,0 +1,308 @@
+{
+  "symbol": "ETHUSDT",
+  "interval": "1h",
+  "trained_at_utc": "2026-11-28T09:40:37Z",
+  "random_seed": 42,
+  "dataset": {
+    "symbol": "ETHUSDT",
+    "interval": "1h",
+    "source": "Binance Public Spot API (https://data-api.binance.vision)",
+    "collection_date_utc": "2026-11-28T09:05:38Z",
+    "raw_file": "/Users/itsnegmatov/.gemini/antigravity/worktrees/CryptoPilot AI/machine_learning_research_module/ml_prediction/data/raw/ETHUSDT_1h.csv",
+    "loaded_from_cache": true,
+    "initial_rows": 9010,
+    "invalid_numeric_dropped": 0,
+    "incomplete_candles_dropped": 1,
+    "duplicates_removed": 0,
+    "ohlc_anomalies_dropped": 0,
+    "missing_bars_detected": 0,
+    "missing_bars_filled": 0,
+    "final_observations": 9000,
+    "first_open_time_ms": 1763456400000,
+    "last_open_time_ms": 1795852800000,
+    "start_date_utc": "2025-11-18T09:00:00Z",
+    "end_date_utc": "2026-11-28T08:00:00Z",
+    "processed_file": "/Users/itsnegmatov/.gemini/antigravity/worktrees/CryptoPilot AI/machine_learning_research_module/ml_prediction/data/processed/ETHUSDT_1h_features.csv",
+    "processed_observations": 8966,
+    "processed_start_utc": "2025-11-19T18:00:00Z",
+    "processed_end_utc": "2026-11-28T07:00:00Z",
+    "feature_count_full": 39,
+    "prediction_horizon": "t+1 (next 1h candle close)"
+  },
+  "split": {
+    "total_observations": 8966,
+    "train_size": 6276,
+    "val_size": 1344,
+    "test_size": 1346,
+    "train_range_utc": [
+      "2025-11-19T18:00:00Z",
+      "2026-08-08T05:00:00Z"
+    ],
+    "val_range_utc": [
+      "2026-08-08T06:00:00Z",
+      "2026-10-03T05:00:00Z"
+    ],
+    "test_range_utc": [
+      "2026-10-03T06:00:00Z",
+      "2026-11-28T07:00:00Z"
+    ]
+  },
+  "models": {
+    "Naive Persistence": {
+      "config": {
+        "rule": "y_hat[t+1] = close[t]"
+      },
+      "hardware": "cpu",
+      "val_metrics": {
+        "mae": 7.7034,
+        "rmse": 12.803,
+        "mape_pct": 0.3159,
+        "directional_accuracy_pct": null,
+        "directional_calls_pct": 0.0,
+        "strict_directional_hits": 0,
+        "mean_error": -0.5682,
+        "std_error": 12.7904,
+        "training_time_sec": 0.0,
+        "inference_time_sec": 1e-05,
+        "inference_ms_per_sample": 7e-06,
+        "n_samples": 1344
+      },
+      "test_metrics": {
+        "mae": 7.9916,
+        "rmse": 13.0151,
+        "mape_pct": 0.3761,
+        "directional_accuracy_pct": null,
+        "directional_calls_pct": 0.0,
+        "strict_directional_hits": 0,
+        "mean_error": 0.7631,
+        "std_error": 12.9928,
+        "training_time_sec": 0.0,
+        "inference_time_sec": 7e-06,
+        "inference_ms_per_sample": 6e-06,
+        "n_samples": 1346
+      }
+    },
+    "Linear Regression": {
+      "config": {
+        "fit_intercept": true,
+        "feature_set": "lags_only",
+        "lag_window": 3,
+        "num_features": 4
+      },
+      "hardware": "cpu",
+      "val_metrics": {
+        "mae": 7.7209,
+        "rmse": 12.7972,
+        "mape_pct": 0.3165,
+        "directional_accuracy_pct": 48.81,
+        "directional_calls_pct": 100.0,
+        "strict_directional_hits": 656,
+        "mean_error": -0.7685,
+        "std_error": 12.7741,
+        "training_time_sec": 0.0162,
+        "inference_time_sec": 0.000817,
+        "inference_ms_per_sample": 0.000608,
+        "n_samples": 1344
+      },
+      "test_metrics": {
+        "mae": 7.9938,
+        "rmse": 13.0036,
+        "mape_pct": 0.3762,
+        "directional_accuracy_pct": 50.15,
+        "directional_calls_pct": 100.0,
+        "strict_directional_hits": 675,
+        "mean_error": 0.6404,
+        "std_error": 12.9878,
+        "training_time_sec": 0.0162,
+        "inference_time_sec": 0.000241,
+        "inference_ms_per_sample": 0.000179,
+        "n_samples": 1346
+      }
+    },
+    "Random Forest": {
+      "config": {
+        "n_estimators": 100,
+        "max_depth": 6,
+        "min_samples_split": 10,
+        "min_samples_leaf": 5,
+        "max_features": "sqrt",
+        "random_state": 42,
+        "target_representation": "log_return -> P_t * exp(r_hat)",
+        "num_features": 39
+      },
+      "hardware": "cpu",
+      "top_features": [
+        {
+          "feature": "hl_range_pct",
+          "importance": 0.066298
+        },
+        {
+          "feature": "return_24h",
+          "importance": 0.049041
+        },
+        {
+          "feature": "return_6h",
+          "importance": 0.04658
+        },
+        {
+          "feature": "close",
+          "importance": 0.044925
+        },
+        {
+          "feature": "oc_return",
+          "importance": 0.042666
+        },
+        {
+          "feature": "atr_pct_14",
+          "importance": 0.042123
+        },
+        {
+          "feature": "return_3h",
+          "importance": 0.038638
+        },
+        {
+          "feature": "volume",
+          "importance": 0.038088
+        },
+        {
+          "feature": "log_return_1h",
+          "importance": 0.037904
+        },
+        {
+          "feature": "close_to_sma_24",
+          "importance": 0.035876
+        }
+      ],
+      "val_metrics": {
+        "mae": 7.7243,
+        "rmse": 12.8323,
+        "mape_pct": 0.3168,
+        "directional_accuracy_pct": 48.74,
+        "directional_calls_pct": 100.0,
+        "strict_directional_hits": 655,
+        "mean_error": -0.7571,
+        "std_error": 12.81,
+        "training_time_sec": 0.1713,
+        "inference_time_sec": 0.016632,
+        "inference_ms_per_sample": 0.012375,
+        "n_samples": 1344
+      },
+      "test_metrics": {
+        "mae": 8.0092,
+        "rmse": 13.0051,
+        "mape_pct": 0.3771,
+        "directional_accuracy_pct": 51.71,
+        "directional_calls_pct": 100.0,
+        "strict_directional_hits": 696,
+        "mean_error": 0.6311,
+        "std_error": 12.9898,
+        "training_time_sec": 0.1713,
+        "inference_time_sec": 0.016493,
+        "inference_ms_per_sample": 0.012253,
+        "n_samples": 1346
+      }
+    },
+    "LSTM": {
+      "config": {
+        "hidden_size_1": 64,
+        "hidden_size_2": 32,
+        "dropout": 0.2,
+        "learning_rate": 0.0001,
+        "batch_size": 64,
+        "sequence_length": 24,
+        "epochs_max": 40,
+        "epochs_trained": 10,
+        "best_epoch": 3,
+        "best_val_loss": 0.685078,
+        "early_stopping_patience": 7,
+        "weight_decay": 0.0001,
+        "grad_clip": 1.0,
+        "random_seed": 42,
+        "device_used": "mps",
+        "target_representation": "scaled_log_return -> P_t * exp(r_hat)",
+        "num_features": 39
+      },
+      "hardware": "mps",
+      "history": [
+        {
+          "epoch": 1,
+          "train_loss": 0.99991,
+          "val_loss": 0.685095
+        },
+        {
+          "epoch": 2,
+          "train_loss": 0.993046,
+          "val_loss": 0.685316
+        },
+        {
+          "epoch": 3,
+          "train_loss": 0.992972,
+          "val_loss": 0.685078
+        },
+        {
+          "epoch": 4,
+          "train_loss": 0.992054,
+          "val_loss": 0.685461
+        },
+        {
+          "epoch": 5,
+          "train_loss": 0.993331,
+          "val_loss": 0.685763
+        },
+        {
+          "epoch": 6,
+          "train_loss": 0.994546,
+          "val_loss": 0.685771
+        },
+        {
+          "epoch": 7,
+          "train_loss": 0.993186,
+          "val_loss": 0.686066
+        },
+        {
+          "epoch": 8,
+          "train_loss": 0.98903,
+          "val_loss": 0.685769
+        },
+        {
+          "epoch": 9,
+          "train_loss": 0.991199,
+          "val_loss": 0.685861
+        },
+        {
+          "epoch": 10,
+          "train_loss": 0.991188,
+          "val_loss": 0.68649
+        }
+      ],
+      "val_metrics": {
+        "mae": 7.7102,
+        "rmse": 12.8157,
+        "mape_pct": 0.3162,
+        "directional_accuracy_pct": 48.96,
+        "directional_calls_pct": 100.0,
+        "strict_directional_hits": 658,
+        "mean_error": -0.833,
+        "std_error": 12.7886,
+        "training_time_sec": 8.7832,
+        "inference_time_sec": 0.033487,
+        "inference_ms_per_sample": 0.024916,
+        "n_samples": 1344
+      },
+      "test_metrics": {
+        "mae": 7.9959,
+        "rmse": 13.003,
+        "mape_pct": 0.3763,
+        "directional_accuracy_pct": 50.07,
+        "directional_calls_pct": 100.0,
+        "strict_directional_hits": 674,
+        "mean_error": 0.6328,
+        "std_error": 12.9876,
+        "training_time_sec": 8.7832,
+        "inference_time_sec": 0.029772,
+        "inference_ms_per_sample": 0.022119,
+        "n_samples": 1346
+      }
+    }
+  }
+}

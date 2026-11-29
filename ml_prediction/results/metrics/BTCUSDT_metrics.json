@@ -1,0 +1,303 @@
+{
+  "symbol": "BTCUSDT",
+  "interval": "1h",
+  "trained_at_utc": "2026-11-28T09:39:00Z",
+  "random_seed": 42,
+  "dataset": {
+    "symbol": "BTCUSDT",
+    "interval": "1h",
+    "source": "Binance Public Spot API (https://data-api.binance.vision)",
+    "collection_date_utc": "2026-11-28T09:05:13Z",
+    "raw_file": "/Users/itsnegmatov/.gemini/antigravity/worktrees/CryptoPilot AI/machine_learning_research_module/ml_prediction/data/raw/BTCUSDT_1h.csv",
+    "loaded_from_cache": true,
+    "initial_rows": 9010,
+    "invalid_numeric_dropped": 0,
+    "incomplete_candles_dropped": 1,
+    "duplicates_removed": 0,
+    "ohlc_anomalies_dropped": 0,
+    "missing_bars_detected": 0,
+    "missing_bars_filled": 0,
+    "final_observations": 9000,
+    "first_open_time_ms": 1763456400000,
+    "last_open_time_ms": 1795852800000,
+    "start_date_utc": "2025-11-18T09:00:00Z",
+    "end_date_utc": "2026-11-28T08:00:00Z",
+    "processed_file": "/Users/itsnegmatov/.gemini/antigravity/worktrees/CryptoPilot AI/machine_learning_research_module/ml_prediction/data/processed/BTCUSDT_1h_features.csv",
+    "processed_observations": 8966,
+    "processed_start_utc": "2025-11-19T18:00:00Z",
+    "processed_end_utc": "2026-11-28T07:00:00Z",
+    "feature_count_full": 39,
+    "prediction_horizon": "t+1 (next 1h candle close)"
+  },
+  "split": {
+    "total_observations": 8966,
+    "train_size": 6276,
+    "val_size": 1344,
+    "test_size": 1346,
+    "train_range_utc": [
+      "2025-11-19T18:00:00Z",
+      "2026-08-08T05:00:00Z"
+    ],
+    "val_range_utc": [
+      "2026-08-08T06:00:00Z",
+      "2026-10-03T05:00:00Z"
+    ],
+    "test_range_utc": [
+      "2026-10-03T06:00:00Z",
+      "2026-11-28T07:00:00Z"
+    ]
+  },
+  "models": {
+    "Naive Persistence": {
+      "config": {
+        "rule": "y_hat[t+1] = close[t]"
+      },
+      "hardware": "cpu",
+      "val_metrics": {
+        "mae": 190.9366,
+        "rmse": 309.0703,
+        "mape_pct": 0.246,
+        "directional_accuracy_pct": null,
+        "directional_calls_pct": 0.0,
+        "strict_directional_hits": 0,
+        "mean_error": -14.568,
+        "std_error": 308.7268,
+        "training_time_sec": 0.0,
+        "inference_time_sec": 1.1e-05,
+        "inference_ms_per_sample": 8e-06,
+        "n_samples": 1344
+      },
+      "test_metrics": {
+        "mae": 217.1359,
+        "rmse": 346.299,
+        "mape_pct": 0.2998,
+        "directional_accuracy_pct": null,
+        "directional_calls_pct": 0.0,
+        "strict_directional_hits": 0,
+        "mean_error": 18.5837,
+        "std_error": 345.8,
+        "training_time_sec": 0.0,
+        "inference_time_sec": 7e-06,
+        "inference_ms_per_sample": 5e-06,
+        "n_samples": 1346
+      }
+    },
+    "Linear Regression": {
+      "config": {
+        "fit_intercept": true,
+        "feature_set": "lags_only",
+        "lag_window": 3,
+        "num_features": 4
+      },
+      "hardware": "cpu",
+      "val_metrics": {
+        "mae": 191.0644,
+        "rmse": 309.2396,
+        "mape_pct": 0.2461,
+        "directional_accuracy_pct": 50.07,
+        "directional_calls_pct": 100.0,
+        "strict_directional_hits": 673,
+        "mean_error": -19.3778,
+        "std_error": 308.6319,
+        "training_time_sec": 0.0064,
+        "inference_time_sec": 0.000538,
+        "inference_ms_per_sample": 0.0004,
+        "n_samples": 1344
+      },
+      "test_metrics": {
+        "mae": 217.4334,
+        "rmse": 346.278,
+        "mape_pct": 0.3003,
+        "directional_accuracy_pct": 51.11,
+        "directional_calls_pct": 100.0,
+        "strict_directional_hits": 688,
+        "mean_error": 14.3877,
+        "std_error": 345.979,
+        "training_time_sec": 0.0064,
+        "inference_time_sec": 0.000248,
+        "inference_ms_per_sample": 0.000185,
+        "n_samples": 1346
+      }
+    },
+    "Random Forest": {
+      "config": {
+        "n_estimators": 100,
+        "max_depth": 6,
+        "min_samples_split": 20,
+        "min_samples_leaf": 10,
+        "max_features": "sqrt",
+        "random_state": 42,
+        "target_representation": "log_return -> P_t * exp(r_hat)",
+        "num_features": 39
+      },
+      "hardware": "cpu",
+      "top_features": [
+        {
+          "feature": "oc_return",
+          "importance": 0.061143
+        },
+        {
+          "feature": "hl_range_pct",
+          "importance": 0.059568
+        },
+        {
+          "feature": "log_return_1h",
+          "importance": 0.054441
+        },
+        {
+          "feature": "volume",
+          "importance": 0.052691
+        },
+        {
+          "feature": "atr_pct_14",
+          "importance": 0.05035
+        },
+        {
+          "feature": "return_3h",
+          "importance": 0.048573
+        },
+        {
+          "feature": "macd_hist",
+          "importance": 0.041771
+        },
+        {
+          "feature": "return_6h",
+          "importance": 0.04056
+        },
+        {
+          "feature": "return_lag_1",
+          "importance": 0.038344
+        },
+        {
+          "feature": "ema_12_26_diff",
+          "importance": 0.034382
+        }
+      ],
+      "val_metrics": {
+        "mae": 191.0047,
+        "rmse": 309.2768,
+        "mape_pct": 0.2461,
+        "directional_accuracy_pct": 49.93,
+        "directional_calls_pct": 100.0,
+        "strict_directional_hits": 671,
+        "mean_error": -18.3565,
+        "std_error": 308.7315,
+        "training_time_sec": 0.1759,
+        "inference_time_sec": 0.014466,
+        "inference_ms_per_sample": 0.010764,
+        "n_samples": 1344
+      },
+      "test_metrics": {
+        "mae": 216.7231,
+        "rmse": 344.5213,
+        "mape_pct": 0.2994,
+        "directional_accuracy_pct": 51.49,
+        "directional_calls_pct": 100.0,
+        "strict_directional_hits": 693,
+        "mean_error": 18.1662,
+        "std_error": 344.042,
+        "training_time_sec": 0.1759,
+        "inference_time_sec": 0.012247,
+        "inference_ms_per_sample": 0.009099,
+        "n_samples": 1346
+      }
+    },
+    "LSTM": {
+      "config": {
+        "hidden_size_1": 64,
+        "hidden_size_2": 32,
+        "dropout": 0.2,
+        "learning_rate": 0.001,
+        "batch_size": 64,
+        "sequence_length": 12,
+        "epochs_max": 40,
+        "epochs_trained": 9,
+        "best_epoch": 2,
+        "best_val_loss": 0.690584,
+        "early_stopping_patience": 7,
+        "weight_decay": 0.0001,
+        "grad_clip": 1.0,
+        "random_seed": 42,
+        "device_used": "mps",
+        "target_representation": "scaled_log_return -> P_t * exp(r_hat)",
+        "num_features": 39
+      },
+      "hardware": "mps",
+      "history": [
+        {
+          "epoch": 1,
+          "train_loss": 1.003104,
+          "val_loss": 0.691857
+        },
+        {
+          "epoch": 2,
+          "train_loss": 0.998876,
+          "val_loss": 0.690584
+        },
+        {
+          "epoch": 3,
+          "train_loss": 0.998065,
+          "val_loss": 0.692292
+        },
+        {
+          "epoch": 4,
+          "train_loss": 0.998121,
+          "val_loss": 0.698651
+        },
+        {
+          "epoch": 5,
+          "train_loss": 0.996721,
+          "val_loss": 0.692171
+        },
+        {
+          "epoch": 6,
+          "train_loss": 0.993865,
+          "val_loss": 0.694038
+        },
+        {
+          "epoch": 7,
+          "train_loss": 0.990072,
+          "val_loss": 0.69549
+        },
+        {
+          "epoch": 8,
+          "train_loss": 0.98983,
+          "val_loss": 0.699319
+        },
+        {
+          "epoch": 9,
+          "train_loss": 0.98324,
+          "val_loss": 0.697266
+        }
+      ],
+      "val_metrics": {
+        "mae": 191.1378,
+        "rmse": 309.674,
+        "mape_pct": 0.2462,
+        "directional_accuracy_pct": 49.78,
+        "directional_calls_pct": 100.0,
+        "strict_directional_hits": 669,
+        "mean_error": -21.5827,
+        "std_error": 308.921,
+        "training_time_sec": 5.7972,
+        "inference_time_sec": 0.015263,
+        "inference_ms_per_sample": 0.011357,
+        "n_samples": 1344
+      },
+      "test_metrics": {
+        "mae": 217.5312,
+        "rmse": 346.3485,
+        "mape_pct": 0.3005,
+        "directional_accuracy_pct": 50.59,
+        "directional_calls_pct": 100.0,
+        "strict_directional_hits": 681,
+        "mean_error": 18.6053,
+        "std_error": 345.8484,
+        "training_time_sec": 5.7972,
+        "inference_time_sec": 0.014441,
+        "inference_ms_per_sample": 0.010729,
+        "n_samples": 1346
+      }
+    }
+  }
+}

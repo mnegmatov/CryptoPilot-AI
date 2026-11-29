@@ -1,0 +1,941 @@
+[
+  {
+    "experiment_id": "BTCUSDT_LR_01",
+    "symbol": "BTCUSDT",
+    "model": "Linear Regression",
+    "hyperparameters": {
+      "feature_set": "lags_only",
+      "lag_window": 3,
+      "num_features": 4
+    },
+    "val_mae": 191.0644,
+    "val_rmse": 309.2396,
+    "val_directional_accuracy": 50.07,
+    "training_time_sec": 0.0034,
+    "status": "ok",
+    "error": "",
+    "selected": true,
+    "selection_reason": "Lowest validation MAE (191.0644) and RMSE (309.2396) across 9 feature/lag trials."
+  },
+  {
+    "experiment_id": "BTCUSDT_LR_02",
+    "symbol": "BTCUSDT",
+    "model": "Linear Regression",
+    "hyperparameters": {
+      "feature_set": "lags_only",
+      "lag_window": 6,
+      "num_features": 5
+    },
+    "val_mae": 191.2221,
+    "val_rmse": 309.6034,
+    "val_directional_accuracy": 50.3,
+    "training_time_sec": 0.0009,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_LR_03",
+    "symbol": "BTCUSDT",
+    "model": "Linear Regression",
+    "hyperparameters": {
+      "feature_set": "lags_only",
+      "lag_window": 12,
+      "num_features": 6
+    },
+    "val_mae": 191.2218,
+    "val_rmse": 309.5881,
+    "val_directional_accuracy": 50.0,
+    "training_time_sec": 0.0009,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_LR_04",
+    "symbol": "BTCUSDT",
+    "model": "Linear Regression",
+    "hyperparameters": {
+      "feature_set": "lags_only",
+      "lag_window": 24,
+      "num_features": 7
+    },
+    "val_mae": 191.2334,
+    "val_rmse": 309.6521,
+    "val_directional_accuracy": 49.78,
+    "training_time_sec": 0.001,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_LR_05",
+    "symbol": "BTCUSDT",
+    "model": "Linear Regression",
+    "hyperparameters": {
+      "feature_set": "ohlcv_technical",
+      "lag_window": 24,
+      "num_features": 17
+    },
+    "val_mae": 191.6854,
+    "val_rmse": 309.5684,
+    "val_directional_accuracy": 48.36,
+    "training_time_sec": 0.0018,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_LR_06",
+    "symbol": "BTCUSDT",
+    "model": "Linear Regression",
+    "hyperparameters": {
+      "feature_set": "full",
+      "lag_window": 3,
+      "num_features": 36
+    },
+    "val_mae": 191.6907,
+    "val_rmse": 309.5443,
+    "val_directional_accuracy": 49.93,
+    "training_time_sec": 0.0041,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_LR_07",
+    "symbol": "BTCUSDT",
+    "model": "Linear Regression",
+    "hyperparameters": {
+      "feature_set": "full",
+      "lag_window": 6,
+      "num_features": 37
+    },
+    "val_mae": 191.7675,
+    "val_rmse": 309.5572,
+    "val_directional_accuracy": 50.0,
+    "training_time_sec": 0.0036,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_LR_08",
+    "symbol": "BTCUSDT",
+    "model": "Linear Regression",
+    "hyperparameters": {
+      "feature_set": "full",
+      "lag_window": 12,
+      "num_features": 38
+    },
+    "val_mae": 191.8138,
+    "val_rmse": 309.5425,
+    "val_directional_accuracy": 49.78,
+    "training_time_sec": 0.0037,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_LR_09",
+    "symbol": "BTCUSDT",
+    "model": "Linear Regression",
+    "hyperparameters": {
+      "feature_set": "full",
+      "lag_window": 24,
+      "num_features": 39
+    },
+    "val_mae": 191.8429,
+    "val_rmse": 309.5987,
+    "val_directional_accuracy": 50.3,
+    "training_time_sec": 0.0038,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_01",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 100,
+      "max_depth": 6,
+      "min_samples_leaf": 2,
+      "max_features": "sqrt"
+    },
+    "val_mae": 191.3106,
+    "val_rmse": 310.2593,
+    "val_directional_accuracy": 49.11,
+    "training_time_sec": 0.1744,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_02",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 100,
+      "max_depth": 6,
+      "min_samples_leaf": 5,
+      "max_features": "sqrt"
+    },
+    "val_mae": 191.3608,
+    "val_rmse": 310.2734,
+    "val_directional_accuracy": 49.85,
+    "training_time_sec": 0.1662,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_03",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 100,
+      "max_depth": 6,
+      "min_samples_leaf": 10,
+      "max_features": "sqrt"
+    },
+    "val_mae": 191.0047,
+    "val_rmse": 309.2768,
+    "val_directional_accuracy": 49.93,
+    "training_time_sec": 0.1636,
+    "status": "ok",
+    "error": "",
+    "selected": true,
+    "selection_reason": "Lowest validation MAE (191.0047) and RMSE (309.2768) across 27 tree configurations."
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_04",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 100,
+      "max_depth": 10,
+      "min_samples_leaf": 2,
+      "max_features": "sqrt"
+    },
+    "val_mae": 191.393,
+    "val_rmse": 310.7433,
+    "val_directional_accuracy": 50.15,
+    "training_time_sec": 0.2538,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_05",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 100,
+      "max_depth": 10,
+      "min_samples_leaf": 5,
+      "max_features": "sqrt"
+    },
+    "val_mae": 191.7715,
+    "val_rmse": 310.8959,
+    "val_directional_accuracy": 49.11,
+    "training_time_sec": 0.2578,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_06",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 100,
+      "max_depth": 10,
+      "min_samples_leaf": 10,
+      "max_features": "sqrt"
+    },
+    "val_mae": 191.3378,
+    "val_rmse": 310.3265,
+    "val_directional_accuracy": 48.88,
+    "training_time_sec": 0.2436,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_07",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 100,
+      "max_depth": 14,
+      "min_samples_leaf": 2,
+      "max_features": "sqrt"
+    },
+    "val_mae": 192.3074,
+    "val_rmse": 312.0443,
+    "val_directional_accuracy": 49.85,
+    "training_time_sec": 0.3356,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_08",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 100,
+      "max_depth": 14,
+      "min_samples_leaf": 5,
+      "max_features": "sqrt"
+    },
+    "val_mae": 191.3995,
+    "val_rmse": 311.9184,
+    "val_directional_accuracy": 49.7,
+    "training_time_sec": 0.3309,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_09",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 100,
+      "max_depth": 14,
+      "min_samples_leaf": 10,
+      "max_features": "sqrt"
+    },
+    "val_mae": 191.7496,
+    "val_rmse": 311.3327,
+    "val_directional_accuracy": 49.48,
+    "training_time_sec": 0.3205,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_10",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 200,
+      "max_depth": 6,
+      "min_samples_leaf": 2,
+      "max_features": "sqrt"
+    },
+    "val_mae": 191.3659,
+    "val_rmse": 310.5203,
+    "val_directional_accuracy": 48.96,
+    "training_time_sec": 0.3238,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_11",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 200,
+      "max_depth": 6,
+      "min_samples_leaf": 5,
+      "max_features": "sqrt"
+    },
+    "val_mae": 191.4101,
+    "val_rmse": 310.2559,
+    "val_directional_accuracy": 49.78,
+    "training_time_sec": 0.3137,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_12",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 200,
+      "max_depth": 6,
+      "min_samples_leaf": 10,
+      "max_features": "sqrt"
+    },
+    "val_mae": 191.1767,
+    "val_rmse": 309.4798,
+    "val_directional_accuracy": 50.45,
+    "training_time_sec": 0.3129,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_13",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 200,
+      "max_depth": 10,
+      "min_samples_leaf": 2,
+      "max_features": "sqrt"
+    },
+    "val_mae": 191.4864,
+    "val_rmse": 311.0779,
+    "val_directional_accuracy": 50.37,
+    "training_time_sec": 0.4862,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_14",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 200,
+      "max_depth": 10,
+      "min_samples_leaf": 5,
+      "max_features": "sqrt"
+    },
+    "val_mae": 191.8524,
+    "val_rmse": 311.3531,
+    "val_directional_accuracy": 48.96,
+    "training_time_sec": 0.489,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_15",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 200,
+      "max_depth": 10,
+      "min_samples_leaf": 10,
+      "max_features": "sqrt"
+    },
+    "val_mae": 191.3733,
+    "val_rmse": 310.3596,
+    "val_directional_accuracy": 49.26,
+    "training_time_sec": 0.4906,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_16",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 200,
+      "max_depth": 14,
+      "min_samples_leaf": 2,
+      "max_features": "sqrt"
+    },
+    "val_mae": 192.2895,
+    "val_rmse": 312.5793,
+    "val_directional_accuracy": 49.78,
+    "training_time_sec": 0.6629,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_17",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 200,
+      "max_depth": 14,
+      "min_samples_leaf": 5,
+      "max_features": "sqrt"
+    },
+    "val_mae": 191.8694,
+    "val_rmse": 312.0614,
+    "val_directional_accuracy": 49.7,
+    "training_time_sec": 0.6338,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_18",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 200,
+      "max_depth": 14,
+      "min_samples_leaf": 10,
+      "max_features": "sqrt"
+    },
+    "val_mae": 191.8495,
+    "val_rmse": 311.6161,
+    "val_directional_accuracy": 49.55,
+    "training_time_sec": 0.6172,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_19",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 300,
+      "max_depth": 6,
+      "min_samples_leaf": 2,
+      "max_features": "sqrt"
+    },
+    "val_mae": 191.3056,
+    "val_rmse": 310.4633,
+    "val_directional_accuracy": 49.33,
+    "training_time_sec": 0.4686,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_20",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 300,
+      "max_depth": 6,
+      "min_samples_leaf": 5,
+      "max_features": "sqrt"
+    },
+    "val_mae": 191.3441,
+    "val_rmse": 310.1759,
+    "val_directional_accuracy": 49.55,
+    "training_time_sec": 0.4725,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_21",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 300,
+      "max_depth": 6,
+      "min_samples_leaf": 10,
+      "max_features": "sqrt"
+    },
+    "val_mae": 191.1777,
+    "val_rmse": 309.6223,
+    "val_directional_accuracy": 50.22,
+    "training_time_sec": 0.4683,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_22",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 300,
+      "max_depth": 10,
+      "min_samples_leaf": 2,
+      "max_features": "sqrt"
+    },
+    "val_mae": 191.6994,
+    "val_rmse": 311.2592,
+    "val_directional_accuracy": 49.93,
+    "training_time_sec": 0.7406,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_23",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 300,
+      "max_depth": 10,
+      "min_samples_leaf": 5,
+      "max_features": "sqrt"
+    },
+    "val_mae": 191.6755,
+    "val_rmse": 311.1648,
+    "val_directional_accuracy": 49.48,
+    "training_time_sec": 0.729,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_24",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 300,
+      "max_depth": 10,
+      "min_samples_leaf": 10,
+      "max_features": "sqrt"
+    },
+    "val_mae": 191.3793,
+    "val_rmse": 310.3745,
+    "val_directional_accuracy": 49.48,
+    "training_time_sec": 0.7122,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_25",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 300,
+      "max_depth": 14,
+      "min_samples_leaf": 2,
+      "max_features": "sqrt"
+    },
+    "val_mae": 192.3217,
+    "val_rmse": 312.4646,
+    "val_directional_accuracy": 49.63,
+    "training_time_sec": 0.9694,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_26",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 300,
+      "max_depth": 14,
+      "min_samples_leaf": 5,
+      "max_features": "sqrt"
+    },
+    "val_mae": 191.9448,
+    "val_rmse": 312.4187,
+    "val_directional_accuracy": 49.78,
+    "training_time_sec": 0.9557,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_RF_27",
+    "symbol": "BTCUSDT",
+    "model": "Random Forest",
+    "hyperparameters": {
+      "n_estimators": 300,
+      "max_depth": 14,
+      "min_samples_leaf": 10,
+      "max_features": "sqrt"
+    },
+    "val_mae": 191.6189,
+    "val_rmse": 311.4374,
+    "val_directional_accuracy": 50.3,
+    "training_time_sec": 0.9205,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_LSTM_01",
+    "symbol": "BTCUSDT",
+    "model": "LSTM",
+    "hyperparameters": {
+      "hidden_size_1": 32,
+      "hidden_size_2": 16,
+      "learning_rate": 0.001,
+      "batch_size": 64,
+      "sequence_length": 24,
+      "dropout": 0.2,
+      "sweep_group": "hidden_size",
+      "best_epoch": 1,
+      "device_used": "mps"
+    },
+    "val_mae": 191.1452,
+    "val_rmse": 309.83,
+    "val_directional_accuracy": 48.36,
+    "training_time_sec": 5.4225,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_LSTM_02",
+    "symbol": "BTCUSDT",
+    "model": "LSTM",
+    "hyperparameters": {
+      "hidden_size_1": 64,
+      "hidden_size_2": 32,
+      "learning_rate": 0.001,
+      "batch_size": 64,
+      "sequence_length": 24,
+      "dropout": 0.2,
+      "sweep_group": "hidden_size",
+      "best_epoch": 1,
+      "device_used": "mps"
+    },
+    "val_mae": 191.6008,
+    "val_rmse": 309.8883,
+    "val_directional_accuracy": 47.99,
+    "training_time_sec": 5.2264,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_LSTM_03",
+    "symbol": "BTCUSDT",
+    "model": "LSTM",
+    "hyperparameters": {
+      "hidden_size_1": 96,
+      "hidden_size_2": 48,
+      "learning_rate": 0.001,
+      "batch_size": 64,
+      "sequence_length": 24,
+      "dropout": 0.2,
+      "sweep_group": "hidden_size",
+      "best_epoch": 1,
+      "device_used": "mps"
+    },
+    "val_mae": 191.4209,
+    "val_rmse": 309.7213,
+    "val_directional_accuracy": 49.26,
+    "training_time_sec": 5.7149,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_LSTM_04",
+    "symbol": "BTCUSDT",
+    "model": "LSTM",
+    "hyperparameters": {
+      "hidden_size_1": 64,
+      "hidden_size_2": 32,
+      "learning_rate": 0.0001,
+      "batch_size": 64,
+      "sequence_length": 24,
+      "dropout": 0.2,
+      "sweep_group": "learning_rate",
+      "best_epoch": 1,
+      "device_used": "mps"
+    },
+    "val_mae": 191.246,
+    "val_rmse": 309.4662,
+    "val_directional_accuracy": 48.66,
+    "training_time_sec": 5.1812,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_LSTM_05",
+    "symbol": "BTCUSDT",
+    "model": "LSTM",
+    "hyperparameters": {
+      "hidden_size_1": 64,
+      "hidden_size_2": 32,
+      "learning_rate": 0.0005,
+      "batch_size": 64,
+      "sequence_length": 24,
+      "dropout": 0.2,
+      "sweep_group": "learning_rate",
+      "best_epoch": 1,
+      "device_used": "mps"
+    },
+    "val_mae": 191.55,
+    "val_rmse": 309.9332,
+    "val_directional_accuracy": 47.84,
+    "training_time_sec": 4.7508,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_LSTM_06",
+    "symbol": "BTCUSDT",
+    "model": "LSTM",
+    "hyperparameters": {
+      "hidden_size_1": 64,
+      "hidden_size_2": 32,
+      "learning_rate": 0.002,
+      "batch_size": 64,
+      "sequence_length": 24,
+      "dropout": 0.2,
+      "sweep_group": "learning_rate",
+      "best_epoch": 1,
+      "device_used": "mps"
+    },
+    "val_mae": 191.5622,
+    "val_rmse": 309.6358,
+    "val_directional_accuracy": 48.07,
+    "training_time_sec": 4.8711,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_LSTM_07",
+    "symbol": "BTCUSDT",
+    "model": "LSTM",
+    "hyperparameters": {
+      "hidden_size_1": 64,
+      "hidden_size_2": 32,
+      "learning_rate": 0.001,
+      "batch_size": 32,
+      "sequence_length": 24,
+      "dropout": 0.2,
+      "sweep_group": "batch_size",
+      "best_epoch": 4,
+      "device_used": "mps"
+    },
+    "val_mae": 191.2996,
+    "val_rmse": 310.0524,
+    "val_directional_accuracy": 49.7,
+    "training_time_sec": 14.8474,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_LSTM_08",
+    "symbol": "BTCUSDT",
+    "model": "LSTM",
+    "hyperparameters": {
+      "hidden_size_1": 64,
+      "hidden_size_2": 32,
+      "learning_rate": 0.001,
+      "batch_size": 64,
+      "sequence_length": 12,
+      "dropout": 0.2,
+      "sweep_group": "sequence_length",
+      "best_epoch": 2,
+      "device_used": "mps"
+    },
+    "val_mae": 191.1378,
+    "val_rmse": 309.674,
+    "val_directional_accuracy": 49.78,
+    "training_time_sec": 4.5588,
+    "status": "ok",
+    "error": "",
+    "selected": true,
+    "selection_reason": "Lowest validation MAE (191.1378) and RMSE (309.6740) across 11 neural configurations."
+  },
+  {
+    "experiment_id": "BTCUSDT_LSTM_09",
+    "symbol": "BTCUSDT",
+    "model": "LSTM",
+    "hyperparameters": {
+      "hidden_size_1": 64,
+      "hidden_size_2": 32,
+      "learning_rate": 0.001,
+      "batch_size": 64,
+      "sequence_length": 48,
+      "dropout": 0.2,
+      "sweep_group": "sequence_length",
+      "best_epoch": 1,
+      "device_used": "mps"
+    },
+    "val_mae": 191.4584,
+    "val_rmse": 309.9084,
+    "val_directional_accuracy": 50.07,
+    "training_time_sec": 8.4344,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_LSTM_10",
+    "symbol": "BTCUSDT",
+    "model": "LSTM",
+    "hyperparameters": {
+      "hidden_size_1": 64,
+      "hidden_size_2": 32,
+      "learning_rate": 0.001,
+      "batch_size": 64,
+      "sequence_length": 24,
+      "dropout": 0.1,
+      "sweep_group": "dropout",
+      "best_epoch": 1,
+      "device_used": "mps"
+    },
+    "val_mae": 191.624,
+    "val_rmse": 309.9583,
+    "val_directional_accuracy": 48.21,
+    "training_time_sec": 4.8341,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  },
+  {
+    "experiment_id": "BTCUSDT_LSTM_11",
+    "symbol": "BTCUSDT",
+    "model": "LSTM",
+    "hyperparameters": {
+      "hidden_size_1": 64,
+      "hidden_size_2": 32,
+      "learning_rate": 0.001,
+      "batch_size": 64,
+      "sequence_length": 24,
+      "dropout": 0.3,
+      "sweep_group": "dropout",
+      "best_epoch": 4,
+      "device_used": "mps"
+    },
+    "val_mae": 191.1758,
+    "val_rmse": 309.9297,
+    "val_directional_accuracy": 49.48,
+    "training_time_sec": 7.4045,
+    "status": "ok",
+    "error": "",
+    "selected": false,
+    "selection_reason": ""
+  }
+]

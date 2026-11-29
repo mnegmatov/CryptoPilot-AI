@@ -1,12 +1,12 @@
 "use client";
 
 import React from "react";
-import { Activity, BarChart3, Bot, Compass, Search, ShieldCheck, Terminal, Wallet, Zap } from "lucide-react";
+import { Activity, BarChart3, Bot, Brain, Compass, Search, ShieldCheck, Terminal, Wallet, Zap } from "lucide-react";
 import { MarketContextData } from "@/core/types";
 
 interface HeaderProps {
-  activeTab: "terminal" | "backtest" | "paper" | "breakout-paper";
-  setActiveTab: (tab: "terminal" | "backtest" | "paper" | "breakout-paper") => void;
+  activeTab: "terminal" | "backtest" | "paper" | "breakout-paper" | "ml-lab";
+  setActiveTab: (tab: "terminal" | "backtest" | "paper" | "breakout-paper" | "ml-lab") => void;
   context: MarketContextData | null;
   onOpenSearch: () => void;
 }
@@ -80,10 +80,10 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Desktop Navigation Tabs & Search (>= md screens) */}
         <div className="hidden md:flex items-center space-x-2">
-          <div className="flex bg-[#141A29] p-0.5 rounded-md border border-[#1E2638]">
+          <div className="flex bg-[#141A29] p-0.5 rounded-md border border-[#1E2638] shrink-0">
             <button
               onClick={() => setActiveTab("terminal")}
-              className={`flex items-center space-x-1.5 px-2.5 py-1 rounded text-xs font-medium transition-all ${
+              className={`flex items-center space-x-1.5 px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap transition-all ${
                 activeTab === "terminal"
                   ? "bg-sky-500 text-white shadow-sm"
                   : "text-[#7B849B] hover:text-white hover:bg-[#1E2638]/50"
@@ -94,7 +94,7 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
             <button
               onClick={() => setActiveTab("breakout-paper")}
-              className={`flex items-center space-x-1.5 px-2.5 py-1 rounded text-xs font-medium transition-all ${
+              className={`flex items-center space-x-1.5 px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap transition-all ${
                 activeTab === "breakout-paper"
                   ? "bg-amber-500 text-slate-950 font-bold shadow-sm"
                   : "text-[#7B849B] hover:text-amber-400 hover:bg-[#1E2638]/50"
@@ -105,7 +105,7 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
             <button
               onClick={() => setActiveTab("paper")}
-              className={`flex items-center space-x-1.5 px-2.5 py-1 rounded text-xs font-medium transition-all ${
+              className={`flex items-center space-x-1.5 px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap transition-all ${
                 activeTab === "paper"
                   ? "bg-sky-500 text-white shadow-sm"
                   : "text-[#7B849B] hover:text-white hover:bg-[#1E2638]/50"
@@ -116,7 +116,7 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
             <button
               onClick={() => setActiveTab("backtest")}
-              className={`flex items-center space-x-1.5 px-2.5 py-1 rounded text-xs font-medium transition-all ${
+              className={`flex items-center space-x-1.5 px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap transition-all ${
                 activeTab === "backtest"
                   ? "bg-sky-500 text-white shadow-sm"
                   : "text-[#7B849B] hover:text-white hover:bg-[#1E2638]/50"
@@ -124,6 +124,17 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <BarChart3 className="h-3.5 w-3.5 shrink-0" />
               <span>Бэктестер</span>
+            </button>
+            <button
+              onClick={() => setActiveTab("ml-lab")}
+              className={`flex items-center space-x-1.5 px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap transition-all ${
+                activeTab === "ml-lab"
+                  ? "bg-indigo-500 text-white shadow-sm"
+                  : "text-[#7B849B] hover:text-indigo-300 hover:bg-[#1E2638]/50"
+              }`}
+            >
+              <Brain className="h-3.5 w-3.5 shrink-0" />
+              <span>ML Lab</span>
             </button>
           </div>
 
@@ -200,6 +211,18 @@ export const Header: React.FC<HeaderProps> = ({
         >
           <BarChart3 className="h-4 w-4 shrink-0" />
           <span>Бэктестер</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab("ml-lab")}
+          className={`min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-semibold font-mono flex items-center space-x-2 shrink-0 transition-all active:scale-[0.98] ${
+            activeTab === "ml-lab"
+              ? "bg-indigo-500 text-white shadow-md shadow-indigo-500/25"
+              : "bg-[#141A29] text-[#7B849B] hover:text-indigo-300 border border-[#1E2638]"
+          }`}
+        >
+          <Brain className="h-4 w-4 shrink-0" />
+          <span>ML Lab</span>
         </button>
       </div>
     </header>
