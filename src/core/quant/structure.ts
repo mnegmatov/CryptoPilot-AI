@@ -181,7 +181,15 @@ export function analyzeMarketStructure(
   let htfPriceAboveEma200: boolean | undefined = undefined;
 
   if (candlesHTF && candlesHTF.length >= 10) {
-    const htfCloses = candlesHTF.map((c) => c.close);
+    // The most recent 4H kline from Binance is still forming. The HTF gate may
+    // only use completed bars; fall back to the raw array if timestamps are
+    // synthetic or unavailable.
+    const fourHoursMs = 4 * 3600 * 1000;
+    const now = Date.now();
+    const completedHTF = candlesHTF.filter((c) => c.timestamp + fourHoursMs <= now);
+    const usableHTF = completedHTF.length >= 10 ? completedHTF : candlesHTF;
+
+    const htfCloses = usableHTF.map((c) => c.close);
     const emaPeriod = Math.min(200, htfCloses.length);
     const emaValues = calculateEMA(htfCloses, emaPeriod);
     const latestEma = emaValues[emaValues.length - 1];
@@ -192,17 +200,17 @@ export function analyzeMarketStructure(
       htfPriceAboveEma200 = latestHtfClose > latestEma;
     }
 
-    if (candlesHTF.length >= 30) {
-      const htfPivots = identifyPivots(candlesHTF, 4);
+    if (usableHTF.length >= 30) {
+      const htfPivots = identifyPivots(usableHTF, 4);
       const htfHighs = htfPivots.filter((p) => p.type === "HIGH");
       const htfLows = htfPivots.filter((p) => p.type === "LOW");
       const htfLastHigh =
         htfHighs[htfHighs.length - 1]?.price ||
-        candlesHTF[candlesHTF.length - 1].high;
+        usableHTF[usableHTF.length - 1].high;
       const htfPrevHigh = htfHighs[htfHighs.length - 2]?.price || htfLastHigh;
       const htfLastLow =
         htfLows[htfLows.length - 1]?.price ||
-        candlesHTF[candlesHTF.length - 1].low;
+        usableHTF[usableHTF.length - 1].low;
       const htfPrevLow = htfLows[htfLows.length - 2]?.price || htfLastLow;
 
       if (htfLastHigh >= htfPrevHigh && htfLastLow >= htfPrevLow) {

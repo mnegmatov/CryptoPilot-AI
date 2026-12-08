@@ -1,14 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { BreakoutPaperService } from "@/core/breakout-paper/service";
+import { getRequestId, logInfo, logWarn } from "@/core/observability/logger";
+import { isLockContentionError } from "@/core/storage/redis-lock";
+import { rateLimit } from "@/core/http/rate-limit";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+const actionSchema = z.object({
+  action: z.enum(["cycle", "reset"]).optional().default("cycle"),
+});
+
 /**
- * Dedicated API endpoint for Breakout Paper Trading UI dashboard:
- * Fetches account summary, active positions, trade history, live asset telemetry, and snapshots.
+ * Breakout V2-AD paper-trading dashboard API.
+ * GET is read-only; POST runs an explicit cycle or resets the demo account.
  */
-export async function GET(request: NextRequest) {
+export async function GET() {
   try {
     const [account, snapshots] = await Promise.all([
       BreakoutPaperService.getAccount(),
@@ -23,7 +31,6 @@ export async function GET(request: NextRequest) {
       snapshots,
     });
   } catch (error: any) {
-    console.error("[Breakout API] GET error:", error);
     return NextResponse.json(
       { success: false, error: error.message || "Failed to load Breakout Paper account" },
       { status: 500 }
@@ -32,12 +39,31 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  try {
-    const body = await request.json().catch(() => ({}));
-    const action = body.action || "cycle";
+  const limited = rateLimit(request, "breakout", 30, 60_000);
+  if (limited) return limited;
 
-    if (action === "reset") {
+  const requestId = getRequestId(request);
+  const startedAt = Date.now();
+
+  let body: unknown;
+  try {
+    body = await request.json().catch(() => ({}));
+  } catch {
+    body = {};
+  }
+
+  const parsed = actionSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { success: false, error: "Invalid action. Expected 'cycle' or 'reset'." },
+      { status: 400 }
+    );
+  }
+
+  try {
+    if (parsed.data.action === "reset") {
       const resetAccount = await BreakoutPaperService.resetAccount();
+      logWarn("breakout.account_reset", { requestId, durationMs: Date.now() - startedAt });
       return NextResponse.json({
         success: true,
         message: "Breakout Paper Trading account reset to initial $10,000",
@@ -45,9 +71,16 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Default action: execute a live evaluation cycle now
     const report = await BreakoutPaperService.executeCycle();
     const snapshots = await BreakoutPaperService.getSnapshots(60);
+
+    logInfo("breakout.manual_cycle", {
+      requestId,
+      skipped: Boolean(report.skipped),
+      opened: report.openedPositionsThisCycle.length,
+      closed: report.closedTradesThisCycle.length,
+      durationMs: Date.now() - startedAt,
+    });
 
     return NextResponse.json({
       success: true,
@@ -56,7 +89,18 @@ export async function POST(request: NextRequest) {
       snapshots,
     });
   } catch (error: any) {
-    console.error("[Breakout API] POST error:", error);
+    if (isLockContentionError(error)) {
+      return NextResponse.json(
+        { success: false, error: "Another Breakout cycle is currently running. Please retry shortly." },
+        { status: 409 }
+      );
+    }
+
+    logWarn("breakout.operation_failed", {
+      requestId,
+      error: error?.message || String(error),
+      durationMs: Date.now() - startedAt,
+    });
     return NextResponse.json(
       { success: false, error: error.message || "Action failed" },
       { status: 500 }

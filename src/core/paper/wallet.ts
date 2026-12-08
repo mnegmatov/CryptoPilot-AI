@@ -136,14 +136,27 @@ export class PaperTradingWallet {
     const effectiveRisk = riskPercentage ?? signal.recommendedRiskPercent ?? 1.5;
     const riskDollar = this.account.equity * (effectiveRisk / 100);
     const sizeUnits = Number((riskDollar / stopDistance).toFixed(4));
+
+    if (!Number.isFinite(sizeUnits) || sizeUnits <= 0) {
+      throw new Error("Calculated position size is zero; stop distance is too wide for the available equity");
+    }
+
     const notionalValue = Number((sizeUnits * entryPrice).toFixed(2));
     const marginUsed = Number((notionalValue / 2.0).toFixed(2)); // conservative 2x margin
 
     // Deduct entry fee
     const openFee = Number((notionalValue * TAKER_FEE_RATE).toFixed(2));
 
-    if (marginUsed + openFee > this.account.balance) {
-      throw new Error("Insufficient virtual margin balance to open this position");
+    const reservedMargin = this.account.positions.reduce(
+      (total, position) => total + (position.marginUsed || 0),
+      0
+    );
+
+    if (reservedMargin + marginUsed + openFee > this.account.balance) {
+      throw new Error(
+        `Insufficient free virtual margin: required $${(marginUsed + openFee).toFixed(2)}, ` +
+          `available $${(this.account.balance - reservedMargin).toFixed(2)}`
+      );
     }
 
     this.account.balance = Number((this.account.balance - openFee).toFixed(2));

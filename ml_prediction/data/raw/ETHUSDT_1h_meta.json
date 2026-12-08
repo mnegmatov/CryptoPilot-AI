@@ -3,7 +3,7 @@
   "interval": "1h",
   "source": "Binance Public Spot API (https://data-api.binance.vision)",
   "collection_date_utc": "2026-11-28T09:05:38Z",
-  "raw_file": "/Users/itsnegmatov/.gemini/antigravity/worktrees/CryptoPilot AI/machine_learning_research_module/ml_prediction/data/raw/ETHUSDT_1h.csv",
+  "raw_file": "ml_prediction/data/raw/ETHUSDT_1h.csv",
   "loaded_from_cache": false,
   "initial_rows": 9010,
   "invalid_numeric_dropped": 0,

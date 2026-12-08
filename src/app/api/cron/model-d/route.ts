@@ -2,26 +2,28 @@ import { NextRequest, NextResponse } from "next/server";
 import { getMarketCandles, getMarketContext } from "@/core/data/market-feed";
 import { PaperTradingService } from "@/core/paper/service";
 import { verifyCronAuthorization } from "@/core/security/cron-auth";
+import { getRequestId, logError, logInfo, logWarn } from "@/core/observability/logger";
+import { isLockContentionError } from "@/core/storage/redis-lock";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 const MONITORED_SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT"];
-const DEBOUNCE_INTERVAL_MS = 60 * 1000;
 
 /**
- * Protected Vercel Cron Endpoint for Model D automatic execution:
- * Evaluates real Binance market data, updates trailing stops and stop loss exits,
- * checks for new closed 4H candles, and auto-executes Model D positions without requiring an open browser tab.
+ * Protected execution endpoint for Model D automatic paper trading.
  *
- * Supports execution via:
- * - Upstash QStash (GET / POST with Upstash-Forward-Authorization or Upstash-Signature)
- * - cron-job.org / external cron (GET / POST with Authorization: Bearer <CRON_SECRET>)
- * - GitHub Actions (GET with Authorization: Bearer <CRON_SECRET>)
+ * Supports exactly one active scheduler (QStash is the documented primary;
+ * GitHub Actions and cron-job.org are alternatives). The endpoint itself is
+ * idempotent: completed 4H candles are tracked in Redis, so overlapping
+ * triggers cannot open the same trade twice.
  */
 async function handleModelDCron(request: NextRequest) {
+  const requestId = getRequestId(request);
+  const startedAt = Date.now();
   const auth = await verifyCronAuthorization(request);
   if (!auth.authorized) {
+    logWarn("cron.model_d.unauthorized", { requestId });
     return NextResponse.json(
       { success: false, error: auth.reason || "Unauthorized: Invalid CRON_SECRET" },
       { status: 401 }
@@ -29,65 +31,74 @@ async function handleModelDCron(request: NextRequest) {
   }
 
   const results: Record<string, any> = {};
+  let hadLockContention = false;
 
   try {
-    const currentAccount = await PaperTradingService.getAccount();
-    const now = Date.now();
-
-    // Debounce Guard: if Model D account was already evaluated in the last 60s, skip redundant Binance queries
-    if (currentAccount.lastUpdated && now - currentAccount.lastUpdated < DEBOUNCE_INTERVAL_MS) {
-      return NextResponse.json({
-        success: true,
-        timestamp: now,
-        mode: process.env.UPSTASH_REDIS_REST_URL ? "upstash_redis" : "local_file_dev",
-        authMethod: auth.method,
-        skipped: true,
-        skipReason: `Cycle skipped: already evaluated ${Math.round((now - currentAccount.lastUpdated) / 1000)}s ago (debounce threshold is 60s)`,
-        accountSummary: {
-          balance: currentAccount.balance,
-          equity: currentAccount.equity,
-          realizedPnl: currentAccount.realizedPnl,
-          openPositionsCount: currentAccount.positions.length,
-          closedTradesCount: currentAccount.tradeHistory.length,
-          version: currentAccount.version,
-        },
-        results: {},
-      });
-    }
-
     for (const symbol of MONITORED_SYMBOLS) {
+      const symbolStartedAt = Date.now();
       try {
         const [candles4h, context] = await Promise.all([
           getMarketCandles(symbol, "4h", 220),
           getMarketContext(symbol),
         ]);
 
-        if (candles4h.length >= 50) {
-          const report = await PaperTradingService.executeModelDAutoCycle(
-            symbol,
-            candles4h,
-            context,
-            true
-          );
-
-          results[symbol] = {
-            success: true,
-            trend: report.telemetry.trend4h,
-            currentPrice: report.telemetry.currentPrice,
-            signalStance: report.signal.stance,
-            trailingUpdated: report.trailingUpdated,
-            closedCount: report.closedPositions.length,
-            opened: report.openedPosition ? report.openedPosition.id : null,
-            skippedDuplicateCandle: report.skippedDuplicateCandle,
-          };
-        } else {
+        if (candles4h.length < 51) {
           results[symbol] = {
             success: false,
-            error: "Insufficient 4H candles (<50)",
+            error: "Insufficient 4H candles (<51, including the forming candle)",
           };
+          logWarn("cron.model_d.insufficient_candles", {
+            requestId,
+            symbol,
+            candles: candles4h.length,
+          });
+          continue;
         }
+
+        const report = await PaperTradingService.executeModelDAutoCycle(
+          symbol,
+          candles4h,
+          context,
+          true
+        );
+
+        results[symbol] = {
+          success: true,
+          trend: report.telemetry.trend4h,
+          currentPrice: report.telemetry.currentPrice,
+          signalStance: report.signal.stance,
+          trailingUpdated: report.trailingUpdated,
+          closedCount: report.closedPositions.length,
+          opened: report.openedPosition ? report.openedPosition.id : null,
+          skippedDuplicateCandle: report.skippedDuplicateCandle,
+        };
+
+        logInfo("cron.model_d.symbol_completed", {
+          requestId,
+          symbol,
+          stance: report.signal.stance,
+          opened: Boolean(report.openedPosition),
+          closed: report.closedPositions.length,
+          durationMs: Date.now() - symbolStartedAt,
+        });
       } catch (assetErr: any) {
-        console.error(`Cron error processing ${symbol}:`, assetErr);
+        if (isLockContentionError(assetErr)) {
+          hadLockContention = true;
+          results[symbol] = {
+            success: false,
+            locked: true,
+            error: "Another execution cycle holds the paper-trading lock",
+          };
+          logWarn("cron.model_d.symbol_locked", { requestId, symbol });
+          continue;
+        }
+
+        logError("cron.model_d.symbol_failed", {
+          requestId,
+          symbol,
+          error: assetErr?.message || String(assetErr),
+          durationMs: Date.now() - symbolStartedAt,
+        });
         results[symbol] = {
           success: false,
           error: assetErr.message || "Execution error",
@@ -96,25 +107,42 @@ async function handleModelDCron(request: NextRequest) {
     }
 
     const updatedAccount = await PaperTradingService.getAccount();
+    const status = hadLockContention ? 409 : 200;
 
-    return NextResponse.json({
-      success: true,
-      timestamp: Date.now(),
-      mode: process.env.UPSTASH_REDIS_REST_URL ? "upstash_redis" : "local_file_dev",
+    logInfo("cron.model_d.completed", {
+      requestId,
       authMethod: auth.method,
-      skipped: false,
-      accountSummary: {
-        balance: updatedAccount.balance,
-        equity: updatedAccount.equity,
-        realizedPnl: updatedAccount.realizedPnl,
-        openPositionsCount: updatedAccount.positions.length,
-        closedTradesCount: updatedAccount.tradeHistory.length,
-        version: updatedAccount.version,
-      },
-      results,
+      hadLockContention,
+      durationMs: Date.now() - startedAt,
+      openPositions: updatedAccount.positions.length,
     });
+
+    return NextResponse.json(
+      {
+        success: !hadLockContention,
+        timestamp: Date.now(),
+        mode: process.env.UPSTASH_REDIS_REST_URL ? "upstash_redis" : "local_file_dev",
+        authMethod: auth.method,
+        skipped: false,
+        locked: hadLockContention,
+        accountSummary: {
+          balance: updatedAccount.balance,
+          equity: updatedAccount.equity,
+          realizedPnl: updatedAccount.realizedPnl,
+          openPositionsCount: updatedAccount.positions.length,
+          closedTradesCount: updatedAccount.tradeHistory.length,
+          version: updatedAccount.version,
+        },
+        results,
+      },
+      { status }
+    );
   } catch (error: any) {
-    console.error("Cron Model D execution failed:", error);
+    logError("cron.model_d.failed", {
+      requestId,
+      error: error?.message || String(error),
+      durationMs: Date.now() - startedAt,
+    });
     return NextResponse.json(
       { success: false, error: error.message || "Failed Model D cron execution" },
       { status: 500 }

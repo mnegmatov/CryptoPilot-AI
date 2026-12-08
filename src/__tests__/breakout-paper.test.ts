@@ -466,7 +466,7 @@ describe("Model Breakout V2-AD — Paper Trading Test Suite", () => {
   // 16. Storage Error Handling: Production Redis strictness vs Development fallback (A-F)
   it("16-A. Production + missing Redis config throws explicit Error", async () => {
     const origEnv = process.env.NODE_ENV;
-    process.env.NODE_ENV = "production";
+    Object.defineProperty(process.env, "NODE_ENV", { value: "production", configurable: true, writable: true, enumerable: true });
     delete process.env.UPSTASH_REDIS_REST_URL;
     delete process.env.UPSTASH_REDIS_REST_TOKEN;
     setCustomBreakoutRedisClient(null);
@@ -482,13 +482,13 @@ describe("Model Breakout V2-AD — Paper Trading Test Suite", () => {
         /Production Configuration Error/
       );
     } finally {
-      process.env.NODE_ENV = origEnv;
+      Object.defineProperty(process.env, "NODE_ENV", { value: origEnv, configurable: true, writable: true, enumerable: true });
     }
   });
 
   it("16-B. Production + Redis get failure throws explicit error without resetting account", async () => {
     const origEnv = process.env.NODE_ENV;
-    process.env.NODE_ENV = "production";
+    Object.defineProperty(process.env, "NODE_ENV", { value: "production", configurable: true, writable: true, enumerable: true });
     const failingRedis = {
       get: vi.fn().mockRejectedValue(new Error("Connection timeout to Upstash")),
       set: vi.fn(),
@@ -500,13 +500,13 @@ describe("Model Breakout V2-AD — Paper Trading Test Suite", () => {
         /Upstash Redis error reading Breakout paper account: Connection timeout to Upstash/
       );
     } finally {
-      process.env.NODE_ENV = origEnv;
+      Object.defineProperty(process.env, "NODE_ENV", { value: origEnv, configurable: true, writable: true, enumerable: true });
     }
   });
 
   it("16-C. Production + Redis set failure throws explicit error", async () => {
     const origEnv = process.env.NODE_ENV;
-    process.env.NODE_ENV = "production";
+    Object.defineProperty(process.env, "NODE_ENV", { value: "production", configurable: true, writable: true, enumerable: true });
     const failingRedis = {
       get: vi.fn().mockResolvedValue(null),
       set: vi.fn().mockRejectedValue(new Error("Redis quota exceeded")),
@@ -518,13 +518,13 @@ describe("Model Breakout V2-AD — Paper Trading Test Suite", () => {
         /Upstash Redis error saving Breakout paper account: Redis quota exceeded/
       );
     } finally {
-      process.env.NODE_ENV = origEnv;
+      Object.defineProperty(process.env, "NODE_ENV", { value: origEnv, configurable: true, writable: true, enumerable: true });
     }
   });
 
   it("16-D. Production + lock failure throws explicit error", async () => {
     const origEnv = process.env.NODE_ENV;
-    process.env.NODE_ENV = "production";
+    Object.defineProperty(process.env, "NODE_ENV", { value: "production", configurable: true, writable: true, enumerable: true });
     const failingRedis = {
       set: vi.fn().mockRejectedValue(new Error("Redis lock network failure")),
       get: vi.fn(),
@@ -536,14 +536,14 @@ describe("Model Breakout V2-AD — Paper Trading Test Suite", () => {
         /Upstash Redis error acquiring Breakout lock: Redis lock network failure/
       );
     } finally {
-      process.env.NODE_ENV = origEnv;
+      Object.defineProperty(process.env, "NODE_ENV", { value: origEnv, configurable: true, writable: true, enumerable: true });
     }
   });
 
   it("16-E. Development + no Redis allows local file fallback", async () => {
     const origEnv = process.env.NODE_ENV;
     const origVercel = process.env.VERCEL;
-    process.env.NODE_ENV = "test";
+    Object.defineProperty(process.env, "NODE_ENV", { value: "test", configurable: true, writable: true, enumerable: true });
     delete process.env.VERCEL;
     setCustomBreakoutRedisClient(null);
 
@@ -556,14 +556,14 @@ describe("Model Breakout V2-AD — Paper Trading Test Suite", () => {
       expect(typeof unlock).toBe("function");
       await unlock();
     } finally {
-      process.env.NODE_ENV = origEnv;
+      Object.defineProperty(process.env, "NODE_ENV", { value: origEnv, configurable: true, writable: true, enumerable: true });
       if (origVercel) process.env.VERCEL = origVercel;
     }
   });
 
   it("16-F. Normal Redis production path works cleanly", async () => {
     const origEnv = process.env.NODE_ENV;
-    process.env.NODE_ENV = "production";
+    Object.defineProperty(process.env, "NODE_ENV", { value: "production", configurable: true, writable: true, enumerable: true });
     const mockStorage = new Map<string, any>();
     const workingRedis = {
       get: vi.fn().mockImplementation(async (key: string) => mockStorage.get(key) || null),
@@ -586,7 +586,7 @@ describe("Model Breakout V2-AD — Paper Trading Test Suite", () => {
       expect(workingRedis.set).toHaveBeenCalledWith(
         "cryptopilot:paper:breakout:lock",
         expect.any(String),
-        expect.objectContaining({ nx: true, ex: 10 })
+        expect.objectContaining({ nx: true, px: 30000 })
       );
 
       const account = await BreakoutStorageService.loadAccount();
@@ -601,7 +601,7 @@ describe("Model Breakout V2-AD — Paper Trading Test Suite", () => {
 
       await unlock();
     } finally {
-      process.env.NODE_ENV = origEnv;
+      Object.defineProperty(process.env, "NODE_ENV", { value: origEnv, configurable: true, writable: true, enumerable: true });
     }
   });
 

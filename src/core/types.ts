@@ -233,7 +233,7 @@ export interface PaperAccount {
 export interface ApiErrorResponse {
   success: false;
   error: string;
-  code?: "UPSTREAM_TIMEOUT" | "UPSTREAM_UNAVAILABLE" | "INVALID_PAYLOAD" | "INTERNAL_ERROR";
+  code?: "UPSTREAM_TIMEOUT" | "UPSTREAM_UNAVAILABLE" | "INVALID_PAYLOAD" | "INVALID_PARAMETER" | "RATE_LIMITED" | "INTERNAL_ERROR";
   timestamp: number;
 }
 

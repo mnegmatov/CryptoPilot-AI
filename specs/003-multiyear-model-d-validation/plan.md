@@ -1,6 +1,6 @@
 # Implementation Plan: Multi-Year Model D Research & Validation
 
-**Branch**: `003-multiyear-model-d-validation` | **Date**: 2026-09-19 | **Spec**: [spec.md](file:///Users/itsnegmatov/Documents/CryptoPilot%20AI/specs/003-multiyear-model-d-validation/spec.md)
+**Branch**: `003-multiyear-model-d-validation` | **Date**: 2026-09-19 | **Spec**: [spec.md](spec.md)
 
 **Input**: Feature specification from `/specs/003-multiyear-model-d-validation/spec.md`
 

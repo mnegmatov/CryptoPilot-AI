@@ -133,3 +133,50 @@ ml_prediction/.venv/bin/pytest ml_prediction/tests/test_ml_pipeline.py -v
 - `ml_prediction/results/predictions/{SYMBOL}_test_predictions.csv` — Aligned actual vs predicted prices on the 1,346-hour untouched test set
 - `ml_prediction/artifacts/{SYMBOL}/` — Saved `naive_persistence.json`, `linear_regression.joblib`, `random_forest.joblib`, `lstm.pt`, and `feature_config.json`
 - `ml_prediction/plots/` — 6 PNG charts (Actual vs Predicted, LSTM loss curves, model comparisons, error distributions)
+
+## Recorded Test-Set Results
+
+The numbers below were produced by the pipeline recorded in
+`results/metrics/summary.json` (test window 2026-10-03 → 2026-11-28, 1,346 hourly rows).
+They are reported here exactly as generated; this repository does not re-tune models to improve them.
+
+| Asset | Model | MAE (USD) | RMSE (USD) | Directional accuracy |
+| :--- | :--- | ---: | ---: | ---: |
+| BTC | Naive Persistence | 217.14 | 346.30 | N/A (no directional calls) |
+| BTC | Linear Regression | 217.43 | 346.28 | 51.11% |
+| BTC | Random Forest | **216.72** | **344.52** | **51.49%** |
+| BTC | LSTM | 217.53 | 346.35 | 50.59% |
+| ETH | **Naive Persistence** | **7.9916** | 13.0151 | N/A |
+| ETH | Linear Regression | 7.9938 | 13.0036 | 50.15% |
+| ETH | Random Forest | 8.0092 | 13.0051 | 51.71% |
+| ETH | LSTM | 7.9959 | **13.0030** | 50.07% |
+
+**Honest reading of these results:** the naive persistence baseline is competitive with, and on ETH
+better than, every trained model on MAE. Directional accuracy sits close to chance (50–52%), which is
+what a 1-hour horizon on liquid crypto pairs typically allows. The LSTM does not beat the simpler
+baselines; that outcome is reported as-is rather than explained away.
+
+## Research Limitations
+
+- **Forecasting accuracy is not trading profitability.** The metrics measure next-hour price error, not
+  risk-adjusted returns. Transaction fees, spread, slippage, and funding would erase the small
+  differences between models, and no backtest of a strategy built on these forecasts is included.
+- **Single market regime.** The test window covers roughly 8 weeks of one market regime; results are not
+  evidence of robustness across bull, bear, and ranging conditions.
+- **One random seed per model.** Reported scores are single-run values without confidence intervals, so
+  ranking differences of a few dollars MAE should be treated as inconclusive.
+- **No exogenous inputs.** Features are derived only from OHLCV history; there is no order-book,
+  on-chain, or macro data, which limits any real edge.
+- **Environment sensitivity.** Results were recorded on the environment listed in `summary.json`
+  (Python 3.11.17, scikit-learn 1.9.1, torch 2.15.0). Re-running on other library versions may shift
+  scores slightly.
+
+## Relationship to the Trading System
+
+The ML module is deliberately separated from the trading logic:
+
+- `Model D` and the `V1–V3` strategies in the Next.js app use rule-based technical logic, not these models.
+- Nothing in `ml_prediction/` places, sizes, or closes paper trades.
+- The `ML Lab` dashboard renders these saved results read-only, alongside an optional live inference
+  call. If the local Python service is not running, the UI labels the shown row as a **saved test-set
+  snapshot** instead of presenting it as a live forecast.

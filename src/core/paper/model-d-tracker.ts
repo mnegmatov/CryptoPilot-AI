@@ -6,6 +6,7 @@ import { PaperTradingWallet, getGlobalPaperWallet } from "./wallet";
 export interface ModelDTelemetry {
   symbol: string;
   currentPrice: number;
+  lastClosedClose: number;
   ema20: number;
   ema50: number;
   ema200: number;
@@ -35,25 +36,29 @@ export interface ModelDAutoExecutionResult {
  * Strict zero-lookahead: trailing levels use strictly completed bars before the latest bar.
  */
 export function computeModelDTelemetry(symbol: string, candles4h: Candle[]): ModelDTelemetry {
-  if (candles4h.length < 50) {
-    throw new Error("Insufficient 4H candles for Model D telemetry (minimum 50 required)");
+  if (candles4h.length < 51) {
+    throw new Error("Insufficient 4H candles for Model D telemetry (minimum 51 required)");
   }
 
-  const closes = candles4h.map((c) => c.close);
+  // The final Binance kline is still forming. Strategy decisions must use only
+  // completed bars; the live price is used exclusively for mark-to-market exits.
+  const closedCandles = candles4h.slice(0, -1);
+  const closes = closedCandles.map((c) => c.close);
   const ema20Arr = calculateEMA(closes, 20);
   const ema50Arr = calculateEMA(closes, 50);
   const ema200Arr = calculateEMA(closes, Math.min(200, closes.length - 1));
-  const atrArr = calculateATR(candles4h, 14);
+  const atrArr = calculateATR(closedCandles, 14);
 
   const lastIdx = closes.length - 1;
-  const currentPrice = closes[lastIdx];
-  const ema20 = ema20Arr[lastIdx] ?? currentPrice;
-  const ema50 = ema50Arr[lastIdx] ?? currentPrice;
-  const ema200 = ema200Arr[lastIdx] ?? currentPrice;
-  const atr14 = atrArr[lastIdx] ?? (currentPrice * 0.02);
+  const lastClosedClose = closes[lastIdx];
+  const currentPrice = candles4h[candles4h.length - 1]?.close ?? lastClosedClose;
+  const ema20 = ema20Arr[lastIdx] ?? lastClosedClose;
+  const ema50 = ema50Arr[lastIdx] ?? lastClosedClose;
+  const ema200 = ema200Arr[lastIdx] ?? lastClosedClose;
+  const atr14 = atrArr[lastIdx] ?? (lastClosedClose * 0.02);
 
-  const isMacroBull = currentPrice > ema200;
-  const isMacroBear = currentPrice < ema200;
+  const isMacroBull = lastClosedClose > ema200;
+  const isMacroBear = lastClosedClose < ema200;
   const isTrendBull = ema20 > ema50;
   const isTrendBear = ema20 < ema50;
 
@@ -64,19 +69,20 @@ export function computeModelDTelemetry(symbol: string, candles4h: Candle[]): Mod
     trend4h = "BEARISH";
   }
 
-  // Previous 5 completed bars (excluding current bar if still forming)
-  const completedBars = candles4h.slice(-6, -1);
+  // Most recent five completed bars (T-5 … T-1).
+  const completedBars = closedCandles.slice(-5);
   const swingTrailingLevelLong = completedBars.length > 0
     ? Math.min(...completedBars.map((b) => b.low))
-    : currentPrice - 2.5 * atr14;
+    : lastClosedClose - 2.5 * atr14;
 
   const swingTrailingLevelShort = completedBars.length > 0
     ? Math.max(...completedBars.map((b) => b.high))
-    : currentPrice + 2.5 * atr14;
+    : lastClosedClose + 2.5 * atr14;
 
   return {
     symbol,
     currentPrice,
+    lastClosedClose,
     ema20: Number(ema20.toFixed(2)),
     ema50: Number(ema50.toFixed(2)),
     ema200: Number(ema200.toFixed(2)),
@@ -88,7 +94,7 @@ export function computeModelDTelemetry(symbol: string, candles4h: Candle[]): Mod
     isTrendBear,
     swingTrailingLevelLong: Number(swingTrailingLevelLong.toFixed(2)),
     swingTrailingLevelShort: Number(swingTrailingLevelShort.toFixed(2)),
-    lastClosedBarTime: candles4h[candles4h.length - 2]?.timestamp ?? 0,
+    lastClosedBarTime: closedCandles[closedCandles.length - 1]?.timestamp ?? 0,
   };
 }
 
@@ -102,8 +108,8 @@ export function syncModelDTrailingStops(
 ) {
   const activeWallet = wallet ?? getGlobalPaperWallet();
   if (candles4h.length < 6) return [];
-  // Use strictly completed 4H bars (excluding active forming bar)
-  const closedBars = candles4h.slice(-6, -1).map((c) => ({ low: c.low, high: c.high }));
+  // Use the five most recent completed 4H bars (excluding the active forming bar).
+  const closedBars = candles4h.slice(0, -1).slice(-5).map((c) => ({ low: c.low, high: c.high }));
   return activeWallet.updateStructuralTrailingStop(symbol, closedBars);
 }
 
@@ -119,8 +125,8 @@ export function processModelDAutoCycle(
   wallet?: PaperTradingWallet
 ): ModelDAutoExecutionResult {
   const activeWallet = wallet ?? getGlobalPaperWallet();
-  if (candles4h.length < 50) {
-    throw new Error("Insufficient 4H candles for Model D auto cycle (minimum 50 required)");
+  if (candles4h.length < 51) {
+    throw new Error("Insufficient 4H candles for Model D auto cycle (minimum 51 required)");
   }
 
   // 1. Generate deterministic Model D signal
@@ -129,9 +135,8 @@ export function processModelDAutoCycle(
   // 2. Compute 4H telemetry
   const telemetry = computeModelDTelemetry(symbol, candles4h);
 
-  // 3. Keep paper wallet trailing stops synchronized with the latest closed 4H candles
-  // Strictly zero-lookahead: use completed 4H bars excluding active forming bar
-  const closedBars = candles4h.slice(-6, -1).map((c) => ({ low: c.low, high: c.high }));
+  // 3. Keep paper wallet trailing stops synchronized with the latest five closed 4H bars.
+  const closedBars = candles4h.slice(0, -1).slice(-5).map((c) => ({ low: c.low, high: c.high }));
   const updatedTrailing = activeWallet.updateStructuralTrailingStop(symbol, closedBars);
   const trailingUpdated = updatedTrailing.length > 0;
 

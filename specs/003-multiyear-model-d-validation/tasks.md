@@ -1,11 +1,11 @@
 # Tasks: Multi-Year Model D Research & Validation
 
 **Input**: Design documents from `/specs/003-multiyear-model-d-validation/`
-- Spec: [spec.md](file:///Users/itsnegmatov/Documents/CryptoPilot%20AI/specs/003-multiyear-model-d-validation/spec.md)
-- Plan: [plan.md](file:///Users/itsnegmatov/Documents/CryptoPilot%20AI/specs/003-multiyear-model-d-validation/plan.md)
-- Research: [research.md](file:///Users/itsnegmatov/Documents/CryptoPilot%20AI/specs/003-multiyear-model-d-validation/research.md)
-- Data Model: [data-model.md](file:///Users/itsnegmatov/Documents/CryptoPilot%20AI/specs/003-multiyear-model-d-validation/data-model.md)
-- Contracts: [research-api.ts](file:///Users/itsnegmatov/Documents/CryptoPilot%20AI/specs/003-multiyear-model-d-validation/contracts/research-api.ts)
+- Spec: [spec.md](spec.md)
+- Plan: [plan.md](plan.md)
+- Research: [research.md](research.md)
+- Data Model: [data-model.md](data-model.md)
+- Contracts: [research-api.ts](contracts/research-api.ts)
 
 **Organization**: Tasks are strictly grouped by sequential phases and research lifecycle boundaries.
 

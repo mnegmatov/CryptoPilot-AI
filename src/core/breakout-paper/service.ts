@@ -136,7 +136,7 @@ export class BreakoutPaperService {
     customCandlesMap?: Record<string, Candle[]>,
     customPricesMap?: Record<string, number>
   ): Promise<BreakoutCycleReport> {
-    const unlock = await BreakoutStorageService.acquireLock();
+    const lease = await BreakoutStorageService.acquireLease();
 
     try {
       const account = await BreakoutStorageService.loadAccount();
@@ -439,7 +439,10 @@ export class BreakoutPaperService {
       // 9. Update stats
       this.updateAccountStats(account);
 
-      // 10. Persist periodic snapshot
+      // 10. Persist the authoritative account state first. The snapshot is
+      // ancillary telemetry and must never block durable state persistence.
+      await BreakoutStorageService.saveAccount(account, lease);
+
       const snapshot: BreakoutSnapshot = {
         timestamp: now,
         equity: account.equity,
@@ -451,10 +454,15 @@ export class BreakoutPaperService {
         ethPrice: priceMap["ETHUSDT"] || 0,
         solPrice: priceMap["SOLUSDT"] || 0,
       };
-      await BreakoutStorageService.saveSnapshot(snapshot);
 
-      // 11. Persist updated account
-      await BreakoutStorageService.saveAccount(account);
+      try {
+        await BreakoutStorageService.saveSnapshot(snapshot);
+      } catch (snapshotError: any) {
+        console.error(
+          "[BreakoutPaper] Account saved, but snapshot persistence failed:",
+          snapshotError?.message || snapshotError
+        );
+      }
 
       return {
         timestamp: now,
@@ -465,7 +473,7 @@ export class BreakoutPaperService {
         openedPositionsThisCycle,
       };
     } finally {
-      await unlock();
+      await lease.release();
     }
   }
 }

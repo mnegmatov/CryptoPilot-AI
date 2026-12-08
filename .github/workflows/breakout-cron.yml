@@ -1,12 +1,23 @@
-name: Breakout Paper Scheduler
+name: Breakout Paper Scheduler (fallback)
 
+# Primary scheduler: Upstash QStash (see docs/AUTOMATION_SCHEDULER.md).
+# This workflow is an OPT-IN fallback. It runs only when the repository
+# variable ENABLE_GITHUB_ACTIONS_CRON is explicitly set to "true".
 on:
   schedule:
     - cron: "*/10 * * * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: breakout-cron
+  cancel-in-progress: false
+
 jobs:
   run-breakout:
+    if: vars.ENABLE_GITHUB_ACTIONS_CRON == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
@@ -28,7 +39,7 @@ jobs:
 
           echo "Starting Breakout Paper Trading cron request to $BREAKOUT_CRON_URL..."
 
-          HTTP_STATUS=$(curl -s -o response.json -w "%{http_code}" -X GET "$BREAKOUT_CRON_URL" \
+          HTTP_STATUS=$(curl -sS --max-time 60 -o response.json -w "%{http_code}" -X GET "$BREAKOUT_CRON_URL" \
             -H "Authorization: Bearer $CRON_SECRET")
 
           echo "HTTP Status: $HTTP_STATUS"

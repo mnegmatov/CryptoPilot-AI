@@ -48,6 +48,14 @@ def normalize_symbol(symbol: str) -> str:
     return "".join(ch for ch in symbol.upper() if ch.isalnum())
 
 
+def relative_display_path(path: Path) -> str:
+    """Return a repository-relative path when possible, never a machine-specific absolute path."""
+    try:
+        return str(Path(path).resolve().relative_to(Path.cwd().resolve()))
+    except ValueError:
+        return Path(path).name
+
+
 def _fetch_klines_chunk(
     symbol: str,
     interval: str,
@@ -349,7 +357,7 @@ def collect_binance_ohlcv(
         "interval": interval,
         "source": f"Binance Public Spot API ({used_endpoint})",
         "collection_date_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "raw_file": str(raw_csv_path),
+        "raw_file": relative_display_path(raw_csv_path),
         "loaded_from_cache": False,
         **audit,
     }

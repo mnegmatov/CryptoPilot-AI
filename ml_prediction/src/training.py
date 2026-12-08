@@ -23,7 +23,7 @@ from ml_prediction.models.baseline import NaivePersistenceModel
 from ml_prediction.models.linear_regression import LinearRegressionModel
 from ml_prediction.models.lstm import LSTMModel
 from ml_prediction.models.random_forest import RandomForestModel
-from ml_prediction.src.data_collection import collect_binance_ohlcv, normalize_symbol
+from ml_prediction.src.data_collection import collect_binance_ohlcv, normalize_symbol, relative_display_path
 from ml_prediction.src.evaluation import evaluate_predictions
 from ml_prediction.src.features import FEATURE_SETS, build_features_for_lag_window, engineer_features
 from ml_prediction.src.preprocessing import chronological_split
@@ -109,7 +109,7 @@ def prepare_symbol_dataset(
 
     proc_meta = {
         **raw_meta,
-        "processed_file": str(processed_csv),
+        "processed_file": relative_display_path(processed_csv),
         "processed_observations": int(len(feat_df)),
         "processed_start_utc": str(feat_df["timestamp_utc"].iloc[0]),
         "processed_end_utc": str(feat_df["timestamp_utc"].iloc[-1]),

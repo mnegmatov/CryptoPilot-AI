@@ -1,12 +1,23 @@
-name: Model D Scheduler
+name: Model D Scheduler (fallback)
 
+# Primary scheduler: Upstash QStash (see docs/AUTOMATION_SCHEDULER.md).
+# This workflow is an OPT-IN fallback. It runs only when the repository
+# variable ENABLE_GITHUB_ACTIONS_CRON is explicitly set to "true".
 on:
   schedule:
     - cron: "*/10 * * * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: model-d-cron
+  cancel-in-progress: false
+
 jobs:
   run-model-d:
+    if: vars.ENABLE_GITHUB_ACTIONS_CRON == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
@@ -27,15 +38,12 @@ jobs:
           fi
 
           echo "Starting Model D cron request to $MODEL_D_CRON_URL..."
-          
-          # We use curl with -w to get the status code, -s to silence progress, 
-          # -o to output response body to a file.
-          HTTP_STATUS=$(curl -s -o response.json -w "%{http_code}" -X GET "$MODEL_D_CRON_URL" \
+
+          HTTP_STATUS=$(curl -sS --max-time 60 -o response.json -w "%{http_code}" -X GET "$MODEL_D_CRON_URL" \
             -H "Authorization: Bearer $CRON_SECRET")
-          
+
           echo "HTTP Status: $HTTP_STATUS"
-          
-          # Print the response safely (it shouldn't contain secrets, just paper trading stats)
+
           if [ -f response.json ]; then
             echo "Response Body:"
             cat response.json
@@ -45,5 +53,5 @@ jobs:
             echo "Error: Endpoint returned non-200 HTTP status code: $HTTP_STATUS"
             exit 1
           fi
-          
+
           echo "Model D execution completed successfully."

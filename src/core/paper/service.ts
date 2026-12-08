@@ -119,6 +119,36 @@ export class PaperTradingService {
   }
 
   /**
+   * Read-only Model D evaluation used by the dashboard.
+   * Computes the same signal and telemetry as the execution cycle without
+   * mutating wallet state, so polling the UI can never place a paper trade.
+   */
+  public static async previewModelDCycle(
+    symbol: string,
+    candles4h: Candle[],
+    context: MarketContextData
+  ): Promise<{
+    signal: TradingSignal;
+    telemetry: ModelDTelemetry;
+    activePosition?: PaperPosition;
+    account: PersistentPaperAccount;
+  }> {
+    if (candles4h.length < 51) {
+      throw new Error("Insufficient 4H candles for Model D preview (minimum 51 required)");
+    }
+
+    const telemetry = computeModelDTelemetry(symbol, candles4h);
+    const signal = generateModelDSignalFrom4hCandles(symbol, candles4h, context);
+    const account = await getPaperAccount();
+    const normSymbol = symbol.replace("/", "");
+    const activePosition = account.positions.find(
+      (p) => p.asset.replace("/", "") === normSymbol && p.status === "OPEN"
+    );
+
+    return { signal, telemetry, activePosition, account };
+  }
+
+  /**
    * Complete automated Model D execution cycle:
    * 1. Evaluates 4H closed candles strictly (zero lookahead).
    * 2. Ratchets structural 5-bar swing trailing stop.
@@ -133,8 +163,8 @@ export class PaperTradingService {
     context: MarketContextData,
     autoTrade: boolean = true
   ): Promise<ModelDExecutionCycleReport> {
-    if (candles4h.length < 50) {
-      throw new Error("Insufficient 4H candles for Model D auto cycle (minimum 50 required)");
+    if (candles4h.length < 51) {
+      throw new Error("Insufficient 4H candles for Model D auto cycle (minimum 51 required)");
     }
 
     // 1. Compute deterministic telemetry and signal
@@ -145,8 +175,8 @@ export class PaperTradingService {
     const { result, account } = await mutatePaperAccount((acc) => {
       const wallet = new PaperTradingWallet(acc, false);
 
-      // Trailing stop ratchet using strictly completed closed 4H bars (excluding active bar)
-      const closedBars = candles4h.slice(-6, -1).map((c) => ({ low: c.low, high: c.high }));
+      // Trailing stop ratchet using the five most recent completed 4H bars.
+      const closedBars = candles4h.slice(0, -1).slice(-5).map((c) => ({ low: c.low, high: c.high }));
       const updatedTrailing = wallet.updateStructuralTrailingStop(symbol, closedBars);
 
       // Live price evaluation and exit checks
@@ -172,27 +202,27 @@ export class PaperTradingService {
         (p) => p.asset.replace("/", "") === normSymbol && p.status === "OPEN"
       );
 
-      if (autoTrade && signal.stance === "BUY") {
-        if (!hasOpenPosition) {
-          if (!alreadyProcessed) {
-            // Valid new closed 4H bar: open position
-            openedPosition = wallet.openPositionFromSignal(
-              signal,
-              1.0, // Fixed 1.0% institutional risk per Model D spec
-              "MARKET",
-              {
-                trailingStopType: "STRUCTURAL_SWING",
-                swingTrailingBars: 5,
-              }
-            );
-
-            if (lastClosedBarTimestamp !== undefined) {
-              acc.lastProcessedCandles[symbol] = lastClosedBarTimestamp;
-            }
-          } else {
-            skippedDuplicateCandle = true;
-          }
+      if (autoTrade && signal.stance === "BUY" && !alreadyProcessed) {
+        // Mark the completed signal candle as processed even when a position is
+        // already open. This prevents a same-bar re-entry after an intra-candle
+        // trailing-stop exit.
+        if (lastClosedBarTimestamp !== undefined) {
+          acc.lastProcessedCandles[symbol] = lastClosedBarTimestamp;
         }
+
+        if (!hasOpenPosition) {
+          openedPosition = wallet.openPositionFromSignal(
+            signal,
+            1.0, // Fixed 1.0% institutional risk per Model D spec
+            "MARKET",
+            {
+              trailingStopType: "STRUCTURAL_SWING",
+              swingTrailingBars: 5,
+            }
+          );
+        }
+      } else if (autoTrade && signal.stance === "BUY" && alreadyProcessed) {
+        skippedDuplicateCandle = true;
       }
 
       const activePosition = acc.positions.find(

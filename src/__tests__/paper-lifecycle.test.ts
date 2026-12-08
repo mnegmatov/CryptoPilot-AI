@@ -5,11 +5,10 @@ import { Candle, MarketContextData, TradingSignal } from "../core/types";
 
 describe("Model D Paper Trading Complete Lifecycle Verification", () => {
   const mockContext: MarketContextData = {
-    fearAndGreedIndex: 65,
-    fearAndGreedSentiment: "Greed",
-    dominanceBTC: 58.2,
-    totalMarketCap: 2.8e12,
-    volume24h: 9.5e10,
+    fearGreedIndex: 65,
+    fearGreedSentiment: "Greed",
+    btcDominance: 58.2,
+    fundingRate: 0.0001,
     marketRegime: "TRENDING_BULL",
   };
 

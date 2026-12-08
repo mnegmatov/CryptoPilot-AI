@@ -2,13 +2,17 @@ import fs from "fs";
 import path from "path";
 import { Redis } from "@upstash/redis";
 import { BreakoutAccount, BreakoutAccountStats, BreakoutSnapshot } from "./types";
+import {
+  acquireRedisLease,
+  commitWithLease,
+  DEFAULT_LOCK_TTL_MS,
+  RedisLease,
+} from "../storage/redis-lock";
 
 export const BREAKOUT_STORAGE_KEY = "cryptopilot:paper:breakout:v1";
 export const BREAKOUT_LOCK_KEY = "cryptopilot:paper:breakout:lock";
 export const BREAKOUT_SNAPSHOTS_KEY = "cryptopilot:paper:breakout:snapshots:v1";
-
-const LOCK_TTL_SECONDS = 10;
-const LOCK_ACQUIRE_TIMEOUT_MS = 6000;
+export const BREAKOUT_LOCK_TTL_MS = DEFAULT_LOCK_TTL_MS;
 
 let customRedisClient: Redis | null | undefined = undefined;
 
@@ -291,10 +295,10 @@ function saveLocalSnapshot(snapshot: BreakoutSnapshot): void {
 
 export class BreakoutStorageService {
   /**
-   * Distributed lock acquisition using NX & EX in Redis.
-   * In production, Redis lock is strictly required.
+   * Acquires a renewable distributed lease for the Breakout paper account.
+   * In production, Redis is strictly required.
    */
-  static async acquireLock(): Promise<() => Promise<void>> {
+  static async acquireLease(): Promise<RedisLease> {
     const isProd = isProductionEnvironment();
     const redis = getBreakoutRedisClient();
 
@@ -311,44 +315,34 @@ export class BreakoutStorageService {
         unlockNext = resolve;
       });
       await currentLock;
-      return async () => {
-        unlockNext();
+
+      return {
+        key: BREAKOUT_LOCK_KEY,
+        token: "local_mutex",
+        ttlMs: 0,
+        supportsAtomicScripts: false,
+        extend: async () => true,
+        stopRenewal: () => undefined,
+        release: async () => {
+          unlockNext();
+        },
       };
     }
 
-    const lockId = `breakout_lock_${Date.now()}_${Math.random()}`;
-    const startTime = Date.now();
+    return acquireRedisLease(redis, BREAKOUT_LOCK_KEY, {
+      failFastOnRedisError: isProd,
+      errorContext: "Breakout",
+    });
+  }
 
-    while (Date.now() - startTime < LOCK_ACQUIRE_TIMEOUT_MS) {
-      try {
-        const acquired = await redis.set(BREAKOUT_LOCK_KEY, lockId, {
-          nx: true,
-          ex: LOCK_TTL_SECONDS,
-        });
-
-        if (acquired === "OK") {
-          return async () => {
-            try {
-              const current = await redis.get(BREAKOUT_LOCK_KEY);
-              if (current === lockId) {
-                await redis.del(BREAKOUT_LOCK_KEY);
-              }
-            } catch (err) {
-              console.error("Error releasing Breakout Redis lock:", err);
-            }
-          };
-        }
-      } catch (err: any) {
-        if (isProd) {
-          throw new Error(`Upstash Redis error acquiring Breakout lock: ${err.message}`);
-        }
-        console.warn("Redis lock acquire attempt warning:", err);
-      }
-
-      await new Promise((r) => setTimeout(r, 150));
-    }
-
-    throw new Error("Lock Acquisition Timeout: Could not acquire Breakout Paper Trading lock within 6s.");
+  /**
+   * Backwards-compatible lock helper returning an unlock callback.
+   */
+  static async acquireLock(): Promise<() => Promise<void>> {
+    const lease = await this.acquireLease();
+    return async () => {
+      await lease.release();
+    };
   }
 
   /**
@@ -408,10 +402,11 @@ export class BreakoutStorageService {
   }
 
   /**
-   * Saves Breakout paper account with optimistic concurrency control.
+   * Saves the Breakout paper account. When a lease is supplied, the write is
+   * committed only if this worker still owns the distributed lock.
    * In production, Redis is strictly required.
    */
-  static async saveAccount(account: BreakoutAccount): Promise<void> {
+  static async saveAccount(account: BreakoutAccount, lease?: RedisLease): Promise<void> {
     const isProd = isProductionEnvironment();
     const redis = getBreakoutRedisClient();
 
@@ -429,8 +424,16 @@ export class BreakoutStorageService {
     }
 
     try {
-      await redis.set(BREAKOUT_STORAGE_KEY, JSON.stringify(account));
+      const serialized = JSON.stringify(account);
+      if (lease) {
+        await commitWithLease(redis, lease, BREAKOUT_STORAGE_KEY, serialized);
+      } else {
+        await redis.set(BREAKOUT_STORAGE_KEY, serialized);
+      }
     } catch (error: any) {
+      if (error?.code === "LOCK_LOST") {
+        throw error;
+      }
       if (isProd) {
         throw new Error(`Upstash Redis error saving Breakout paper account: ${error.message}`);
       }
@@ -505,13 +508,13 @@ export class BreakoutStorageService {
    * Resets Breakout paper account to initial $10,000 balance
    */
   static async resetAccount(): Promise<BreakoutAccount> {
-    const unlock = await this.acquireLock();
+    const lease = await this.acquireLease();
     try {
       const fresh = createInitialBreakoutAccount();
-      await this.saveAccount(fresh);
+      await this.saveAccount(fresh, lease);
       return fresh;
     } finally {
-      await unlock();
+      await lease.release();
     }
   }
 }

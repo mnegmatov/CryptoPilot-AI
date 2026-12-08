@@ -2,11 +2,15 @@ import fs from "fs";
 import path from "path";
 import { Redis } from "@upstash/redis";
 import { PaperAccount, PaperPosition } from "../types";
+import {
+  acquireRedisLease,
+  commitWithLease,
+  DEFAULT_LOCK_TTL_MS,
+} from "../storage/redis-lock";
 
 export const PAPER_STORAGE_KEY = "cryptopilot:paper:v1";
 export const PAPER_LOCK_KEY = "cryptopilot:paper:lock";
-const LOCK_TTL_SECONDS = 10;
-const LOCK_ACQUIRE_TIMEOUT_MS = 6000;
+export const PAPER_LOCK_TTL_MS = DEFAULT_LOCK_TTL_MS;
 
 export interface PersistentPaperAccount extends PaperAccount {
   version: number;
@@ -136,45 +140,6 @@ async function withLocalMutex<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /**
- * Distributed lock on Redis using atomic SET key token NX EX
- */
-async function acquireRedisLock(redis: Redis, timeoutMs = LOCK_ACQUIRE_TIMEOUT_MS): Promise<string> {
-  const lockToken = `${Date.now()}_${Math.random().toString(36).slice(2)}`;
-  const startTime = Date.now();
-
-  while (Date.now() - startTime < timeoutMs) {
-    try {
-      const acquired = await redis.set(PAPER_LOCK_KEY, lockToken, {
-        nx: true,
-        ex: LOCK_TTL_SECONDS,
-      });
-      if (acquired === "OK") {
-        return lockToken;
-      }
-    } catch (e) {
-      console.warn("Redis lock acquire attempt warning:", e);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-
-  throw new Error("Timeout acquiring distributed paper trading lock in Redis");
-}
-
-/**
- * Releases distributed lock on Redis safely
- */
-async function releaseRedisLock(redis: Redis, lockToken: string): Promise<void> {
-  try {
-    const currentToken = await redis.get<string>(PAPER_LOCK_KEY);
-    if (currentToken === lockToken) {
-      await redis.del(PAPER_LOCK_KEY);
-    }
-  } catch (e) {
-    console.error("Warning: Failed to release Redis lock cleanly:", e);
-  }
-}
-
-/**
  * Reads the authoritative paper trading account.
  * NEVER resets account on missing connection in production.
  */
@@ -219,7 +184,11 @@ export async function mutatePaperAccount<T>(
   const redis = getRedisClient();
 
   if (redis) {
-    const lockToken = await acquireRedisLock(redis);
+    const isProd = process.env.NODE_ENV === "production" || process.env.VERCEL === "1";
+    const lease = await acquireRedisLease(redis, PAPER_LOCK_KEY, {
+      failFastOnRedisError: isProd,
+      errorContext: "paper trading",
+    });
     try {
       const account = await getPaperAccount();
       const { result, modified } = await mutator(account);
@@ -227,14 +196,12 @@ export async function mutatePaperAccount<T>(
       if (modified) {
         account.version = (account.version || 0) + 1;
         account.lastUpdated = Date.now();
-        await redis.set(PAPER_STORAGE_KEY, JSON.stringify(account));
+        await commitWithLease(redis, lease, PAPER_STORAGE_KEY, JSON.stringify(account));
       }
 
       return { result, account };
-    } catch (err: any) {
-      throw new Error(`Failed atomic paper account mutation in Redis: ${err.message}`);
     } finally {
-      await releaseRedisLock(redis, lockToken);
+      await lease.release();
     }
   }
 
