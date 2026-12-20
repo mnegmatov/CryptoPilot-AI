@@ -1,5 +1,6 @@
 "use client";
 
+import { AutoClock, distance, fmtPrice } from "../paper/AutoClock";
 import React, { useEffect, useState } from "react";
 import {
   Activity,
@@ -47,6 +48,7 @@ export const BreakoutPaperView: React.FC = () => {
       const data = await res.json();
       if (data.success && data.account) {
         setAccount(data.account);
+        if(data.account.telemetries) setTelemetries(data.account.telemetries);
         if (Array.isArray(data.snapshots)) {
           setSnapshots(data.snapshots);
         }
@@ -187,7 +189,7 @@ export const BreakoutPaperView: React.FC = () => {
               </span>
             </div>
             <p className="text-[11px] sm:text-xs text-[#7B849B] mt-0.5 font-mono leading-relaxed">
-              4H • BTC, ETH, SOL • Вход: по текущей цене на T+1 • Stop: 2×ATR • Vol Ratio ≥ 1.2 • Кулдаун: 5 св.
+              Только новые LONG · риск 0,25% · пробой максимума 20 свечей при объёме от 1,2× среднего. Открытые SHORT сопровождаются до выхода.
             </p>
           </div>
         </div>
@@ -409,7 +411,7 @@ export const BreakoutPaperView: React.FC = () => {
                       <div className="bg-[#0B0E14] p-2 rounded-lg border border-[#1E2638]">
                         <span className="text-[10px] text-[#7B849B] block">Риск на сделку:</span>
                         <span className="font-semibold text-emerald-400 mt-0.5 block">
-                          ${pos.riskDollar.toFixed(0)} (0.5%)
+                          ${pos.riskDollar.toFixed(0)}
                         </span>
                       </div>
                     </div>
@@ -496,7 +498,7 @@ export const BreakoutPaperView: React.FC = () => {
             <Compass className="h-4 w-4 text-amber-400 shrink-0" />
             <span>Мониторинг активов Breakout V2-AD (Binance 4H)</span>
           </h2>
-          <span className="text-[10px] text-[#7B849B] font-mono">Цикл каждые 10 мин</span>
+          <AutoClock/>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
@@ -522,6 +524,12 @@ export const BreakoutPaperView: React.FC = () => {
                   </div>
                 </div>
 
+                {tel?.nextHigh ? <div className="rounded-lg bg-amber-400/5 p-3 text-xs leading-relaxed text-slate-300">
+                  <div className="font-semibold text-amber-300">{tel.trendUp?"Рост":"Снижение"} за 20 свечей · {pos?"Сопровождение "+pos.direction:"План LONG"}</div>
+                  {pos ? <>До стопа {distance(tel.currentPrice,pos.stopPrice)}. Новый вход по активу закрыт.</> :
+                    tel.cooldownRemainingBars>0 ? <>Пауза после выхода · {tel.cooldownRemainingBars} св.</> :
+                    <>Следующий порог ${fmtPrice(tel.nextHigh)} · {tel.currentPrice>tel.nextHigh?"цена выше уровня":"до пробоя "+distance(tel.currentPrice,tel.nextHigh)}. Нужен также объём ≥ 1,2× на закрытии.</>}
+                </div> : <p className="text-xs text-slate-400">Ждём данные серверного цикла</p>}
                 {/* 2-Column Indicator Grid */}
                 <div className="grid grid-cols-2 gap-2 text-xs font-mono bg-[#141A29] p-2.5 rounded-lg border border-[#1E2638]">
                   <div>
@@ -566,7 +574,7 @@ export const BreakoutPaperView: React.FC = () => {
                     <div className="font-semibold text-white mt-0.5 truncate">
                       {tel && tel.cooldownRemainingBars > 0
                         ? `${tel.cooldownRemainingBars} св. (${tel.cooldownRemainingBars * 4}ч)`
-                        : "Готов к входу"}
+                        : !tel ? "—" : pos ? "В позиции" : "Нет паузы"}
                     </div>
                   </div>
                 </div>
@@ -577,7 +585,7 @@ export const BreakoutPaperView: React.FC = () => {
                     <div className="flex items-center justify-between font-semibold">
                       <span className="text-emerald-400 flex items-center space-x-1">
                         <span>{pos.direction} ПОЗИЦИЯ</span>
-                        <span className="text-[9px] bg-emerald-500/20 px-1 py-0.2 rounded">0.5% Риск</span>
+                        <span className="text-[9px] bg-emerald-500/20 px-1 py-0.2 rounded">Риск ${pos.riskDollar.toFixed(2)}</span>
                       </span>
                       <span className={pos.unrealizedPnl >= 0 ? "text-emerald-400" : "text-rose-400"}>
                         {pos.unrealizedPnl >= 0 ? "+" : ""}${pos.unrealizedPnl.toFixed(2)} ({pos.unrealizedR >= 0 ? "+" : ""}{pos.unrealizedR.toFixed(2)}R)

@@ -3,6 +3,7 @@ import { calculateATR, calculateSMA } from "../quant/indicators";
 import { BreakoutPosition, BreakoutSignal } from "./types";
 
 export interface StrategyConfig {
+  longOnly?: boolean;
   breakoutLookback: number;
   exitLookback: number;
   atrPeriod: number;
@@ -25,6 +26,9 @@ export const V2_AD_CONFIG: StrategyConfig = {
   feeRate: 0.0005,      // 0.05%
   slippageRate: 0.0005, // 0.05%
 };
+
+// Keep the historical two-sided baseline available for replay.
+export const PAPER_BREAKOUT: StrategyConfig = {...V2_AD_CONFIG, longOnly:true, riskPerTradePercent:0.25};
 
 export interface TechnicalLevels {
   hh20: number;

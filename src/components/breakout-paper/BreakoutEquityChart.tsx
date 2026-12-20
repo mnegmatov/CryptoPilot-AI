@@ -311,7 +311,7 @@ export const BreakoutEquityChart: React.FC<BreakoutEquityChartProps> = ({
       {/* Footer Meta / X-Axis Times */}
       <div className="flex items-center justify-between text-[10px] font-mono text-[#7B849B] pt-1 border-t border-[#1E2638]/50">
         <span>Старт: $10,000.00</span>
-        <span>Базовый риск: 0.5% на сделку</span>
+        <span>Риск новых входов: 0,25% на сделку</span>
       </div>
     </div>
   );

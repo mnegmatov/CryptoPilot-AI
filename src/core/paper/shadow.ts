@@ -11,6 +11,7 @@ export interface ShadowAccount extends PersistentPaperAccount {
   startedAt: number;
   observations?: {day: string; equity: number; modelD: number; cycles: number; maxGapMinutes: number}[];
   signals: Record<string,string>;
+  averages?: Record<string,{fast:number;slow:number}>;
 }
 
 export function replayCross(account: ShadowAccount, feeds: Record<string,Candle[]>, now: number) {
@@ -24,6 +25,7 @@ export function replayCross(account: ShadowAccount, feeds: Record<string,Candle[
     const closed = bars.slice(0,-1);
     const closes = closed.map(b=>b.close);
     const fast = calculateEMA(closes,20), slow = calculateEMA(closes,50);
+    (account.averages ??= {})[asset]={fast:fast.at(-1)!,slow:slow.at(-1)!};
     const atr = calculateATR(closed,14).at(-1)!;
     const { closedPositions } = wallet.observeModelD(asset,bars,atr);
     if (processed[asset] >= current.timestamp) continue;

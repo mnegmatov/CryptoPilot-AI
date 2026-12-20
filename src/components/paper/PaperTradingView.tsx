@@ -1,5 +1,6 @@
 "use client";
 
+import {AutoClock,fmtPrice,distance} from "./AutoClock";
 import React, { useEffect, useState } from "react";
 import {
   Activity,
@@ -267,7 +268,7 @@ export const PaperTradingView: React.FC = () => {
                   MODEL D (4H TREND-FOLLOWING)
                 </span>
                 <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-sky-500/10 text-sky-400 border border-sky-500/20 shrink-0">
-                  GRADE B+
+                  АВТО · LONG
                 </span>
                 <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center space-x-1 shrink-0">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -275,7 +276,7 @@ export const PaperTradingView: React.FC = () => {
                 </span>
               </div>
               <p className="text-xs text-[#94A3B8] mt-1.5 leading-relaxed">
-                4H Pullback-Bounce на EMA20 + 2.5×ATR Initial Stop + 5-свечной Structural Swing Trailing. Без фикс. TP.
+                Вход на отскоке от EMA20. Стоп подтягивается по минимуму пяти закрытых свечей. Автоматически открываются только LONG.
               </p>
             </div>
 
@@ -316,11 +317,16 @@ export const PaperTradingView: React.FC = () => {
             </div>
           )}
 
-          <p className="mt-3 text-[11px] text-[#64748B] leading-relaxed">
-            Автоматические циклы выполняет серверный планировщик (QStash) каждые 10 минут. Кнопка «Выполнить цикл»
-            запускает тот же идемпотентный цикл вручную; опрос панели только читает состояние и не совершает сделок.
-            Model D и ручные сигналы V2/V3 используют общий демо-кошелёк.
-          </p>
+          <AutoClock/>
+          {telemetry && telemetry.symbol === selectedAsset && !modelDError && <div className="rounded-xl border border-sky-400/20 bg-sky-400/5 p-3 space-y-2 text-xs text-slate-300">
+            <div className="flex flex-wrap gap-x-5 gap-y-2 font-semibold">
+              <span className="text-sky-300">{telemetry.trend4h==="BULLISH"?"Восходящий тренд":telemetry.trend4h==="BEARISH"?"Нисходящий тренд":"Смешанный тренд"}</span>
+              <span>Цена ${fmtPrice(telemetry.currentPrice)}</span>
+              <span>EMA20 ${fmtPrice(telemetry.ema20)} · {distance(telemetry.currentPrice,telemetry.ema20)} от цены</span>
+            </div>
+            <p>{activeModelDPosition?"Бот сопровождает позицию. Второй вход по активу исключён.":signal?.stance==="BUY"?"Сигнал LONG подтверждён. Вход зависит от лимитов риска и повторно по той же свече не выполняется.":telemetry.trend4h==="BULLISH"?"План LONG. Минимум свечи должен коснуться EMA20 или уйти ниже, а закрытие — оказаться выше.": "Автовход на паузе. Для LONG нужны закрытие выше EMA200 и EMA20 выше EMA50. SHORT доступен только вручную."}</p>
+          </div>}
+          <p className="mt-2 text-xs text-slate-400">Сайт можно закрыть. Кнопка цикла запускает внеплановую проверку. Ручные сделки используют тот же демосчёт.</p>
 
           {/* Model D Telemetry Grid */}
           <div className="grid grid-cols-2 md:grid-cols-6 gap-2.5 sm:gap-3 mt-4">
@@ -436,7 +442,7 @@ export const PaperTradingView: React.FC = () => {
                         <span>
                           (Score: — | Причина:{" "}
                           <span className="text-[#CBD5E1]">
-                            {signal?.invalidationConditions?.[0] || "Ожидание отката цены к 4H EMA20"}
+                            {signal?.invalidationConditions?.[0] || "Нет подтверждённого входа на закрытой свече"}
                           </span>)
                         </span>
                       )}

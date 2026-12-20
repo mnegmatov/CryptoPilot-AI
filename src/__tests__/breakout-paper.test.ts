@@ -99,6 +99,18 @@ describe("Model Breakout V2-AD — Paper Trading Test Suite", () => {
     expect(levelsPass.volRatio).toBeGreaterThanOrEqual(1.2);
   });
 
+  it("automatic Breakout ignores a short and risks 0.25% on a new long", async () => {
+    const make = (price:number) => generateCandles(30,price,1700000000000);
+    const feeds = {BTCUSDT:make(100), ETHUSDT:make(2000), SOLUSDT:make(50)};
+    Object.assign(feeds.BTCUSDT[28],{high:120,volume:2000});
+    Object.assign(feeds.ETHUSDT[28],{low:1700,volume:2000});
+    vi.spyOn(Date,"now").mockReturnValue(feeds.BTCUSDT[29].timestamp+60000);
+    const {account}=await BreakoutPaperService.executeCycle(undefined,feeds,{BTCUSDT:100,ETHUSDT:2000,SOLUSDT:50});
+    expect(account.positions).toHaveLength(1);
+    expect(account.positions[0]).toMatchObject({asset:"BTCUSDT",direction:"LONG",riskDollar:25});
+    expect(account.telemetries?.BTCUSDT.nextHigh).toBe(120);
+  });
+
   // 3. T+1 entry execution
   it("3. T+1 entry: enters at observed T+1 price with slippage applied", async () => {
     const baseTime = 1700000000000;

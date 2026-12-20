@@ -78,6 +78,7 @@ export interface BreakoutAccountStats {
 }
 
 export interface BreakoutAccount {
+  telemetries?: Record<string,BreakoutTelemetry>;
   initialBalance: number;
   cash: number;
   equity: number;
@@ -109,6 +110,8 @@ export interface BreakoutSnapshot {
 }
 
 export interface BreakoutTelemetry {
+  nextHigh?: number;
+  trendUp?: boolean;
   asset: string;
   state: BreakoutAssetState;
   currentPrice: number;

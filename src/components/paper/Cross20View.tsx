@@ -1,5 +1,6 @@
 "use client";
 
+import { AutoClock, distance, fmtPrice } from "./AutoClock";
 import { useEffect, useRef, useState } from "react";
 import {
   Activity,
@@ -227,14 +228,25 @@ export function Cross20View({
               Последний цикл · {date(cross?.lastUpdated)}
             </span>
           </div>
+          <AutoClock />
+          <p className="text-xs text-slate-400">
+            Только LONG · EMA20 должна пересечь EMA50 снизу вверх на закрытии
+            4ч. Вход возможен в первые 20 минут следующей свечи.
+          </p>
           <div className="grid gap-3 md:grid-cols-3 mt-4">
             {symbols.map((s) => {
               const signal = cross?.signals?.[s];
-              const open = cross?.positions.some((p) => p.asset === s);
+              const open = cross?.positions.find((p) => p.asset === s);
+              const levels = cross?.averages?.[s];
+              // Solve EMA20(next close) = EMA50(next close).
+              const threshold = levels
+                ? ((1 - 2 / 51) * levels.slow - (1 - 2 / 21) * levels.fast) /
+                  (2 / 21 - 2 / 51)
+                : 0;
               return (
                 <div
                   key={s}
-                  className="flex justify-between items-center gap-2 border-l-2 border-slate-700 pl-3"
+                  className="grid grid-cols-2 items-center gap-2 border-l-2 border-slate-700 pl-3"
                 >
                   <div className="text-sm font-semibold">
                     {s.slice(0, -4)}
@@ -247,13 +259,42 @@ export function Cross20View({
                     {open
                       ? "Позиция открыта"
                       : signal === "WAIT"
-                        ? "Ожидание"
+                        ? "Нет пересечения"
                         : signal === "SKIPPED"
                           ? "Вход пропущен"
                           : signal === "OPENED"
                             ? "Вход выполнен"
                             : "—"}
                   </span>
+                  {levels && (
+                    <div className="col-span-2 text-xs leading-relaxed text-slate-400">
+                      <div className="text-slate-200">
+                        {levels.fast > levels.slow
+                          ? "Восходящий"
+                          : levels.fast < levels.slow
+                            ? "Нисходящий"
+                            : "Нейтральный"}{" "}
+                        тренд · EMA20 {fmtPrice(levels.fast)} / EMA50{" "}
+                        {fmtPrice(levels.slow)}
+                      </div>
+                      {open ? (
+                        <>
+                          Стоп {fmtPrice(open.stopLoss)} · до стопа{" "}
+                          {distance(prices[s], open.stopLoss)}
+                        </>
+                      ) : levels.fast > levels.slow ? (
+                        "EMA20 уже выше EMA50. Ждём возврата к EMA50 и нового пересечения вверх."
+                      ) : (
+                        <>
+                          Для сигнала нужно закрытие выше {fmtPrice(threshold)}{" "}
+                          USDT ·{" "}
+                          {prices[s] > threshold
+                            ? "цена выше порога, ждём закрытия"
+                            : "до порога " + distance(prices[s], threshold)}
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}

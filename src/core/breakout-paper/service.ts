@@ -4,7 +4,7 @@ import { Candle } from "../types";
 import { fetchBinanceKlines, fetchBinance24hrTicker } from "../data/binance";
 import { validateCandles } from "../data/market-feed";
 import { BreakoutStorageService } from "./storage";
-import { evaluateBreakoutLevels, checkPositionExit, V2_AD_CONFIG, StrategyConfig } from "./strategy";
+import { evaluateBreakoutLevels, checkPositionExit, PAPER_BREAKOUT, StrategyConfig } from "./strategy";
 import {
   BreakoutAccount,
   BreakoutAssetState,
@@ -134,7 +134,7 @@ export class BreakoutPaperService {
    * Can be invoked by scheduler every 10 minutes or manually via API.
    */
   static async executeCycle(
-    config: StrategyConfig = V2_AD_CONFIG,
+    config: StrategyConfig = PAPER_BREAKOUT,
     customCandlesMap?: Record<string, Candle[]>,
     customPricesMap?: Record<string, number>
   ): Promise<BreakoutCycleReport> {
@@ -303,7 +303,7 @@ export class BreakoutPaperService {
           }
         } else {
           // 6. No existing position: check for new breakout execution
-          if (techLevels.signal && techLevels.signal.status === "ACTIVE") {
+          if (techLevels.signal && techLevels.signal.status === "ACTIVE" && (!config.longOnly || techLevels.signal.direction === "LONG")) {
             state = "BREAKOUT DETECTED";
 
             const sig = techLevels.signal;
@@ -407,7 +407,9 @@ export class BreakoutPaperService {
           currentPrice: livePrice,
           hh20: techLevels.hh20,
           ll20: techLevels.ll20,
-          channelExitLevel: techLevels.ll10,
+          channelExitLevel: existingPosition?.direction === "SHORT" ? techLevels.hh10 : techLevels.ll10,
+          nextHigh: Math.max(...completedCandles.slice(-20).map(c=>c.high)),
+          trendUp: latestCompleted.close >= completedCandles[completedCandles.length-21].close,
           volumeRatio: techLevels.volRatio,
           atr14: techLevels.atr14,
           cooldownRemainingBars,
@@ -450,6 +452,7 @@ export class BreakoutPaperService {
 
       // 10. Persist the authoritative account state first. The snapshot is
       // ancillary telemetry and must never block durable state persistence.
+      account.telemetries = telemetries;
       await BreakoutStorageService.saveAccount(account, lease);
 
       const snapshot: BreakoutSnapshot = {
