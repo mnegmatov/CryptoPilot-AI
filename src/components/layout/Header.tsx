@@ -1,15 +1,35 @@
 "use client";
 
 import React from "react";
-import { Activity, BarChart3, Bot, Brain, Compass, Search, ShieldCheck, Terminal, Wallet, Zap } from "lucide-react";
+import { BarChart3, Brain, Compass, Search, Terminal, Zap } from "lucide-react";
 import { MarketContextData } from "@/core/types";
 
+export type NavTab = "terminal" | "bots" | "backtest" | "ml-lab";
+
 interface HeaderProps {
-  activeTab: "terminal" | "backtest" | "paper" | "breakout-paper" | "cross20" | "ml-lab";
-  setActiveTab: (tab: "terminal" | "backtest" | "paper" | "breakout-paper" | "cross20" | "ml-lab") => void;
+  activeTab: NavTab;
+  setActiveTab: (tab: NavTab) => void;
   context: MarketContextData | null;
   onOpenSearch: () => void;
 }
+
+const REGIME_LABELS: Record<string, string> = {
+  TRENDING_BULL: "Бычий рынок",
+  TRENDING_BEAR: "Медвежий рынок",
+  CHOPPY_RANGE: "Боковик",
+  HIGH_VOLATILITY_EXPANSION: "Высокая волатильность",
+};
+
+const NAV_ITEMS: Array<{
+  id: NavTab;
+  label: string;
+  Icon: React.FC<{ className?: string }>;
+}> = [
+  { id: "terminal", label: "Терминал", Icon: Terminal },
+  { id: "bots", label: "Авто-боты", Icon: Zap },
+  { id: "backtest", label: "Бэктест", Icon: BarChart3 },
+  { id: "ml-lab", label: "ML Lab", Icon: Brain },
+];
 
 export const Header: React.FC<HeaderProps> = ({
   activeTab,
@@ -17,156 +37,127 @@ export const Header: React.FC<HeaderProps> = ({
   context,
   onOpenSearch,
 }) => {
-  return (
-    <header className="border-b border-[#1E2638] bg-[#0B0E14] sticky top-0 z-40 w-full min-w-0">
-      {/* Top Header Row */}
-      <div className="h-12 px-3 md:px-4 flex items-center justify-between w-full min-w-0">
-        {/* Brand & Market Status */}
-        <div className="flex items-center space-x-3 md:space-x-4 min-w-0">
-          <div
-            className="flex items-center space-x-2 cursor-pointer shrink-0"
-            onClick={() => setActiveTab("terminal")}
-          >
-            <div className="h-7 w-7 rounded-md bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-md shadow-sky-500/20 shrink-0">
-              <Compass className="h-4 w-4 text-white" />
-            </div>
-            <div className="flex items-center space-x-1.5">
-              <span className="font-bold tracking-tight text-white text-xs md:text-sm">CryptoPilot</span>
-              <span className="px-1.5 py-0.2 text-[9px] font-semibold bg-sky-500/10 text-sky-400 rounded border border-sky-500/20">
-                PRO
-              </span>
-            </div>
-          </div>
+  const regimeLabel = context
+    ? REGIME_LABELS[context.marketRegime] ||
+      (context.marketRegime as string).replace(/_/g, " ").toLowerCase()
+    : null;
 
-          {/* Live Macro Sentiment Pills (Compact, xl+ only) */}
+  const regimeColor =
+    context?.marketRegime === "TRENDING_BULL"
+      ? "text-[#10B981]"
+      : context?.marketRegime === "TRENDING_BEAR"
+      ? "text-[#F43F5E]"
+      : "text-[#F3F4F6]";
+
+  const fundingVal = context?.fundingRate ?? null;
+  const fundingColor =
+    fundingVal === null
+      ? "text-[#F3F4F6]"
+      : fundingVal >= 0
+      ? "text-[#10B981]"
+      : "text-[#F43F5E]";
+
+  const activeMobileTabRef = React.useRef<HTMLButtonElement | null>(null);
+
+  React.useEffect(() => {
+    activeMobileTabRef.current?.scrollIntoView({
+      inline: "center",
+      block: "nearest",
+    });
+  }, [activeTab]);
+
+  return (
+    <header className="border-b border-[#24272E] bg-[#0C0D0F] pt-[env(safe-area-inset-top)] sticky top-0 z-40 w-full min-w-0 shrink-0">
+      {/* Main Top Bar */}
+      <div className="h-12 px-3 md:px-4 flex items-center justify-between w-full min-w-0 gap-4">
+        {/* Left: Brand + Desktop 4-Tab Nav */}
+        <div className="flex items-center h-full min-w-0 gap-4">
+          <button
+            type="button"
+            onClick={() => setActiveTab("terminal")}
+            className="flex items-center gap-2.5 cursor-pointer shrink-0 focus:outline-none focus-visible:ring-1 focus-visible:ring-[#F59E0B] rounded-md"
+            aria-label="CryptoPilot — перейти в терминал"
+          >
+            <div className="h-6 w-6 rounded-md bg-[#F59E0B] flex items-center justify-center shrink-0">
+              <Compass className="h-3.5 w-3.5 text-[#0C0D0F] stroke-[2.5]" />
+            </div>
+            <span className="font-semibold tracking-tight text-[#F3F4F6] text-sm">
+              CryptoPilot
+            </span>
+          </button>
+
+          <div className="hidden md:block h-4 w-px bg-[#24272E] shrink-0" />
+
+          {/* Desktop Navigation Tabs (>= md) */}
+          <nav
+            aria-label="Основная навигация"
+            className="hidden md:flex h-full items-center gap-1"
+          >
+            {NAV_ITEMS.map(({ id, label, Icon }) => {
+              const isActive = activeTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setActiveTab(id)}
+                  className={`relative h-full flex items-center gap-1.5 px-3 text-[13px] whitespace-nowrap transition-colors border-b-2 ${
+                    isActive
+                      ? "border-[#F59E0B] text-[#F3F4F6] font-medium"
+                      : "border-transparent text-[#8E95A2] hover:text-[#F3F4F6] font-normal"
+                  }`}
+                >
+                  <Icon
+                    className={`h-3.5 w-3.5 shrink-0 ${
+                      isActive ? "text-[#F59E0B]" : "text-[#5F6673]"
+                    }`}
+                  />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Right: Quiet Market Strip (xl+) + Command Search */}
+        <div className="flex items-center gap-4 shrink-0">
           {context && (
-            <div className="hidden 2xl:flex items-center space-x-2 border-l border-[#1E2638] pl-3 text-[11px] font-mono">
-              <div className="flex items-center space-x-1.5 bg-[#141A29] px-2 py-0.5 rounded border border-[#1E2638]">
-                <Activity className="h-3 w-3 text-amber-400" />
-                <span className="text-[#7B849B]">F&G:</span>
-                <span className="font-semibold text-white">
-                  {context.fearGreedIndex !== null
-                    ? `${context.fearGreedIndex} (${context.fearGreedSentiment || "—"})`
+            <div className="hidden xl:flex items-center gap-2 text-xs text-[#8E95A2]">
+              <span>
+                Страх/Жадность{" "}
+                <span className="font-mono tabular-nums text-[#F3F4F6] font-medium">
+                  {context.fearGreedIndex !== null ? context.fearGreedIndex : "—"}
+                </span>
+              </span>
+              <span className="text-[#323640]">·</span>
+              <span>
+                Фандинг{" "}
+                <span className={`font-mono tabular-nums font-medium ${fundingColor}`}>
+                  {fundingVal !== null
+                    ? `${fundingVal >= 0 ? "+" : ""}${(fundingVal * 100).toFixed(4)}%`
                     : "—"}
                 </span>
-              </div>
-              <div className="flex items-center space-x-1.5 bg-[#141A29] px-2 py-0.5 rounded border border-[#1E2638]">
-                <BarChart3 className="h-3 w-3 text-indigo-400" />
-                <span className="text-[#7B849B]">Funding:</span>
-                <span className="font-semibold text-emerald-400">
-                  {context.fundingRate !== null
-                    ? `${(context.fundingRate * 100).toFixed(4)}%`
-                    : "—"}
-                </span>
-              </div>
-              <div className="flex items-center space-x-1.5 bg-[#141A29] px-2 py-0.5 rounded border border-[#1E2638]">
-                <ShieldCheck className="h-3 w-3 text-sky-400" />
-                <span className="text-[#7B849B]">Режим:</span>
-                <span className="text-sky-300 font-medium">
-                  {context.marketRegime === "TRENDING_BULL"
-                    ? "Бычий"
-                    : context.marketRegime === "TRENDING_BEAR"
-                    ? "Медвежий"
-                    : context.marketRegime === "CHOPPY_RANGE"
-                    ? "Боковик"
-                    : context.marketRegime === "HIGH_VOLATILITY_EXPANSION"
-                    ? "Волатильность"
-                    : (context.marketRegime as string).replace(/_/g, " ").toLowerCase()}
-                </span>
-              </div>
+              </span>
+              <span className="text-[#323640]">·</span>
+              <span className={`font-medium ${regimeColor}`}>{regimeLabel}</span>
             </div>
           )}
-        </div>
 
-        {/* Desktop Navigation Tabs & Search (>= md screens) */}
-        <div className="hidden md:flex items-center space-x-2 max-lg:!hidden">
-          <div className="flex bg-[#141A29] p-0.5 rounded-md border border-[#1E2638] shrink-0">
-            <button
-              onClick={() => setActiveTab("terminal")}
-              className={`flex items-center space-x-1.5 px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap transition-all ${
-                activeTab === "terminal"
-                  ? "bg-sky-500 text-white shadow-sm"
-                  : "text-[#7B849B] hover:text-white hover:bg-[#1E2638]/50"
-              }`}
-            >
-              <Terminal className="h-3.5 w-3.5 shrink-0" />
-              <span>Терминал</span>
-            </button>
-            <button
-              onClick={() => setActiveTab("cross20")}
-              className={`flex items-center space-x-1.5 px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap transition-all ${
-                activeTab === "cross20"
-                  ? "bg-emerald-500 text-slate-950 font-bold shadow-sm"
-                  : "text-[#7B849B] hover:text-emerald-400 hover:bg-[#1E2638]/50"
-              }`}
-            >
-              <Activity className="h-3.5 w-3.5 shrink-0" />
-              <span>Cross20</span>
-            </button>
-            <button
-              onClick={() => setActiveTab("breakout-paper")}
-              className={`flex items-center space-x-1.5 px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap transition-all ${
-                activeTab === "breakout-paper"
-                  ? "bg-amber-500 text-slate-950 font-bold shadow-sm"
-                  : "text-[#7B849B] hover:text-amber-400 hover:bg-[#1E2638]/50"
-              }`}
-            >
-              <Zap className="h-3.5 w-3.5 shrink-0" />
-              <span>Breakout Paper</span>
-            </button>
-            <button
-              onClick={() => setActiveTab("paper")}
-              className={`flex items-center space-x-1.5 px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap transition-all ${
-                activeTab === "paper"
-                  ? "bg-sky-500 text-white shadow-sm"
-                  : "text-[#7B849B] hover:text-white hover:bg-[#1E2638]/50"
-              }`}
-            >
-              <Wallet className="h-3.5 w-3.5 shrink-0" />
-              <span>Model D</span>
-            </button>
-            <button
-              onClick={() => setActiveTab("backtest")}
-              className={`flex items-center space-x-1.5 px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap transition-all ${
-                activeTab === "backtest"
-                  ? "bg-sky-500 text-white shadow-sm"
-                  : "text-[#7B849B] hover:text-white hover:bg-[#1E2638]/50"
-              }`}
-            >
-              <BarChart3 className="h-3.5 w-3.5 shrink-0" />
-              <span>Бэктестер</span>
-            </button>
-            <button
-              onClick={() => setActiveTab("ml-lab")}
-              className={`flex items-center space-x-1.5 px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap transition-all ${
-                activeTab === "ml-lab"
-                  ? "bg-indigo-500 text-white shadow-sm"
-                  : "text-[#7B849B] hover:text-indigo-300 hover:bg-[#1E2638]/50"
-              }`}
-            >
-              <Brain className="h-3.5 w-3.5 shrink-0" />
-              <span>ML Lab</span>
-            </button>
-          </div>
-
-          {/* ⌘K Search trigger button for desktop */}
+          {/* Desktop ⌘K Trigger */}
           <button
+            type="button"
             onClick={onOpenSearch}
-            className="flex items-center space-x-1.5 bg-[#141A29] hover:bg-[#1E2638] text-[#7B849B] px-2.5 py-1 rounded-md border border-[#1E2638] text-xs transition-colors"
+            className="hidden md:flex items-center gap-2 bg-[#131518] hover:bg-[#1A1D22] text-[#8E95A2] hover:text-[#F3F4F6] px-2.5 py-1 rounded-md border border-[#24272E] hover:border-[#323640] text-xs transition-colors"
+            aria-label="Открыть быстрый поиск (⌘K)"
           >
-            <span>Поиск</span>
-            <kbd className="px-1.5 py-0.2 text-[9px] bg-[#0B0E14] text-gray-300 rounded border border-[#1E2638]">
-              ⌘K
-            </kbd>
+            <Search className="h-3.5 w-3.5 text-[#5F6673]" />
+            <kbd className="font-mono text-[11px] text-[#8E95A2]">⌘K</kbd>
           </button>
-        </div>
 
-        {/* Mobile Header Actions (< md screens) */}
-        <div className="flex md:hidden max-lg:!flex items-center space-x-2 shrink-0">
-          {/* Mobile Search Button (Min 44px touch target) */}
+          {/* Mobile Search Button (>= 44px touch target) */}
           <button
+            type="button"
             onClick={onOpenSearch}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg bg-[#141A29] text-[#7B849B] hover:text-white border border-[#1E2638] active:scale-95 transition-transform"
+            className="flex md:hidden min-h-[44px] min-w-[44px] items-center justify-center rounded-md bg-[#131518] text-[#8E95A2] hover:text-[#F3F4F6] border border-[#24272E] active:scale-95 transition-transform"
             aria-label="Поиск актива"
           >
             <Search className="h-4 w-4" />
@@ -174,80 +165,31 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      {/* Mobile Horizontal Scroll Navigation Bar (< md screens) */}
-      <div className="flex md:hidden max-lg:!flex overflow-x-auto no-scrollbar scroll-smooth items-center gap-2 px-3 py-1.5 bg-[#080B10] border-t border-[#1E2638]/60 w-full min-w-0">
-        <button
-          onClick={() => setActiveTab("terminal")}
-          className={`min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-semibold font-mono flex items-center space-x-2 shrink-0 transition-all active:scale-[0.98] ${
-            activeTab === "terminal"
-              ? "bg-sky-500 text-white shadow-md shadow-sky-500/25"
-              : "bg-[#141A29] text-[#7B849B] hover:text-white border border-[#1E2638]"
-          }`}
-        >
-          <Terminal className="h-4 w-4 shrink-0" />
-          <span>Терминал</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab("cross20")}
-          className={`min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-semibold font-mono flex items-center space-x-2 shrink-0 transition-all active:scale-[0.98] ${
-            activeTab === "cross20"
-              ? "bg-emerald-500 text-slate-950 font-bold shadow-md shadow-emerald-500/25"
-              : "bg-[#141A29] text-[#7B849B] hover:text-emerald-400 border border-[#1E2638]"
-          }`}
-        >
-          <Activity className="h-4 w-4 shrink-0" />
-          <span>Cross20</span>
-        </button>
-        <button
-          onClick={() => setActiveTab("breakout-paper")}
-          className={`min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-semibold font-mono flex items-center space-x-2 shrink-0 transition-all active:scale-[0.98] ${
-            activeTab === "breakout-paper"
-              ? "bg-amber-500 text-slate-950 font-bold shadow-md shadow-amber-500/25"
-              : "bg-[#141A29] text-[#7B849B] hover:text-amber-400 border border-[#1E2638]"
-          }`}
-        >
-          <Zap className="h-4 w-4 shrink-0" />
-          <span>Breakout Paper</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab("paper")}
-          className={`min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-semibold font-mono flex items-center space-x-2 shrink-0 transition-all active:scale-[0.98] ${
-            activeTab === "paper"
-              ? "bg-sky-500 text-white shadow-md shadow-sky-500/25 font-bold"
-              : "bg-[#141A29] text-[#7B849B] hover:text-white border border-[#1E2638]"
-          }`}
-        >
-          <Wallet className="h-4 w-4 shrink-0" />
-          <span>Model D</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab("backtest")}
-          className={`min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-semibold font-mono flex items-center space-x-2 shrink-0 transition-all active:scale-[0.98] ${
-            activeTab === "backtest"
-              ? "bg-sky-500 text-white shadow-md shadow-sky-500/25"
-              : "bg-[#141A29] text-[#7B849B] hover:text-white border border-[#1E2638]"
-          }`}
-        >
-          <BarChart3 className="h-4 w-4 shrink-0" />
-          <span>Бэктестер</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab("ml-lab")}
-          className={`min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-semibold font-mono flex items-center space-x-2 shrink-0 transition-all active:scale-[0.98] ${
-            activeTab === "ml-lab"
-              ? "bg-indigo-500 text-white shadow-md shadow-indigo-500/25"
-              : "bg-[#141A29] text-[#7B849B] hover:text-indigo-300 border border-[#1E2638]"
-          }`}
-        >
-          <Brain className="h-4 w-4 shrink-0" />
-          <span>ML Lab</span>
-        </button>
-      </div>
+      {/* Mobile Horizontal Scroll Navigation Bar (< md) */}
+      <nav
+        aria-label="Мобильная навигация"
+        className="flex md:hidden overflow-x-auto no-scrollbar scroll-smooth items-center gap-1.5 px-3 py-1.5 bg-[#0C0D0F] border-t border-[#24272E] w-full min-w-0"
+      >
+        {NAV_ITEMS.map(({ id, label, Icon }) => {
+          const isActive = activeTab === id;
+          return (
+            <button
+              key={id}
+              ref={isActive ? activeMobileTabRef : undefined}
+              type="button"
+              onClick={() => setActiveTab(id)}
+              className={`min-h-[44px] min-w-[44px] px-3.5 py-2 rounded-md text-xs flex items-center gap-2 shrink-0 whitespace-nowrap transition-colors active:scale-[0.98] ${
+                isActive
+                  ? "bg-[#F59E0B] text-[#0C0D0F] font-semibold"
+                  : "bg-[#131518] text-[#8E95A2] hover:text-[#F3F4F6] border border-[#24272E] font-medium"
+              }`}
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+      </nav>
     </header>
   );
 };
-

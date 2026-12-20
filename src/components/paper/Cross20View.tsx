@@ -1,14 +1,8 @@
 "use client";
 
-import { AutoClock, distance, fmtPrice } from "./AutoClock";
 import { useEffect, useRef, useState } from "react";
-import {
-  Activity,
-  RefreshCw,
-  ArrowUpRight,
-  Radio,
-  History,
-} from "lucide-react";
+import { ArrowUpRight, History, Radio, RefreshCw } from "lucide-react";
+import { AutoClock, distance, fmtPrice } from "./AutoClock";
 import type { ShadowAccount } from "@/core/paper/shadow";
 import type { BreakoutAccount } from "@/core/breakout-paper/types";
 import type { PersistentPaperAccount } from "@/core/paper/storage";
@@ -18,19 +12,23 @@ import { compareAccount } from "@/core/paper/comparison";
 const bots = ["Cross20", "Model D", "Breakout"] as const;
 const paths = ["/api/paper/cross20", "/api/paper", "/api/breakout"];
 const symbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT"];
+
 const number = (v: number) =>
   v.toLocaleString("ru-RU", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
+
 const signed = (v: number) =>
   (v >= 0.005 ? "+" : "") + number(Math.abs(v) < 0.005 ? 0 : v);
+
 const color = (v: number) =>
   Math.abs(v) < 0.005
-    ? "text-slate-200"
+    ? "text-[#F3F4F6]"
     : v > 0
-      ? "text-emerald-400"
-      : "text-rose-400";
+      ? "text-[#10B981]"
+      : "text-[#F43F5E]";
+
 const date = (v?: number) =>
   v
     ? new Date(v).toLocaleString("ru-RU", {
@@ -38,6 +36,7 @@ const date = (v?: number) =>
         timeStyle: "medium",
       })
     : "—";
+
 const reason: Record<string, string> = {
   STOP_LOSS: "Стоп",
   STOP_LOSS_HIT: "Стоп",
@@ -47,10 +46,9 @@ const reason: Record<string, string> = {
   MANUAL: "Вручную",
   MANUAL_CLOSE: "Вручную",
 };
+
 type Account = PersistentPaperAccount | BreakoutAccount | ShadowAccount;
 type Feed = { account?: Account; error?: string };
-const panel = "rounded-xl border border-[#222c40] bg-[#0e141f]";
-const muted = "text-xs text-slate-400";
 
 export function Cross20View({
   watchlist,
@@ -67,10 +65,12 @@ export function Cross20View({
     Record<string, { price: number; time: number }>
   >({});
   const refresh = useRef(() => {});
+
   useEffect(() => {
-    let stopped = false,
-      running = false;
+    let stopped = false;
+    let running = false;
     const controller = new AbortController();
+
     async function read() {
       if (stopped || running || document.hidden) return;
       running = true;
@@ -110,11 +110,12 @@ export function Cross20View({
               };
               return next;
             });
-        }),
+        })
       );
       running = false;
       if (!stopped) setBusy(false);
     }
+
     refresh.current = read;
     void read();
     const timer = setInterval(read, 15000);
@@ -128,15 +129,17 @@ export function Cross20View({
       document.removeEventListener("visibilitychange", read);
     };
   }, []);
+
   useEffect(() => {
-    let ws: WebSocket | undefined,
-      retry: ReturnType<typeof setTimeout>,
-      stopped = false;
+    let ws: WebSocket | undefined;
+    let retry: ReturnType<typeof setTimeout>;
+    let stopped = false;
+
     function connect() {
       try {
         ws = new WebSocket(
           "wss://stream.binance.com:443/stream?streams=" +
-            symbols.map((s) => s.toLowerCase() + "@miniTicker").join("/"),
+            symbols.map((s) => s.toLowerCase() + "@miniTicker").join("/")
         );
         ws.onmessage = (e) => {
           try {
@@ -146,10 +149,11 @@ export function Cross20View({
               Number.isFinite(+c) &&
               +c > 0 &&
               Math.abs(Date.now() - E) < 15000
-            )
+            ) {
               setTicks((old) => ({ ...old, [s]: { price: +c, time: E } }));
+            }
           } catch {
-            /* use the REST quote */
+            /* use REST quote */
           }
         };
         ws.onclose = () => {
@@ -159,6 +163,7 @@ export function Cross20View({
         /* REST remains available */
       }
     }
+
     connect();
     return () => {
       stopped = true;
@@ -166,19 +171,24 @@ export function Cross20View({
       ws?.close();
     };
   }, []);
+
   const prices: Record<string, number> = {};
-  if (marketTime && now - marketTime < 35000)
-    for (const w of watchlist)
+  if (marketTime && now - marketTime < 35000) {
+    for (const w of watchlist) {
       if (w.lastPrice > 0) prices[w.symbol] = w.lastPrice;
+    }
+  }
   let live = 0;
-  for (const s of symbols)
+  for (const s of symbols) {
     if (ticks[s] && now - ticks[s].time < 12000) {
       prices[s] = ticks[s].price;
       live++;
     }
+  }
+
   const cross = feeds[0]?.account as ShadowAccount | undefined;
   const stats = bots.map((_, i) =>
-    feeds[i]?.account ? compareAccount(feeds[i].account!, prices) : null,
+    feeds[i]?.account ? compareAccount(feeds[i].account!, prices) : null
   );
   const current = stats[selected];
   const status =
@@ -187,112 +197,149 @@ export function Cross20View({
       : symbols.every((s) => prices[s])
         ? "Резервные котировки"
         : "Часть цен недоступна";
+
   return (
-    <div className="flex-1 overflow-y-auto min-h-0">
-      <div className="mx-auto max-w-7xl p-3 sm:p-6 space-y-5 text-slate-100 tabular-nums pb-16">
-        <div className="flex flex-wrap gap-3 justify-between items-center">
-          <div>
-            <div className="flex items-center gap-3">
-              <Activity className="text-emerald-400" />
-              <h1 className="text-2xl font-semibold">Cross20</h1>
-              <span className="rounded bg-emerald-400/10 px-2 py-1 text-[11px] font-semibold text-emerald-300">
-                ДЕМО · 4Ч
+    <div className="flex-1 overflow-y-auto terminal-panel-scroll bg-[#0C0D0F] min-h-0 w-full max-w-full min-w-0">
+      <div className="mx-auto max-w-7xl p-3.5 sm:p-5 lg:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-5 text-[#F3F4F6] tabular-nums">
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#24272E] pb-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="text-lg font-semibold tracking-tight text-[#F3F4F6]">
+                Cross20 · Сравнение 3 ботов
+              </h1>
+              <span className="text-[11px] font-mono text-[#F59E0B] bg-[#F59E0B]/10 border border-[#F59E0B]/30 px-2 py-0.5 rounded">
+                4H · LONG
               </span>
             </div>
-            <p className={muted + " mt-2"}>
+            <p className="text-xs text-[#8E95A2]">
               EMA 20/50 · Трейлинг по 20 свечам · Риск до 0,4% на вход
             </p>
           </div>
-          <div className="flex items-center gap-3">
-            <span className={muted + " flex items-center gap-2"}>
+          <div className="flex items-center gap-3 self-start sm:self-auto">
+            <span className="text-xs text-[#8E95A2] flex items-center gap-1.5">
               <Radio
-                size={16}
-                className={live === 3 ? "text-emerald-400" : "text-amber-400"}
+                size={14}
+                className={live === 3 ? "text-[#10B981]" : "text-[#F59E0B]"}
               />
               {status}
             </span>
             <button
+              type="button"
               onClick={() => refresh.current()}
               disabled={busy}
               aria-label="Обновить счета"
-              className="p-3 rounded-lg bg-slate-800 hover:bg-slate-700"
+              className="min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] flex items-center justify-center rounded-md bg-[#131518] hover:bg-[#1A1D22] border border-[#24272E] text-[#8E95A2] hover:text-[#F3F4F6] transition-colors active:scale-95 disabled:opacity-50"
             >
-              <RefreshCw size={18} className={busy ? "animate-spin" : ""} />
+              <RefreshCw size={15} className={busy ? "animate-spin text-[#F59E0B]" : ""} />
             </button>
           </div>
         </div>
-        <section className={panel + " p-4"}>
+
+        {/* Cross20 Signals */}
+        <section className="rounded-lg border border-[#24272E] bg-[#131518] p-4">
           <div className="flex flex-wrap gap-2 justify-between items-center">
-            <h2 className="font-semibold">Сигналы Cross20</h2>
-            <span className={muted}>
-              Последний цикл · {date(cross?.lastUpdated)}
+            <h2 className="text-[13px] font-semibold text-[#F3F4F6]">
+              Сигналы Cross20
+            </h2>
+            <span className="text-xs text-[#8E95A2]">
+              Последний цикл ·{" "}
+              <span className="font-mono text-[#F3F4F6]">{date(cross?.lastUpdated)}</span>
             </span>
           </div>
           <AutoClock />
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-[#8E95A2] leading-relaxed">
             Только LONG · EMA20 должна пересечь EMA50 снизу вверх на закрытии
             4ч. Вход возможен в первые 20 минут следующей свечи.
           </p>
-          <div className="grid gap-3 md:grid-cols-3 mt-4">
+          <div className="grid gap-3 md:grid-cols-3 mt-4 pt-4 border-t border-[#24272E]">
             {symbols.map((s) => {
               const signal = cross?.signals?.[s];
               const open = cross?.positions.find((p) => p.asset === s);
               const levels = cross?.averages?.[s];
-              // Solve EMA20(next close) = EMA50(next close).
               const threshold = levels
                 ? ((1 - 2 / 51) * levels.slow - (1 - 2 / 21) * levels.fast) /
                   (2 / 21 - 2 / 51)
                 : 0;
+
               return (
                 <div
                   key={s}
-                  className="grid grid-cols-2 items-center gap-2 border-l-2 border-slate-700 pl-3"
+                  className={`border-l-2 pl-3 space-y-1.5 ${
+                    open
+                      ? "border-[#10B981]"
+                      : signal === "OPENED"
+                        ? "border-[#F59E0B]"
+                        : "border-[#323640]"
+                  }`}
                 >
-                  <div className="text-sm font-semibold">
-                    {s.slice(0, -4)}
-                    <span className={muted}> / USDT</span>
-                    <div className="font-mono font-normal mt-1">
-                      {prices[s] ? number(prices[s]) : "—"}
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <span className="text-sm font-semibold text-[#F3F4F6]">
+                        {s.slice(0, -4)}
+                      </span>
+                      <span className="text-xs text-[#5F6673]">/USDT</span>
+                      <div className="font-mono tabular-nums text-sm text-[#F3F4F6] mt-0.5">
+                        {prices[s] ? `$${number(prices[s])}` : "—"}
+                      </div>
                     </div>
-                  </div>
-                  <span className={open ? "text-emerald-300 text-xs" : muted}>
-                    {open
-                      ? "Позиция открыта"
-                      : signal === "WAIT"
-                        ? "Нет пересечения"
-                        : signal === "SKIPPED"
-                          ? "Вход пропущен"
+                    <span
+                      className={`text-[10px] font-mono px-1.5 py-0.5 rounded border whitespace-nowrap ${
+                        open
+                          ? "bg-[#10B981]/12 text-[#10B981] border-[#10B981]/30"
                           : signal === "OPENED"
-                            ? "Вход выполнен"
-                            : "—"}
-                  </span>
+                            ? "bg-[#F59E0B]/12 text-[#F59E0B] border-[#F59E0B]/30"
+                            : "bg-[#1A1D22] text-[#8E95A2] border-[#24272E]"
+                      }`}
+                    >
+                      {open
+                        ? "В ПОЗИЦИИ"
+                        : signal === "WAIT"
+                          ? "НЕТ СИГНАЛА"
+                          : signal === "SKIPPED"
+                            ? "ПРОПУЩЕН"
+                            : signal === "OPENED"
+                              ? "ОТКРЫТА"
+                              : "—"}
+                    </span>
+                  </div>
                   {levels && (
-                    <div className="col-span-2 text-xs leading-relaxed text-slate-400">
-                      <div className="text-slate-200">
+                    <div className="text-xs leading-relaxed text-[#8E95A2] space-y-0.5">
+                      <div className="text-[#CBD5E1]">
                         {levels.fast > levels.slow
                           ? "Восходящий"
                           : levels.fast < levels.slow
                             ? "Нисходящий"
                             : "Нейтральный"}{" "}
-                        тренд · EMA20 {fmtPrice(levels.fast)} / EMA50{" "}
-                        {fmtPrice(levels.slow)}
+                        тренд ·{" "}
+                        <span className="font-mono tabular-nums text-[11px]">
+                          EMA20 {fmtPrice(levels.fast)} / EMA50 {fmtPrice(levels.slow)}
+                        </span>
                       </div>
-                      {open ? (
-                        <>
-                          Стоп {fmtPrice(open.stopLoss)} · до стопа{" "}
-                          {distance(prices[s], open.stopLoss)}
-                        </>
-                      ) : levels.fast > levels.slow ? (
-                        "EMA20 уже выше EMA50. Ждём возврата к EMA50 и нового пересечения вверх."
-                      ) : (
-                        <>
-                          Для сигнала нужно закрытие выше {fmtPrice(threshold)}{" "}
-                          USDT ·{" "}
-                          {prices[s] > threshold
-                            ? "цена выше порога, ждём закрытия"
-                            : "до порога " + distance(prices[s], threshold)}
-                        </>
-                      )}
+                      <p>
+                        {open ? (
+                          <>
+                            Стоп{" "}
+                            <span className="font-mono text-[#F43F5E]">
+                              {fmtPrice(open.stopLoss)}
+                            </span>{" "}
+                            · до стопа {distance(prices[s], open.stopLoss)}
+                          </>
+                        ) : levels.fast > levels.slow ? (
+                          "EMA20 выше EMA50. Ждём возврата к EMA50 и нового пересечения вверх."
+                        ) : (
+                          <>
+                            Для входа нужно закрытие выше{" "}
+                            <span className="font-mono text-[#F59E0B]">
+                              {fmtPrice(threshold)}
+                            </span>{" "}
+                            USDT ·{" "}
+                            {prices[s] > threshold
+                              ? "цена выше порога, ждём закрытия"
+                              : "до порога " + distance(prices[s], threshold)}
+                          </>
+                        )}
+                      </p>
                     </div>
                   )}
                 </div>
@@ -300,57 +347,59 @@ export function Cross20View({
             })}
           </div>
         </section>
-        <section>
-          <h2 className="font-semibold text-lg">
-            Сравнение ботов <span className={muted}>· USDT</span>
-          </h2>
-          <p className={muted + " mt-1 mb-3"}>
-            С начала работы каждого счёта. Периоды различаются. Выберите бота,
-            чтобы увидеть его сделки.
-          </p>
+
+        {/* Bot Comparison Cards */}
+        <section className="space-y-3">
+          <div>
+            <h2 className="text-[13px] font-semibold text-[#F3F4F6]">
+              Сравнение ботов <span className="text-[#5F6673] font-normal">· USDT</span>
+            </h2>
+            <p className="text-xs text-[#8E95A2] mt-0.5">
+              Нажмите на карточку, чтобы увидеть открытые позиции и историю сделок выбранного бота.
+            </p>
+          </div>
           <div className="grid gap-3 md:grid-cols-3">
             {bots.map((name, i) => {
-              const a = feeds[i]?.account,
-                m = stats[i];
+              const a = feeds[i]?.account;
+              const m = stats[i];
+              const isSelected = selected === i;
               const warning =
                 feeds[i]?.error ||
                 (a && now - a.lastUpdated > 1500000 ? "Данные устарели" : null);
+
               return (
                 <button
-                  aria-pressed={i === selected}
+                  type="button"
+                  aria-pressed={isSelected}
                   key={name}
                   onClick={() => setSelected(i)}
-                  className={
-                    panel +
-                    " p-4 text-left transition-colors hover:bg-slate-800/80 " +
-                    (selected === i
-                      ? "ring-1 ring-emerald-400 !bg-emerald-400/[0.05]"
-                      : "")
-                  }
+                  className={`rounded-lg border p-4 text-left transition-colors active:scale-[0.99] ${
+                    isSelected
+                      ? "bg-[#1A1D22] border-[#F59E0B]"
+                      : "bg-[#131518] border-[#24272E] hover:bg-[#1A1D22]/60 hover:border-[#323640]"
+                  }`}
                 >
-                  <span className="flex justify-between items-center font-semibold">
+                  <span className="flex justify-between items-center text-sm font-semibold text-[#F3F4F6]">
                     {name}
                     <ArrowUpRight
-                      size={17}
-                      className={
-                        selected === i ? "text-emerald-400" : "text-slate-500"
-                      }
+                      size={16}
+                      className={isSelected ? "text-[#F59E0B]" : "text-[#5F6673]"}
                     />
                   </span>
                   {m && (
                     <>
-                      <span className="flex items-baseline flex-wrap gap-2 mt-3">
-                        <span className="text-2xl font-medium">
-                          {number(m.equity)}
+                      <span className="flex items-baseline flex-wrap gap-2 mt-2.5">
+                        <span className="text-xl font-mono tabular-nums font-semibold text-[#F3F4F6]">
+                          ${number(m.equity)}
                         </span>
-                        <span className={color(m.percent) + " text-sm"}>
+                        <span className={`font-mono tabular-nums text-xs font-semibold ${color(m.percent)}`}>
                           {signed(m.percent)}%
                         </span>
                       </span>
-                      <span className={muted}>
-                        Капитал · старт {number(a!.initialBalance)}
+                      <span className="text-[11px] text-[#5F6673] block mt-0.5">
+                        Старт <span className="font-mono">${number(a!.initialBalance)}</span>
                       </span>
-                      <span className="grid gap-2 text-sm border-t border-slate-700/60 mt-3 pt-3">
+                      <span className="grid gap-1.5 text-xs border-t border-[#24272E] mt-3 pt-3">
                         {(
                           [
                             ["Итого", m.profit],
@@ -358,30 +407,31 @@ export function Cross20View({
                             ["Открытые позиции", m.open],
                           ] as const
                         ).map(([label, v]) => (
-                          <span
-                            className="flex justify-between gap-1"
-                            key={label}
-                          >
-                            <span className={muted}>{label}</span>
-                            <span className={color(v)}>{signed(v)}</span>
+                          <span className="flex justify-between gap-2" key={label}>
+                            <span className="text-[#8E95A2]">{label}</span>
+                            <span className={`font-mono tabular-nums font-medium ${color(v)}`}>
+                              {signed(v)}
+                            </span>
                           </span>
                         ))}
-                        <span className={muted + " flex justify-between"}>
-                          Закрыто / прибыльных
-                          <span>
+                        <span className="flex justify-between gap-2 text-[#8E95A2]">
+                          <span>Закрыто / винрейт</span>
+                          <span className="font-mono tabular-nums text-[#F3F4F6]">
                             {m.trades.length} /{" "}
                             {m.winRate === null ? "—" : number(m.winRate) + "%"}
                           </span>
                         </span>
                       </span>
-                      <span className={muted + " block mt-3"}>
+                      <span className="text-[11px] font-mono text-[#5F6673] block mt-3">
                         {date(a?.lastUpdated)}
                       </span>
                     </>
                   )}
-                  {!m && !warning && <span className={muted}>Загрузка…</span>}
+                  {!m && !warning && (
+                    <span className="text-xs text-[#8E95A2] block mt-2">Загрузка…</span>
+                  )}
                   {(warning || m?.positions.some((p) => !p.quoted)) && (
-                    <span className="block text-xs mt-2 text-amber-300">
+                    <span className="block text-[11px] mt-2 text-[#F59E0B]">
                       {warning || "Часть цен взята из снимка счёта"}
                     </span>
                   )}
@@ -390,86 +440,116 @@ export function Cross20View({
             })}
           </div>
         </section>
+
+        {/* Selected Bot Positions & History */}
         {current && (
-          <section className={panel + " p-4 space-y-4"}>
-            <h2 className="font-semibold">
+          <section className="rounded-lg border border-[#24272E] bg-[#131518] p-4 space-y-4">
+            <h2 className="text-[13px] font-semibold text-[#F3F4F6]">
               {bots[selected]} · Открытые позиции ({current.positions.length})
             </h2>
             {!current.positions.length && (
-              <p className={muted}>Открытых позиций нет.</p>
+              <p className="text-xs text-[#8E95A2]">Открытых позиций нет.</p>
             )}
             {current.positions.map((p) => (
               <div
                 key={p.id}
-                className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-sm border-t border-slate-700 pt-3"
+                className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs border-t border-[#24272E] pt-3"
               >
                 <div>
-                  {p.symbol} · {p.side}
-                  <div className={muted}>{date(p.time)}</div>
+                  <span className="font-semibold text-[#F3F4F6]">
+                    {p.symbol} · {p.side}
+                  </span>
+                  <div className="text-[11px] text-[#5F6673] font-mono mt-0.5">
+                    {date(p.time)}
+                  </div>
                 </div>
                 <div>
-                  <div className={muted}>Объём</div>
-                  {p.units.toFixed(6)}
+                  <div className="text-[11px] text-[#8E95A2]">Объём</div>
+                  <span className="font-mono tabular-nums text-[#F3F4F6]">
+                    {p.units.toFixed(6)}
+                  </span>
                 </div>
                 <div>
-                  <div className={muted}>Вход</div>
-                  {number(p.entry)}
+                  <div className="text-[11px] text-[#8E95A2]">Вход</div>
+                  <span className="font-mono tabular-nums text-[#F3F4F6]">
+                    ${number(p.entry)}
+                  </span>
                 </div>
                 <div>
-                  <div className={muted}>{p.quoted ? "Сейчас" : "Снимок"}</div>
-                  {number(p.price)}
+                  <div className="text-[11px] text-[#8E95A2]">
+                    {p.quoted ? "Сейчас" : "Снимок"}
+                  </div>
+                  <span className="font-mono tabular-nums text-[#F3F4F6]">
+                    ${number(p.price)}
+                  </span>
                 </div>
                 <div>
-                  <div className={muted}>Стоп</div>
-                  {number(p.stop)}
+                  <div className="text-[11px] text-[#8E95A2]">Стоп</div>
+                  <span className="font-mono tabular-nums text-[#F43F5E]">
+                    ${number(p.stop)}
+                  </span>
                 </div>
-                <div className={color(p.net)}>
-                  <div className={muted}>Результат</div>
-                  {signed(p.net)}
+                <div>
+                  <div className="text-[11px] text-[#8E95A2]">Результат</div>
+                  <span className={`font-mono tabular-nums font-semibold ${color(p.net)}`}>
+                    {signed(p.net)}
+                  </span>
                 </div>
               </div>
             ))}
-            <h2 className="flex items-center gap-2 font-semibold pt-4 border-t border-slate-700">
-              <History size={17} />
+
+            <h2 className="flex items-center gap-2 text-[13px] font-semibold text-[#F3F4F6] pt-4 border-t border-[#24272E]">
+              <History size={15} className="text-[#F59E0B]" />
               История сделок ({current.trades.length})
             </h2>
             {!current.trades.length && (
-              <p className={muted}>
+              <p className="text-xs text-[#8E95A2]">
                 Здесь появятся сделки после закрытия позиции.
               </p>
             )}
             {current.trades.map((t) => (
               <div
                 key={t.id}
-                className="grid grid-cols-2 lg:grid-cols-5 gap-3 text-sm border-t border-slate-800 pt-3"
+                className="grid grid-cols-2 lg:grid-cols-5 gap-3 text-xs border-t border-[#24272E]/70 pt-3"
               >
                 <div>
-                  {t.symbol} · {t.side}
-                  <div className={muted}>
+                  <span className="font-semibold text-[#F3F4F6]">
+                    {t.symbol} · {t.side}
+                  </span>
+                  <div className="text-[11px] text-[#8E95A2] mt-0.5">
                     {reason[t.reason ?? ""] ?? t.reason}
                   </div>
                 </div>
                 <div>
-                  {number(t.entry)}
-                  <div className={muted}>Вход · {date(t.time)}</div>
+                  <span className="font-mono tabular-nums text-[#F3F4F6]">
+                    ${number(t.entry)}
+                  </span>
+                  <div className="text-[11px] text-[#5F6673]">Вход · {date(t.time)}</div>
                 </div>
                 <div>
-                  {t.exit ? number(t.exit) : "—"}
-                  <div className={muted}>Выход · {date(t.end)}</div>
+                  <span className="font-mono tabular-nums text-[#F3F4F6]">
+                    {t.exit ? `$${number(t.exit)}` : "—"}
+                  </span>
+                  <div className="text-[11px] text-[#5F6673]">Выход · {date(t.end)}</div>
                 </div>
                 <div>
-                  {number(t.fees)}
-                  <div className={muted}>Комиссии</div>
+                  <span className="font-mono tabular-nums text-[#8E95A2]">
+                    ${number(t.fees)}
+                  </span>
+                  <div className="text-[11px] text-[#5F6673]">Комиссии</div>
                 </div>
-                <div className={color(t.pnl)}>
-                  {signed(t.pnl)}
-                  <div className={muted}>Чистый результат</div>
+                <div>
+                  <span className={`font-mono tabular-nums font-semibold ${color(t.pnl)}`}>
+                    {signed(t.pnl)}
+                  </span>
+                  <div className="text-[11px] text-[#5F6673]">Чистый результат</div>
                 </div>
               </div>
             ))}
           </section>
         )}
-        <p className={muted + " leading-relaxed"}>
+
+        <p className="text-[11px] text-[#5F6673] leading-relaxed">
           Счета и резервные цены обновляются каждые 15 секунд. Боты проверяют
           рынок каждые 10 минут. Открытые позиции оценены по доступным ценам с
           учётом комиссии входа. Время местное.

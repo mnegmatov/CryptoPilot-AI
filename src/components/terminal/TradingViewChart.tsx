@@ -1,32 +1,79 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
-import { AlertTriangle, Maximize2, RefreshCw } from "lucide-react";
-import { ColorType, createChart, IChartApi, IPriceLine, ISeriesApi, LineStyle } from "lightweight-charts";
+import {
+  AlertTriangle,
+  Maximize2,
+  Minimize2,
+  PanelLeftClose,
+  PanelLeftOpen,
+  RefreshCw,
+} from "lucide-react";
+import {
+  ColorType,
+  createChart,
+  IChartApi,
+  IPriceLine,
+  ISeriesApi,
+  LineStyle,
+} from "lightweight-charts";
 import { Candle, Timeframe, TradingSignal } from "@/core/types";
+
+export interface LiveCandleTick {
+  symbol: string;
+  timeframe: Timeframe;
+  time: number; // unix seconds
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
 
 interface TradingViewChartProps {
   symbol: string;
   timeframe: Timeframe;
   onTimeframeChange: (tf: Timeframe) => void;
   candles: Candle[];
+  liveTick?: LiveCandleTick | null;
   signal: TradingSignal | null;
+  change24h?: number;
   loading: boolean;
   error?: string | null;
   onRetry?: () => void;
   onOpenMobileWatchlist?: () => void;
+  isExpanded?: boolean;
+  onToggleExpand?: () => void;
 }
+
+const TF_LABELS: Record<Timeframe, string> = {
+  "15m": "15м",
+  "1h": "1ч",
+  "4h": "4ч",
+  "1d": "1д",
+};
+
+const TF_HOTKEYS: Record<Timeframe, string> = {
+  "15m": "1",
+  "1h": "2",
+  "4h": "3",
+  "1d": "4",
+};
 
 export const TradingViewChart: React.FC<TradingViewChartProps> = ({
   symbol,
   timeframe,
   onTimeframeChange,
   candles,
+  liveTick,
   signal,
+  change24h,
   loading,
   error,
   onRetry,
   onOpenMobileWatchlist,
+  isExpanded = false,
+  onToggleExpand,
 }) => {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const chartContainerRef = useRef<HTMLDivElement>(null);
@@ -34,6 +81,7 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
   const candleSeriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const volumeSeriesRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   const priceLinesRef = useRef<IPriceLine[]>([]);
+  const lastCandleTimeRef = useRef<number>(0);
 
   useEffect(() => {
     if (!chartContainerRef.current) return;
@@ -46,28 +94,28 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
       width: Math.max(initialWidth, 100),
       height: Math.max(initialHeight, 100),
       layout: {
-        background: { type: ColorType.Solid, color: "#0B0E14" },
-        textColor: "#7B849B",
+        background: { type: ColorType.Solid, color: "#0C0D0F" },
+        textColor: "#8E95A2",
         fontSize: 11,
-        fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+        fontFamily: "var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace",
       },
       grid: {
-        vertLines: { color: "#141A29" },
-        horzLines: { color: "#141A29" },
+        vertLines: { color: "#17191E" },
+        horzLines: { color: "#17191E" },
       },
       crosshair: {
-        vertLine: { color: "#333D56", width: 1, style: LineStyle.Dashed },
-        horzLine: { color: "#333D56", width: 1, style: LineStyle.Dashed },
+        vertLine: { color: "#323640", width: 1, style: LineStyle.Dashed },
+        horzLine: { color: "#323640", width: 1, style: LineStyle.Dashed },
       },
       rightPriceScale: {
-        borderColor: "#1E2638",
+        borderColor: "#24272E",
         scaleMargins: {
-          top: 0.1,
-          bottom: 0.2,
+          top: 0.12,
+          bottom: 0.22,
         },
       },
       timeScale: {
-        borderColor: "#1E2638",
+        borderColor: "#24272E",
         timeVisible: true,
         secondsVisible: false,
       },
@@ -82,16 +130,14 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
     });
 
     const volumeSeries = chart.addHistogramSeries({
-      color: "#1E2638",
-      priceFormat: {
-        type: "volume",
-      },
+      color: "#24272E",
+      priceFormat: { type: "volume" },
       priceScaleId: "",
     });
 
     volumeSeries.priceScale().applyOptions({
       scaleMargins: {
-        top: 0.8,
+        top: 0.82,
         bottom: 0,
       },
     });
@@ -119,14 +165,14 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
       candleSeriesRef.current = null;
       volumeSeriesRef.current = null;
       priceLinesRef.current = [];
+      lastCandleTimeRef.current = 0;
     };
   }, []);
 
-  // Update data when candles or signal changes
+  // Load historical candles & signal overlays
   useEffect(() => {
     if (!candleSeriesRef.current || !volumeSeriesRef.current || candles.length === 0) return;
 
-    // Convert candles to Lightweight Charts format
     const formattedCandles = candles.map((c) => ({
       time: Math.floor(c.timestamp / 1000) as any,
       open: c.open,
@@ -138,36 +184,35 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
     const formattedVolume = candles.map((c) => ({
       time: Math.floor(c.timestamp / 1000) as any,
       value: c.volume,
-      color: c.close >= c.open ? "rgba(16, 185, 129, 0.2)" : "rgba(244, 63, 94, 0.2)",
+      color:
+        c.close >= c.open
+          ? "rgba(16, 185, 129, 0.22)"
+          : "rgba(244, 63, 94, 0.22)",
     }));
 
     candleSeriesRef.current.setData(formattedCandles);
     volumeSeriesRef.current.setData(formattedVolume);
-
-    // CRITICAL: Always fitContent immediately when candles are loaded
+    lastCandleTimeRef.current = Number(formattedCandles[formattedCandles.length - 1].time);
     chartRef.current?.timeScale().fitContent();
 
-    // Clean up previous price lines
     if (priceLinesRef.current.length > 0 && candleSeriesRef.current) {
       priceLinesRef.current.forEach((pl) => {
         try {
           candleSeriesRef.current?.removePriceLine(pl);
-        } catch (e) {}
+        } catch {}
       });
       priceLinesRef.current = [];
     }
 
-    // Apply Entry / Stop Loss / TP lines if signal exists
     if (signal && candleSeriesRef.current && chartRef.current) {
       const markers: any[] = [];
-
       if (signal.stance === "BUY") {
         markers.push({
           time: Math.floor(signal.timestamp / 1000),
           position: "belowBar",
-          color: "#38BDF8",
+          color: "#F59E0B",
           shape: "arrowUp",
-          text: `ВХОД LONG $${signal.entryRange.ideal.toLocaleString()}`,
+          text: `LONG $${signal.entryRange.ideal.toLocaleString()}`,
         });
       } else if (signal.stance === "SHORT") {
         markers.push({
@@ -175,16 +220,15 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
           position: "aboveBar",
           color: "#F43F5E",
           shape: "arrowDown",
-          text: `ВХОД SHORT $${signal.entryRange.ideal.toLocaleString()}`,
+          text: `SHORT $${signal.entryRange.ideal.toLocaleString()}`,
         });
       }
-
       candleSeriesRef.current.setMarkers(markers);
 
       if (signal.entryRange && signal.entryRange.ideal > 0) {
         const entryLine = candleSeriesRef.current.createPriceLine({
           price: signal.entryRange.ideal,
-          color: "#38BDF8",
+          color: "#F59E0B",
           lineWidth: 1,
           lineStyle: LineStyle.Dotted,
           axisLabelVisible: true,
@@ -200,7 +244,7 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
           lineWidth: 1,
           lineStyle: LineStyle.Solid,
           axisLabelVisible: true,
-          title: "СТОП-ЛОСС",
+          title: "СТОП",
         });
         priceLinesRef.current.push(slLine);
       }
@@ -211,11 +255,11 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
           if (tp.price > 0) {
             const tpLine = candleSeriesRef.current?.createPriceLine({
               price: tp.price,
-              color: isModelD ? "#38BDF8" : "#10B981",
+              color: "#10B981",
               lineWidth: 1,
               lineStyle: LineStyle.Dashed,
               axisLabelVisible: true,
-              title: isModelD ? `Рубеж +${tp.rewardRisk}R (Milestone)` : `ТП${tp.level} (${tp.rewardRisk}R)`,
+              title: isModelD ? `Рубеж +${tp.rewardRisk}R` : `ТП${tp.level} +${tp.rewardRisk}R`,
             });
             if (tpLine) priceLinesRef.current.push(tpLine);
           }
@@ -226,131 +270,190 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
     }
   }, [candles, signal]);
 
-  const timeframes: Timeframe[] = ["15m", "1h", "4h", "1d"];
-  const timeframeHotkeys: Record<Timeframe, string> = {
-    "15m": "1",
-    "1h": "2",
-    "4h": "3",
-    "1d": "4",
-  };
+  // Apply live Binance WebSocket tick cleanly to the rightmost candle
+  useEffect(() => {
+    if (
+      !liveTick ||
+      liveTick.symbol !== symbol ||
+      liveTick.timeframe !== timeframe ||
+      !candleSeriesRef.current ||
+      !volumeSeriesRef.current ||
+      lastCandleTimeRef.current === 0 ||
+      liveTick.time < lastCandleTimeRef.current
+    ) {
+      return;
+    }
 
+    try {
+      candleSeriesRef.current.update({
+        time: liveTick.time as any,
+        open: liveTick.open,
+        high: liveTick.high,
+        low: liveTick.low,
+        close: liveTick.close,
+      });
+      volumeSeriesRef.current.update({
+        time: liveTick.time as any,
+        value: liveTick.volume,
+        color:
+          liveTick.close >= liveTick.open
+            ? "rgba(16, 185, 129, 0.25)"
+            : "rgba(244, 63, 94, 0.25)",
+      });
+      lastCandleTimeRef.current = liveTick.time;
+    } catch {
+      // Ignore out-of-order ticks during rapid pair switches
+    }
+  }, [liveTick, symbol, timeframe]);
+
+  const timeframes: Timeframe[] = ["15m", "1h", "4h", "1d"];
   const latestCandle = candles.length > 0 ? candles[candles.length - 1] : null;
-  const currentPrice = signal?.currentPrice ?? latestCandle?.close ?? null;
+  const activeTickPrice =
+    liveTick && liveTick.symbol === symbol && liveTick.timeframe === timeframe
+      ? liveTick.close
+      : null;
+  const currentPrice = activeTickPrice ?? signal?.currentPrice ?? latestCandle?.close ?? null;
+  const isPositiveChange = (change24h ?? 0) >= 0;
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-[#0B0E14] lg:border-r border-[#1E2638]">
-      {/* Chart Control Bar (Sleek h-10) */}
-      <div className="h-10 border-b border-[#1E2638] px-3 sm:px-4 flex items-center justify-between bg-[#0B0E14] shrink-0">
-        <div className="flex items-center space-x-2 sm:space-x-3">
-          {/* Symbol & Pair Selector */}
-          <div className="flex items-center space-x-1.5">
-            <span className="font-mono font-bold text-xs sm:text-sm text-white tracking-tight">
+    <div className="flex-1 flex flex-col h-full bg-[#0C0D0F] min-w-0">
+      {/* Sleek Chart Toolbar */}
+      <div className="h-12 lg:h-11 border-b border-[#24272E] px-3 sm:px-4 flex items-center justify-between bg-[#0C0D0F] shrink-0 gap-2">
+        {/* Left: Symbol + Live Price + 24h % */}
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className="flex items-baseline gap-0.5 shrink-0">
+            <span className="font-semibold text-sm text-[#F3F4F6] tracking-tight">
               {symbol.replace("USDT", "")}
-              <span className="text-[10px] text-[#7B849B] font-normal">/USDT</span>
             </span>
-            {onOpenMobileWatchlist && (
-              <button
-                onClick={onOpenMobileWatchlist}
-                className="lg:hidden px-1.5 py-0.5 rounded bg-[#141A29] border border-[#1E2638] text-[10px] text-[#7B849B] hover:text-white flex items-center space-x-1"
-                title="Выбрать другую пару"
-              >
-                <span>Пары</span>
-                <span className="text-[8px]">▼</span>
-              </button>
-            )}
+            <span className="text-xs text-[#5F6673]">/USDT</span>
           </div>
 
-          {/* Live Price Badge */}
           {currentPrice !== null && (
-            <div className="hidden sm:flex items-center px-2 py-0.5 rounded bg-[#141A29] border border-[#1E2638] text-[11px] font-mono font-semibold text-white">
-              <span className="text-[#7B849B] mr-0.5">$</span>
-              <span>
-                {currentPrice > 1
-                  ? currentPrice.toLocaleString(undefined, {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })
-                  : currentPrice.toFixed(4)}
-              </span>
-            </div>
+            <span className="font-mono tabular-nums text-sm font-semibold text-[#F3F4F6] shrink-0">
+              $
+              {currentPrice > 1
+                ? currentPrice.toLocaleString(undefined, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })
+                : currentPrice.toFixed(4)}
+            </span>
           )}
 
-          {/* Timeframe Selector with hotkey indicators */}
-          <div className="flex bg-[#141A29] p-0.5 rounded border border-[#1E2638] ml-1">
-            {timeframes.map((tf) => (
-              <button
-                key={tf}
-                onClick={() => onTimeframeChange(tf)}
-                title={`Таймфрейм ${tf.toUpperCase()} [${timeframeHotkeys[tf]}]`}
-                className={`px-2 py-0.5 min-h-[24px] text-[11px] font-mono font-medium rounded transition-colors flex items-center space-x-1 ${
-                  timeframe === tf
-                    ? "bg-sky-500 text-white shadow-sm font-semibold"
-                    : "text-[#7B849B] hover:text-white"
-                }`}
-              >
-                <span>{tf.toUpperCase()}</span>
-                <span className="hidden xl:inline text-[8px] opacity-60">[{timeframeHotkeys[tf]}]</span>
-              </button>
-            ))}
-          </div>
+          {typeof change24h === "number" && Number.isFinite(change24h) && (
+            <span
+              className={`hidden sm:inline font-mono tabular-nums text-xs font-medium shrink-0 ${
+                isPositiveChange ? "text-[#10B981]" : "text-[#F43F5E]"
+              }`}
+            >
+              {isPositiveChange ? "+" : ""}
+              {change24h.toFixed(2)}%
+            </span>
+          )}
+
+          {onOpenMobileWatchlist && (
+            <button
+              type="button"
+              onClick={onOpenMobileWatchlist}
+              className="lg:hidden px-2 py-1 rounded-md bg-[#131518] border border-[#24272E] text-[11px] text-[#8E95A2] hover:text-[#F3F4F6] shrink-0"
+            >
+              Пары
+            </button>
+          )}
         </div>
 
-        {/* Dynamic Contextual Legend & Auto-fit Trigger */}
-        <div className="flex items-center space-x-3 text-[11px] font-mono">
-          <div className="hidden md:flex items-center space-x-2.5">
-            <div className="flex items-center space-x-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
-              <span className="text-[#7B849B]">Вход</span>
-            </div>
-            <div className="flex items-center space-x-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
-              <span className="text-[#7B849B]">Стоп</span>
-            </div>
-            <div className="flex items-center space-x-1">
-              <span className={`h-1.5 w-1.5 rounded-full ${signal?.id.includes("model_d") ? "bg-sky-400" : "bg-emerald-500"}`} />
-              <span className="text-[#7B849B]">{signal?.id.includes("model_d") ? "Рубежи" : "ТП"}</span>
-            </div>
+        {/* Right: Timeframe Switcher + Autofit + Focus toggle */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center bg-[#131518] p-0.5 rounded-md border border-[#24272E]">
+            {timeframes.map((tf) => {
+              const isActive = timeframe === tf;
+              return (
+                <button
+                  key={tf}
+                  type="button"
+                  onClick={() => onTimeframeChange(tf)}
+                  title={`Таймфрейм ${TF_LABELS[tf]} [${TF_HOTKEYS[tf]}]`}
+                  className={`px-2 py-1 min-h-[34px] lg:min-h-[26px] text-xs rounded transition-colors active:scale-95 ${
+                    isActive
+                      ? "bg-[#1A1D22] text-[#F59E0B] font-semibold border border-[#F59E0B]/35"
+                      : "text-[#8E95A2] hover:text-[#F3F4F6] border border-transparent"
+                  }`}
+                >
+                  {TF_LABELS[tf]}
+                </button>
+              );
+            })}
           </div>
 
-          {/* Auto-fit Button */}
           <button
+            type="button"
             onClick={() => chartRef.current?.timeScale().fitContent()}
-            title="Масштабировать свечи по размеру окна"
-            className="flex items-center space-x-1 px-1.5 py-1 rounded bg-[#141A29] hover:bg-[#1E2638] text-[#7B849B] hover:text-white transition-colors border border-[#1E2638]"
+            title="Масштабировать график по окну"
+            aria-label="Авто-масштаб графика"
+            className="hidden sm:flex items-center justify-center p-1.5 rounded-md bg-[#131518] hover:bg-[#1A1D22] text-[#8E95A2] hover:text-[#F3F4F6] border border-[#24272E] transition-colors"
           >
-            <Maximize2 className="h-3 w-3" />
-            <span className="text-[10px] hidden sm:inline">Авто-масштаб</span>
+            {isExpanded ? (
+              <Minimize2 className="h-3.5 w-3.5" />
+            ) : (
+              <Maximize2 className="h-3.5 w-3.5" />
+            )}
           </button>
+
+          {onToggleExpand && (
+            <button
+              type="button"
+              onClick={onToggleExpand}
+              title={isExpanded ? "Показать боковые панели" : "Фокус на график"}
+              aria-label={isExpanded ? "Показать боковые панели" : "Режим фокуса графика"}
+              className={`hidden lg:flex items-center justify-center p-1.5 rounded-md border transition-colors ${
+                isExpanded
+                  ? "bg-[#F59E0B]/12 text-[#F59E0B] border-[#F59E0B]/40"
+                  : "bg-[#131518] hover:bg-[#1A1D22] text-[#8E95A2] hover:text-[#F3F4F6] border-[#24272E]"
+              }`}
+            >
+              {isExpanded ? (
+                <PanelLeftOpen className="h-3.5 w-3.5" />
+              ) : (
+                <PanelLeftClose className="h-3.5 w-3.5" />
+              )}
+            </button>
+          )}
         </div>
       </div>
 
       {/* Chart Canvas & Overlays */}
-      <div ref={wrapperRef} className="flex-1 min-h-0 relative w-full h-full overflow-hidden">
+      <div
+        ref={wrapperRef}
+        className="flex-1 min-h-0 relative w-full h-full overflow-hidden pb-[env(safe-area-inset-bottom)]"
+      >
         {loading && (
-          <div className="absolute inset-0 z-20 bg-[#0B0E14]/60 backdrop-blur-sm flex items-center justify-center">
-            <div className="flex items-center space-x-2 text-sky-400 text-xs font-mono">
-              <div className="h-3.5 w-3.5 border-2 border-sky-400 border-t-transparent rounded-full animate-spin" />
-              <span>Загрузка рыночных свечей...</span>
+          <div className="absolute inset-0 z-20 bg-[#0C0D0F]/65 backdrop-blur-[2px] flex items-center justify-center">
+            <div className="flex items-center gap-2 text-[#F59E0B] text-xs">
+              <div className="h-3.5 w-3.5 border-2 border-[#F59E0B] border-t-transparent rounded-full animate-spin" />
+              <span>Загрузка свечей...</span>
             </div>
           </div>
         )}
 
         {error && candles.length === 0 && (
-          <div className="absolute inset-0 z-30 bg-[#0B0E14]/90 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center space-y-3">
-            <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20">
-              <AlertTriangle className="h-6 w-6 text-amber-400" />
+          <div className="absolute inset-0 z-30 bg-[#0C0D0F]/95 flex flex-col items-center justify-center p-6 text-center gap-3">
+            <div className="p-2.5 rounded-md bg-[#F59E0B]/10 border border-[#F59E0B]/30">
+              <AlertTriangle className="h-5 w-5 text-[#F59E0B]" />
             </div>
-            <div className="text-sm font-semibold text-white">Не удалось загрузить свечной график</div>
-            <div className="text-xs text-[#7B849B] max-w-sm leading-relaxed">
+            <div className="text-sm font-semibold text-[#F3F4F6]">
+              Не удалось загрузить график
+            </div>
+            <div className="text-xs text-[#8E95A2] max-w-sm leading-relaxed">
               {error}
             </div>
             {onRetry && (
               <button
+                type="button"
                 onClick={onRetry}
-                className="mt-2 px-4 py-2 bg-sky-500 hover:bg-sky-400 text-white text-xs font-semibold rounded-lg shadow-sm transition-colors flex items-center space-x-1.5"
+                className="mt-1 px-4 py-2 min-h-[44px] bg-[#F59E0B] hover:bg-[#FBBF24] text-[#0C0D0F] text-xs font-semibold rounded-md transition-colors flex items-center gap-1.5 active:scale-[0.98]"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
-                <span>Повторить загрузку</span>
+                <span>Повторить</span>
               </button>
             )}
           </div>

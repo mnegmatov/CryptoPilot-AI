@@ -34,8 +34,8 @@ const MODEL_FIELD_MAP: Record<MLModelKey, keyof PredictionPoint> = {
 };
 
 const MODEL_COLOR_MAP: Record<MLModelKey, string> = {
-  "Naive Persistence": "#94A3B8",
-  "Linear Regression": "#38BDF8",
+  "Naive Persistence": "#8E95A2",
+  "Linear Regression": "#E5E7EB",
   "Random Forest": "#10B981",
   LSTM: "#F59E0B",
 };
@@ -64,38 +64,39 @@ export const MLLabChart: React.FC<MLLabChartProps> = ({
   const visible = points.slice(-144);
   if (visible.length < 2) {
     return (
-      <div className="h-[260px] flex items-center justify-center text-xs text-[#7B849B] font-mono">
-        Not enough data to draw this chart
+      <div className="h-[260px] flex items-center justify-center text-xs text-[#8E95A2]">
+        Недостаточно данных для построения графика
       </div>
     );
   }
 
   const height = 260;
-  const pad = { top: 18, right: 64, bottom: 42, left: 46 };
+  const pad = { top: 18, right: 64, bottom: 28, left: 16 };
   const plotW = Math.max(width - pad.left - pad.right, 120);
   const plotH = height - pad.top - pad.bottom;
 
   const predField = MODEL_FIELD_MAP[selectedModel];
-  const allVals = visible.flatMap((p) => [
-    p.actual_close,
-    Number(p[predField]),
-  ]);
+  const allVals = visible.flatMap((p) => [p.actual_close, Number(p[predField])]);
   const minVal = Math.min(...allVals);
   const maxVal = Math.max(...allVals);
   const span = Math.max(maxVal - minVal, 1e-6);
   const yMin = minVal - span * 0.06;
   const yMax = maxVal + span * 0.06;
 
-  const toX = (idx: number) =>
-    pad.left + (idx / (visible.length - 1)) * plotW;
-  const toY = (val: number) =>
-    pad.top + (1 - (val - yMin) / (yMax - yMin)) * plotH;
+  const toX = (idx: number) => pad.left + (idx / (visible.length - 1)) * plotW;
+  const toY = (val: number) => pad.top + (1 - (val - yMin) / (yMax - yMin)) * plotH;
 
   const actualPath = visible
-    .map((p, i) => `${i === 0 ? "M" : "L"}${toX(i).toFixed(1)},${toY(p.actual_close).toFixed(1)}`)
+    .map(
+      (p, i) =>
+        `${i === 0 ? "M" : "L"}${toX(i).toFixed(1)},${toY(p.actual_close).toFixed(1)}`
+    )
     .join(" ");
   const predPath = visible
-    .map((p, i) => `${i === 0 ? "M" : "L"}${toX(i).toFixed(1)},${toY(Number(p[predField])).toFixed(1)}`)
+    .map(
+      (p, i) =>
+        `${i === 0 ? "M" : "L"}${toX(i).toFixed(1)},${toY(Number(p[predField])).toFixed(1)}`
+    )
     .join(" ");
 
   const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => yMin + t * (yMax - yMin));
@@ -105,27 +106,32 @@ export const MLLabChart: React.FC<MLLabChartProps> = ({
 
   return (
     <div ref={containerRef} className="w-full relative select-none">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-2 text-[11px] font-mono">
-        <div className="flex items-center space-x-4">
-          <span className="flex items-center space-x-1.5 text-white">
-            <span className="inline-block w-3 h-0.5 bg-white" />
-            <span>Actual ({symbol})</span>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5 text-xs">
+        <div className="flex items-center gap-4">
+          <span className="flex items-center gap-1.5 text-[#F3F4F6]">
+            <span className="inline-block w-3 h-0.5 bg-[#F3F4F6]" />
+            <span>Факт ({symbol})</span>
           </span>
-          <span className="flex items-center space-x-1.5" style={{ color: MODEL_COLOR_MAP[selectedModel] }}>
+          <span
+            className="flex items-center gap-1.5"
+            style={{ color: MODEL_COLOR_MAP[selectedModel] }}
+          >
             <span
               className="inline-block w-3 h-0.5"
               style={{ backgroundColor: MODEL_COLOR_MAP[selectedModel] }}
             />
-            <span>Predicted ({selectedModel})</span>
+            <span>Прогноз ({selectedModel})</span>
           </span>
         </div>
-        <div className="text-[#94A3B8] flex items-center space-x-3">
+        <div className="text-[#8E95A2] font-mono tabular-nums text-[11px] flex flex-wrap items-center gap-3">
           <span>{activePoint.target_timestamp_utc.replace("T", " ").replace("Z", " UTC")}</span>
-          <span className="text-white">Actual: ${activePoint.actual_close.toLocaleString()}</span>
-          <span style={{ color: MODEL_COLOR_MAP[selectedModel] }}>
-            Predicted: ${activePred.toLocaleString()}
+          <span className="text-[#F3F4F6]">
+            ${activePoint.actual_close.toLocaleString()}
           </span>
-          <span className={activeErr >= 0 ? "text-emerald-400" : "text-rose-400"}>
+          <span style={{ color: MODEL_COLOR_MAP[selectedModel] }}>
+            ${activePred.toLocaleString()}
+          </span>
+          <span className={activeErr >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"}>
             Δ {activeErr >= 0 ? "+" : ""}
             {activeErr.toFixed(2)}
           </span>
@@ -135,9 +141,7 @@ export const MLLabChart: React.FC<MLLabChartProps> = ({
       <svg
         width={width}
         height={height}
-        className="w-full h-[260px] bg-[#0B0E14] rounded-lg border border-[#1E2638]"
-        role="img"
-        aria-label={`Actual versus predicted ${symbol} close price for the selected test period, model ${selectedModel}`}
+        className="w-full h-[260px] bg-[#0C0D0F] rounded-md border border-[#24272E]"
         onMouseMove={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();
           const relX = e.clientX - rect.left - pad.left;
@@ -155,15 +159,15 @@ export const MLLabChart: React.FC<MLLabChartProps> = ({
                 y1={y}
                 x2={width - pad.right}
                 y2={y}
-                stroke="#141A29"
+                stroke="#181B20"
                 strokeWidth="1"
               />
               <text
                 x={width - pad.right + 6}
                 y={y + 3}
-                fill="#7B849B"
+                fill="#8E95A2"
                 fontSize="10"
-                fontFamily="monospace"
+                fontFamily="var(--font-jetbrains-mono), monospace"
               >
                 ${tick >= 1000 ? tick.toFixed(0) : tick.toFixed(1)}
               </text>
@@ -171,12 +175,12 @@ export const MLLabChart: React.FC<MLLabChartProps> = ({
           );
         })}
 
-        <path d={actualPath} fill="none" stroke="#F8FAFC" strokeWidth="1.8" />
+        <path d={actualPath} fill="none" stroke="#F3F4F6" strokeWidth="1.6" />
         <path
           d={predPath}
           fill="none"
           stroke={MODEL_COLOR_MAP[selectedModel]}
-          strokeWidth="1.6"
+          strokeWidth="1.8"
           strokeDasharray={selectedModel === "Naive Persistence" ? "4 3" : undefined}
         />
 
@@ -186,41 +190,26 @@ export const MLLabChart: React.FC<MLLabChartProps> = ({
             y1={pad.top}
             x2={toX(hoverIdx)}
             y2={height - pad.bottom}
-            stroke="#334155"
+            stroke="#323640"
             strokeDasharray="3 3"
           />
         )}
 
         <text
-          x={16}
-          y={pad.top + plotH / 2}
-          fill="#64748B"
+          x={pad.left}
+          y={height - 8}
+          fill="#5F6673"
           fontSize="10"
-          fontFamily="monospace"
-          textAnchor="middle"
-          transform={`rotate(-90 16 ${pad.top + plotH / 2})`}
+          fontFamily="var(--font-jetbrains-mono), monospace"
         >
-          Price (USD)
-        </text>
-        <text
-          x={pad.left + plotW / 2}
-          y={height - 4}
-          fill="#64748B"
-          fontSize="10"
-          fontFamily="monospace"
-          textAnchor="middle"
-        >
-          Time (UTC)
-        </text>
-        <text x={pad.left} y={height - 20} fill="#64748B" fontSize="10" fontFamily="monospace">
           {visible[0].target_timestamp_utc.slice(0, 16).replace("T", " ")}
         </text>
         <text
-          x={width - pad.right - 95}
-          y={height - 20}
-          fill="#64748B"
+          x={width - pad.right - 98}
+          y={height - 8}
+          fill="#5F6673"
           fontSize="10"
-          fontFamily="monospace"
+          fontFamily="var(--font-jetbrains-mono), monospace"
         >
           {visible[visible.length - 1].target_timestamp_utc.slice(0, 16).replace("T", " ")}
         </text>

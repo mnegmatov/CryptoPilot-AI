@@ -1,4 +1,5 @@
 "use client";
+
 import { useEffect, useState } from "react";
 import { Clock } from "lucide-react";
 
@@ -7,6 +8,7 @@ export const fmtPrice = (n: number) =>
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
+
 export const distance = (price: number, target: number) =>
   price > 0
     ? Math.abs(((target - price) / price) * 100)
@@ -25,24 +27,25 @@ export function AutoClock() {
   const seconds = 600 - (Math.floor(now / 1000) % 600);
   const nextClose = (Math.floor(now / 14400000) + 1) * 14400000;
   return (
-    <div className="flex flex-wrap gap-x-4 gap-y-1 items-center text-xs text-slate-400 my-3">
-      <span className="flex items-center gap-1.5 text-emerald-300">
-        <Clock size={14} />
+    <div className="flex flex-wrap gap-x-4 gap-y-1.5 items-center text-xs text-[#8E95A2] my-2.5">
+      <span className="inline-flex items-center gap-1.5 text-[#10B981] font-medium">
+        <Clock size={13} className="shrink-0" />
         Автоматически · 24/7
       </span>
       <span>
-        Следующая проверка по плану через{" "}
-        <b className="font-mono text-slate-200">
+        Следующая проверка через{" "}
+        <b className="font-mono tabular-nums text-[#F3F4F6] font-medium">
           {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
         </b>
       </span>
       <span>
-        Закрытие свечи 4ч в{" "}
-        {new Date(nextClose).toLocaleTimeString("ru-RU", {
-          hour: "2-digit",
-          minute: "2-digit",
-        })}{" "}
-        по местному времени
+        Закрытие 4ч свечи в{" "}
+        <span className="font-mono tabular-nums text-[#F3F4F6]">
+          {new Date(nextClose).toLocaleTimeString("ru-RU", {
+            hour: "2-digit",
+            minute: "2-digit",
+          })}
+        </span>
       </span>
     </div>
   );

@@ -1,26 +1,10 @@
 "use client";
 
-import {AutoClock,fmtPrice,distance} from "./AutoClock";
-import React, { useEffect, useState } from "react";
-import {
-  Activity,
-  AlertCircle,
-  ArrowDownRight,
-  ArrowUpRight,
-  CheckCircle2,
-  DollarSign,
-  History,
-  Layers,
-  RotateCcw,
-  Shield,
-  TrendingDown,
-  TrendingUp,
-  Wallet,
-  XCircle,
-  Zap,
-} from "lucide-react";
+import React, { useCallback, useEffect, useState } from "react";
+import { AlertCircle, RotateCcw, Zap } from "lucide-react";
 import { toast } from "sonner";
-import { PaperAccount, PaperPosition, TradingSignal } from "@/core/types";
+import { AutoClock, distance, fmtPrice } from "./AutoClock";
+import { PaperAccount, TradingSignal } from "@/core/types";
 import { ModelDTelemetry } from "@/core/paper/model-d-tracker";
 
 interface ModelDApiResponse {
@@ -34,15 +18,13 @@ export const PaperTradingView: React.FC = () => {
   const [account, setAccount] = useState<PaperAccount | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Model D state
   const [selectedAsset, setSelectedAsset] = useState<string>("BTCUSDT");
   const [modelDData, setModelDData] = useState<ModelDApiResponse | null>(null);
   const [modelDError, setModelDError] = useState<string | null>(null);
-  const [loadingModelD, setLoadingModelD] = useState(false);
   const [executingModelD, setExecutingModelD] = useState(false);
   const [deployingModelD, setDeployingModelD] = useState(false);
 
-  const fetchAccount = async () => {
+  const fetchAccount = useCallback(async () => {
     try {
       const res = await fetch("/api/paper", {
         cache: "no-store",
@@ -52,15 +34,14 @@ export const PaperTradingView: React.FC = () => {
       if (data.success && data.account) {
         setAccount(data.account);
       }
-    } catch (err) {
+    } catch {
       // ignore poll error
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const fetchModelD = async (symbol: string) => {
-    setLoadingModelD(true);
+  const fetchModelD = useCallback(async (symbol: string) => {
     try {
       const res = await fetch(`/api/signal-model-d?symbol=${symbol}`, {
         cache: "no-store",
@@ -75,10 +56,8 @@ export const PaperTradingView: React.FC = () => {
       }
     } catch (err: any) {
       setModelDError(err?.message || "Ошибка подключения к сервису Model D");
-    } finally {
-      setLoadingModelD(false);
     }
-  };
+  }, []);
 
   const runModelDCycle = async () => {
     setExecutingModelD(true);
@@ -123,15 +102,15 @@ export const PaperTradingView: React.FC = () => {
 
   useEffect(() => {
     fetchAccount();
-    const interval = setInterval(fetchAccount, 3000); // 3-second live refresh
+    const interval = setInterval(fetchAccount, 3000);
     return () => clearInterval(interval);
-  }, []);
+  }, [fetchAccount]);
 
   useEffect(() => {
     fetchModelD(selectedAsset);
-    const interval = setInterval(() => fetchModelD(selectedAsset), 15000); // 15s refresh for 4H telemetry
+    const interval = setInterval(() => fetchModelD(selectedAsset), 15000);
     return () => clearInterval(interval);
-  }, [selectedAsset]);
+  }, [selectedAsset, fetchModelD]);
 
   const handleClosePosition = async (positionId: string) => {
     try {
@@ -143,7 +122,7 @@ export const PaperTradingView: React.FC = () => {
       const data = await res.json();
       if (data.success) {
         setAccount(data.account);
-        toast.success("Позиция успешно закрыта.");
+        toast.success("Позиция закрыта.");
       } else {
         toast.error(data.error || "Не удалось закрыть позицию");
       }
@@ -171,22 +150,21 @@ export const PaperTradingView: React.FC = () => {
       const data = await res.json();
       if (data.success) {
         setAccount(data.account);
-        toast.success(`Демо-ордер Model D (${modelDData.signal.stance}) успешно открыт с риском 0.5%!`);
+        toast.success(`Демо-сделка Model D (${modelDData.signal.stance}) открыта (риск 0.5%).`);
       } else {
         toast.error(data.error || "Не удалось открыть демо-позицию");
       }
     } catch (err: any) {
-      toast.error(err.message);
+      toast.error(err.message || "Ошибка открытия позиции");
     } finally {
       setDeployingModelD(false);
     }
   };
 
   const handleReset = async () => {
-    if (!confirm("Вы уверены, что хотите сбросить виртуальный портфель до $10,000?")) {
+    if (!confirm("Сбросить виртуальный портфель до $10,000?")) {
       return;
     }
-
     try {
       const res = await fetch("/api/paper", {
         method: "POST",
@@ -196,7 +174,7 @@ export const PaperTradingView: React.FC = () => {
       const data = await res.json();
       if (data.success) {
         setAccount(data.account);
-        toast.success("Виртуальный портфель сброшен до $10,000.00.");
+        toast.success("Портфель сброшен до $10,000.00.");
       } else {
         toast.error(data.error || "Не удалось сбросить баланс");
       }
@@ -207,8 +185,8 @@ export const PaperTradingView: React.FC = () => {
 
   if (loading && !account) {
     return (
-      <div className="flex-1 bg-[#0B0E14] flex items-center justify-center h-[calc(100vh-4rem)]">
-        <div className="h-6 w-6 border-2 border-sky-400 border-t-transparent rounded-full animate-spin" />
+      <div className="flex-1 bg-[#0C0D0F] flex items-center justify-center p-12">
+        <div className="h-5 w-5 border-2 border-[#F59E0B] border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
@@ -220,10 +198,10 @@ export const PaperTradingView: React.FC = () => {
   const openPositions = account?.positions ?? [];
   const history = account?.tradeHistory ?? [];
 
-  // Find active Model D position for selected asset
   const activeModelDPosition = openPositions.find(
     (p) =>
-      (p.asset === selectedAsset || p.asset.replace("/", "") === selectedAsset.replace("/", "")) &&
+      (p.asset === selectedAsset ||
+        p.asset.replace("/", "") === selectedAsset.replace("/", "")) &&
       (p.strategyVersion === "MODEL_D" || p.trailingStopType === "STRUCTURAL_SWING")
   );
 
@@ -231,481 +209,442 @@ export const PaperTradingView: React.FC = () => {
   const signal = modelDData?.signal;
 
   return (
-    <div className="flex-1 bg-[#0B0E14] flex flex-col h-[calc(100vh-4rem)] overflow-y-auto w-full max-w-full min-w-0">
-      {/* Top Header Banner */}
-      <div className="p-3.5 sm:p-5 border-b border-[#1E2638] bg-[#0E131F] flex flex-col sm:flex-row sm:items-center justify-between gap-3 w-full max-w-full min-w-0">
-        <div>
-          <h2 className="text-sm sm:text-base font-bold text-white flex flex-wrap items-center gap-2">
-            <Wallet className="h-4 w-4 text-emerald-400 shrink-0" />
-            <span>Виртуальный портфель (Демо-торговля CryptoPilot)</span>
-            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500/10 text-sky-400 border border-sky-500/20 shrink-0">
-              PAPER TRADING ONLY
+    <div className="flex-1 overflow-y-auto terminal-panel-scroll bg-[#0C0D0F] p-3.5 sm:p-5 lg:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-5 w-full max-w-full min-w-0">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#24272E] pb-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-lg font-semibold text-[#F3F4F6] tracking-tight">
+              Model D · Тренд (4H)
+            </h1>
+            <span className="inline-flex items-center gap-1.5 text-[11px] text-[#8E95A2]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
+              риск до 0.5% на сделку
             </span>
-          </h2>
-          <p className="text-xs text-[#7B849B] mt-0.5 leading-relaxed">
-            Симуляция исполнения ордеров по котировкам Binance в реальном времени. Реальные деньги отключены.
+          </div>
+          <p className="text-xs text-[#8E95A2]">
+            Вход на откате к EMA20, стоп 2.5×ATR и 5-свечной структурный трейлинг без фиксированного тейк-профита.
           </p>
         </div>
 
         <button
+          type="button"
           onClick={handleReset}
-          className="min-h-[44px] flex items-center justify-center space-x-1.5 text-xs text-[#7B849B] hover:text-white bg-[#141A29] px-3.5 py-2 rounded-lg border border-[#1E2638] transition-colors shrink-0 active:scale-95"
+          className="min-h-[44px] sm:min-h-[38px] flex items-center justify-center gap-1.5 text-xs font-medium text-[#8E95A2] hover:text-[#F3F4F6] bg-[#131518] hover:bg-[#1A1D22] px-3.5 py-2 rounded-md border border-[#24272E] transition-colors shrink-0 active:scale-[0.98]"
         >
           <RotateCcw className="h-3.5 w-3.5 shrink-0" />
           <span>Сбросить портфель</span>
         </button>
       </div>
 
-      <div className="p-3 sm:p-4 lg:p-6 space-y-4 sm:space-y-6 w-full max-w-full min-w-0">
-        {/* ========================================================================= */}
-        {/* MODEL D 4H DYNAMIC TREND-FOLLOWING PANEL */}
-        {/* ========================================================================= */}
-        <div className="bg-gradient-to-br from-[#121829] to-[#0E1322] p-3.5 sm:p-5 rounded-2xl border border-sky-500/30 shadow-lg shadow-sky-950/20 w-full max-w-full min-w-0">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 border-b border-[#1E2638] pb-4">
-            <div>
-              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <span className="px-2.5 py-0.5 rounded text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 tracking-wide shrink-0">
-                  MODEL D (4H TREND-FOLLOWING)
-                </span>
-                <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-sky-500/10 text-sky-400 border border-sky-500/20 shrink-0">
-                  АВТО · LONG
-                </span>
-                <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center space-x-1 shrink-0">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>AUTO-EXECUTION</span>
-                </span>
-              </div>
-              <p className="text-xs text-[#94A3B8] mt-1.5 leading-relaxed">
-                Вход на отскоке от EMA20. Стоп подтягивается по минимуму пяти закрытых свечей. Автоматически открываются только LONG.
-              </p>
-            </div>
+      {/* Primary KPI Strip */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div className="bg-[#131518] p-3.5 rounded-lg border border-[#24272E]">
+          <span className="text-xs text-[#8E95A2] block">Капитал (Equity)</span>
+          <span className="text-lg sm:text-xl font-mono tabular-nums font-semibold text-[#F3F4F6] mt-1 block">
+            ${equity.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </span>
+        </div>
+        <div className="bg-[#131518] p-3.5 rounded-lg border border-[#24272E]">
+          <span className="text-xs text-[#8E95A2] block">Свободный баланс</span>
+          <span className="text-lg sm:text-xl font-mono tabular-nums font-semibold text-[#F3F4F6] mt-1 block">
+            ${balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          </span>
+        </div>
+        <div className="bg-[#131518] p-3.5 rounded-lg border border-[#24272E]">
+          <span className="text-xs text-[#8E95A2] block">Нереализованный PnL</span>
+          <span
+            className={`text-lg sm:text-xl font-mono tabular-nums font-semibold mt-1 block ${
+              unrealized >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"
+            }`}
+          >
+            {unrealized >= 0 ? "+" : ""}${unrealized.toFixed(2)}
+          </span>
+        </div>
+        <div className="bg-[#131518] p-3.5 rounded-lg border border-[#24272E]">
+          <span className="text-xs text-[#8E95A2] block">Реализованный PnL</span>
+          <span
+            className={`text-lg sm:text-xl font-mono tabular-nums font-semibold mt-1 block ${
+              realized >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"
+            }`}
+          >
+            {realized >= 0 ? "+" : ""}${realized.toFixed(2)}
+          </span>
+        </div>
+      </div>
 
-            {/* Asset Selector + Manual Cycle */}
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <div className="flex items-center space-x-1.5 bg-[#0B0E17] p-1 rounded-xl border border-[#1E2638]">
-                {["BTCUSDT", "ETHUSDT", "SOLUSDT"].map((sym) => (
+      {/* Model D Control Panel */}
+      <div className="bg-[#131518] border border-[#24272E] rounded-lg p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#24272E] pb-3">
+          <span className="text-[13px] font-semibold text-[#F3F4F6]">
+            Состояние стратегии
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex bg-[#0C0D0F] p-0.5 rounded-md border border-[#24272E]">
+              {["BTCUSDT", "ETHUSDT", "SOLUSDT"].map((sym) => {
+                const isActive = selectedAsset === sym;
+                return (
                   <button
                     key={sym}
+                    type="button"
                     onClick={() => setSelectedAsset(sym)}
-                    className={`min-h-[44px] min-w-[44px] px-3.5 py-2 rounded-lg text-xs font-mono font-bold transition-all flex items-center justify-center ${
-                      selectedAsset === sym
-                        ? "bg-sky-500 text-white shadow-md shadow-sky-500/30"
-                        : "text-[#7B849B] hover:text-white"
+                    className={`min-h-[40px] sm:min-h-[30px] px-3 rounded text-xs font-mono font-medium transition-colors active:scale-95 ${
+                      isActive
+                        ? "bg-[#1A1D22] text-[#F59E0B] border border-[#F59E0B]/40 font-semibold"
+                        : "text-[#8E95A2] hover:text-[#F3F4F6] border border-transparent"
                     }`}
                   >
                     {sym.replace("USDT", "")}
                   </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={runModelDCycle}
-                disabled={executingModelD}
-                className="min-h-[44px] px-3.5 py-2 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-xs font-mono font-semibold text-sky-300 flex items-center space-x-1.5 disabled:opacity-60 active:scale-95 transition-colors"
-                title="Выполнить полный цикл Model D сейчас (оценка стопов, трейлинга и входа)"
-              >
-                <Zap className={`h-3.5 w-3.5 ${executingModelD ? "animate-pulse" : ""}`} />
-                <span>{executingModelD ? "Выполняется…" : "Выполнить цикл"}</span>
-              </button>
+                );
+              })}
             </div>
+            <button
+              type="button"
+              onClick={runModelDCycle}
+              disabled={executingModelD}
+              className="min-h-[40px] sm:min-h-[32px] px-3 py-1.5 rounded-md bg-[#F59E0B]/12 hover:bg-[#F59E0B]/20 border border-[#F59E0B]/40 text-xs font-medium text-[#F59E0B] flex items-center gap-1.5 disabled:opacity-60 active:scale-[0.98] transition-colors"
+            >
+              <Zap className={`h-3.5 w-3.5 ${executingModelD ? "animate-pulse" : ""}`} />
+              <span>{executingModelD ? "Выполняется…" : "Выполнить цикл"}</span>
+            </button>
           </div>
+        </div>
 
-          {modelDError && (
-            <div className="mt-3 flex items-start space-x-2 rounded-lg border border-rose-500/30 bg-rose-500/5 px-3 py-2">
-              <AlertCircle className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
-              <span className="text-xs text-rose-300 font-mono">{modelDError}</span>
-            </div>
-          )}
-
-          <AutoClock/>
-          {telemetry && telemetry.symbol === selectedAsset && !modelDError && <div className="rounded-xl border border-sky-400/20 bg-sky-400/5 p-3 space-y-2 text-xs text-slate-300">
-            <div className="flex flex-wrap gap-x-5 gap-y-2 font-semibold">
-              <span className="text-sky-300">{telemetry.trend4h==="BULLISH"?"Восходящий тренд":telemetry.trend4h==="BEARISH"?"Нисходящий тренд":"Смешанный тренд"}</span>
-              <span>Цена ${fmtPrice(telemetry.currentPrice)}</span>
-              <span>EMA20 ${fmtPrice(telemetry.ema20)} · {distance(telemetry.currentPrice,telemetry.ema20)} от цены</span>
-            </div>
-            <p>{activeModelDPosition?"Бот сопровождает позицию. Второй вход по активу исключён.":signal?.stance==="BUY"?"Сигнал LONG подтверждён. Вход зависит от лимитов риска и повторно по той же свече не выполняется.":telemetry.trend4h==="BULLISH"?"План LONG. Минимум свечи должен коснуться EMA20 или уйти ниже, а закрытие — оказаться выше.": "Автовход на паузе. Для LONG нужны закрытие выше EMA200 и EMA20 выше EMA50. SHORT доступен только вручную."}</p>
-          </div>}
-          <p className="mt-2 text-xs text-slate-400">Сайт можно закрыть. Кнопка цикла запускает внеплановую проверку. Ручные сделки используют тот же демосчёт.</p>
-
-          {/* Model D Telemetry Grid */}
-          <div className="grid grid-cols-2 md:grid-cols-6 gap-2.5 sm:gap-3 mt-4">
-            {/* 4H Trend */}
-            <div className="bg-[#0B0E17]/80 p-2.5 sm:p-3 rounded-xl border border-[#1E2638]">
-              <span className="text-[11px] text-[#7B849B] block">4H Тренд</span>
-              <div className="flex items-center space-x-1.5 mt-1">
-                {telemetry?.trend4h === "BULLISH" ? (
-                  <span className="flex items-center text-xs font-bold text-emerald-400">
-                    <TrendingUp className="h-3.5 w-3.5 mr-1" /> Бычий
-                  </span>
-                ) : telemetry?.trend4h === "BEARISH" ? (
-                  <span className="flex items-center text-xs font-bold text-purple-400">
-                    <TrendingDown className="h-3.5 w-3.5 mr-1" /> Медвежий
-                  </span>
-                ) : (
-                  <span className="flex items-center text-xs font-bold text-amber-400">
-                    <Activity className="h-3.5 w-3.5 mr-1" /> Боковик
-                  </span>
-                )}
-              </div>
-              <span className="text-[10px] text-[#64748B] font-mono block mt-0.5">
-                {telemetry ? (telemetry.isMacroBull ? "Цена > EMA200" : "Цена < EMA200") : "Загрузка..."}
-              </span>
-            </div>
-
-            {/* EMA20 */}
-            <div className="bg-[#0B0E17]/80 p-3 rounded-xl border border-[#1E2638]">
-              <span className="text-[11px] text-[#7B849B] block">4H EMA 20 (Динамич.)</span>
-              <span className="text-sm font-mono font-bold text-sky-400 mt-1 block">
-                ${telemetry ? telemetry.ema20.toLocaleString() : "..."}
-              </span>
-              <span className="text-[10px] text-[#64748B]">Зона входа/отката</span>
-            </div>
-
-            {/* EMA50 */}
-            <div className="bg-[#0B0E17]/80 p-3 rounded-xl border border-[#1E2638]">
-              <span className="text-[11px] text-[#7B849B] block">4H EMA 50</span>
-              <span className="text-sm font-mono font-bold text-[#CBD5E1] mt-1 block">
-                ${telemetry ? telemetry.ema50.toLocaleString() : "..."}
-              </span>
-              <span className="text-[10px] text-[#64748B]">Тренд фильтр</span>
-            </div>
-
-            {/* EMA200 */}
-            <div className="bg-[#0B0E17]/80 p-3 rounded-xl border border-[#1E2638]">
-              <span className="text-[11px] text-[#7B849B] block">4H EMA 200 (Макро)</span>
-              <span className="text-sm font-mono font-bold text-indigo-400 mt-1 block">
-                ${telemetry ? telemetry.ema200.toLocaleString() : "..."}
-              </span>
-              <span className="text-[10px] text-[#64748B]">Макро-гейт</span>
-            </div>
-
-            {/* Initial Stop / ATR */}
-            <div className="bg-[#0B0E17]/80 p-3 rounded-xl border border-[#1E2638]">
-              <span className="text-[11px] text-[#7B849B] block">Initial Stop (2.5×ATR)</span>
-              <span className="text-sm font-mono font-bold text-rose-400 mt-1 block">
-                ${signal ? signal.stopLoss.toLocaleString() : "..."}
-              </span>
-              <span className="text-[10px] text-[#64748B]">
-                ATR14: ${telemetry ? telemetry.atr14.toLocaleString() : "..."}
-              </span>
-            </div>
-
-            {/* Structural Swing Trailing Level */}
-            <div className="bg-[#0B0E17]/80 p-3 rounded-xl border border-emerald-500/30 bg-emerald-950/10">
-              <span className="text-[11px] text-emerald-400 block font-semibold">Свинг-трейлинг (5 св.)</span>
-              <span className="text-sm font-mono font-bold text-emerald-300 mt-1 block">
-                ${telemetry
-                  ? (telemetry.trend4h === "BEARISH" ? telemetry.swingTrailingLevelShort : telemetry.swingTrailingLevelLong).toLocaleString()
-                  : "..."}
-              </span>
-              <span className="text-[10px] text-[#64748B]">Динамический стоп</span>
-            </div>
+        {modelDError && (
+          <div className="flex items-start gap-2 rounded-md border border-[#F43F5E]/35 bg-[#F43F5E]/10 px-3 py-2">
+            <AlertCircle className="h-4 w-4 text-[#F43F5E] shrink-0 mt-0.5" />
+            <span className="text-xs text-[#FDA4AF]">{modelDError}</span>
           </div>
+        )}
 
-          {/* Model D Active Position or Signal Execution Bar */}
-          <div className="mt-4 p-3.5 bg-[#0B0E17] rounded-xl border border-[#1E2638] flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="flex items-center space-x-3">
-              <div
-                className={`h-3 w-3 rounded-full ${
-                  activeModelDPosition ? "bg-emerald-400 animate-pulse" : "bg-[#475569]"
-                }`}
-              />
-              <div>
-                <span className="text-xs font-semibold text-white block">
-                  Статус позиции Model D ({selectedAsset}):
-                </span>
-                <span className="text-xs font-mono text-[#94A3B8]">
-                  {activeModelDPosition ? (
-                    <span className="text-emerald-400 font-bold">
-                      В РЫНКЕ ({activeModelDPosition.type}) — Вход: ${activeModelDPosition.entryPrice.toLocaleString()} | 
-                      Трейлинг-стоп: ${activeModelDPosition.stopLoss.toLocaleString()} | 
-                      PnL: {activeModelDPosition.unrealizedPnl >= 0 ? "+" : ""}${activeModelDPosition.unrealizedPnl} ({activeModelDPosition.unrealizedPnlPercent}%)
-                    </span>
-                  ) : (
-                    <span>
-                      Нет открытой позиции. Сигнал:{" "}
-                      <strong
-                        className={
-                          signal?.stance === "BUY"
-                            ? "text-emerald-400 font-bold"
-                            : signal?.stance === "SHORT"
-                            ? "text-purple-400 font-bold"
-                            : "text-[#94A3B8]"
-                        }
-                      >
-                        {signal?.stance || "WAIT"}
-                      </strong>{" "}
-                      {signal?.stance === "BUY" || signal?.stance === "SHORT" ? (
-                        <span>(Signal Score: {signal.confidenceScore}/100)</span>
-                      ) : (
-                        <span>
-                          (Score: — | Причина:{" "}
-                          <span className="text-[#CBD5E1]">
-                            {signal?.invalidationConditions?.[0] || "Нет подтверждённого входа на закрытой свече"}
-                          </span>)
-                        </span>
-                      )}
-                    </span>
-                  )}
-                </span>
-              </div>
+        <AutoClock />
+
+        {telemetry && telemetry.symbol === selectedAsset && !modelDError && (
+          <div className="border-l-2 border-[#F59E0B] pl-3 py-0.5 space-y-1 text-xs text-[#CBD5E1]">
+            <div className="flex flex-wrap gap-x-4 gap-y-1 font-medium">
+              <span className="text-[#F59E0B]">
+                {telemetry.trend4h === "BULLISH"
+                  ? "Восходящий тренд"
+                  : telemetry.trend4h === "BEARISH"
+                    ? "Нисходящий тренд"
+                    : "Смешанный тренд"}
+              </span>
+              <span className="font-mono tabular-nums">
+                Цена ${fmtPrice(telemetry.currentPrice)}
+              </span>
+              <span className="font-mono tabular-nums text-[#8E95A2]">
+                EMA20 ${fmtPrice(telemetry.ema20)} · {distance(telemetry.currentPrice, telemetry.ema20)} от цены
+              </span>
             </div>
+            <p className="text-[#8E95A2] leading-relaxed">
+              {activeModelDPosition
+                ? "Бот сопровождает позицию. Второй вход по активу исключён."
+                : signal?.stance === "BUY"
+                  ? "Сигнал LONG подтверждён. Вход зависит от лимитов риска и повторно по той же свече не выполняется."
+                  : telemetry.trend4h === "BULLISH"
+                    ? "План LONG. Минимум свечи должен коснуться EMA20 или уйти ниже, а закрытие — оказаться выше."
+                    : "Автовход на паузе. Для LONG нужны закрытие выше EMA200 и EMA20 выше EMA50. SHORT доступен только вручную."}
+            </p>
+          </div>
+        )}
 
-            <div className="flex items-center space-x-2">
-              {activeModelDPosition ? (
-                <button
-                  onClick={() => handleClosePosition(activeModelDPosition.id)}
-                  className="min-h-[44px] px-4 py-2 text-xs font-semibold bg-rose-500/20 hover:bg-rose-500/30 text-rose-400 rounded-lg border border-rose-500/30 transition-all active:scale-95 flex items-center justify-center w-full sm:w-auto"
-                >
-                  Закрыть позицию Model D
-                </button>
-              ) : (
-                <button
-                  onClick={handleDeployModelDTrade}
-                  disabled={deployingModelD || !signal}
-                  className={`min-h-[44px] px-4 py-2 text-xs font-semibold rounded-lg transition-all flex items-center justify-center space-x-2 active:scale-95 w-full sm:w-auto ${
-                    signal?.stance === "BUY"
-                      ? "bg-emerald-500 hover:bg-emerald-400 text-white shadow-md shadow-emerald-500/30"
-                      : signal?.stance === "SHORT"
-                      ? "bg-purple-600 hover:bg-purple-500 text-white shadow-md shadow-purple-600/30"
-                      : "bg-[#1E2638] hover:bg-[#2A344D] text-[#94A3B8] border border-[#334155]"
+        <p className="text-[11px] text-[#5F6673]">
+          Сайт можно закрыть. Кнопка цикла запускает внеплановую проверку. Ручные сделки используют тот же демо-счёт.
+        </p>
+
+        {/* Clean Telemetry Row */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-4 gap-y-3 pt-2 border-t border-[#24272E] text-xs">
+          <div>
+            <span className="text-[11px] text-[#8E95A2] block">Тренд 4ч</span>
+            <span
+              className={`font-semibold mt-0.5 block ${
+                telemetry?.trend4h === "BULLISH"
+                  ? "text-[#10B981]"
+                  : telemetry?.trend4h === "BEARISH"
+                    ? "text-[#F43F5E]"
+                    : "text-[#8E95A2]"
+              }`}
+            >
+              {telemetry?.trend4h === "BULLISH"
+                ? "Вверх"
+                : telemetry?.trend4h === "BEARISH"
+                  ? "Вниз"
+                  : "Боковик"}
+            </span>
+          </div>
+          <div>
+            <span className="text-[11px] text-[#8E95A2] block">EMA 20</span>
+            <span className="font-mono tabular-nums text-[#F3F4F6] mt-0.5 block">
+              {telemetry ? `$${telemetry.ema20.toLocaleString()}` : "—"}
+            </span>
+          </div>
+          <div>
+            <span className="text-[11px] text-[#8E95A2] block">EMA 50</span>
+            <span className="font-mono tabular-nums text-[#F3F4F6] mt-0.5 block">
+              {telemetry ? `$${telemetry.ema50.toLocaleString()}` : "—"}
+            </span>
+          </div>
+          <div>
+            <span className="text-[11px] text-[#8E95A2] block">EMA 200</span>
+            <span className="font-mono tabular-nums text-[#F3F4F6] mt-0.5 block">
+              {telemetry ? `$${telemetry.ema200.toLocaleString()}` : "—"}
+            </span>
+          </div>
+          <div>
+            <span className="text-[11px] text-[#8E95A2] block">Стоп (2.5×ATR)</span>
+            <span className="font-mono tabular-nums text-[#F43F5E] mt-0.5 block">
+              {signal ? `$${signal.stopLoss.toLocaleString()}` : "—"}
+            </span>
+          </div>
+          <div>
+            <span className="text-[11px] text-[#8E95A2] block">Трейлинг (5 св.)</span>
+            <span className="font-mono tabular-nums text-[#10B981] mt-0.5 block">
+              {telemetry
+                ? `$${(telemetry.trend4h === "BEARISH"
+                    ? telemetry.swingTrailingLevelShort
+                    : telemetry.swingTrailingLevelLong
+                  ).toLocaleString()}`
+                : "—"}
+            </span>
+          </div>
+        </div>
+
+        {/* Action Bar */}
+        <div className="pt-3 border-t border-[#24272E] flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="text-xs text-[#8E95A2] leading-relaxed">
+            {activeModelDPosition ? (
+              <span>
+                Открыта позиция{" "}
+                <span className="text-[#10B981] font-semibold">
+                  {activeModelDPosition.type} {selectedAsset.replace("USDT", "")}
+                </span>{" "}
+                · вход{" "}
+                <span className="font-mono tabular-nums text-[#F3F4F6]">
+                  ${activeModelDPosition.entryPrice.toLocaleString()}
+                </span>{" "}
+                · стоп{" "}
+                <span className="font-mono tabular-nums text-[#F43F5E]">
+                  ${activeModelDPosition.stopLoss.toLocaleString()}
+                </span>{" "}
+                · PnL{" "}
+                <span
+                  className={`font-mono tabular-nums font-semibold ${
+                    activeModelDPosition.unrealizedPnl >= 0
+                      ? "text-[#10B981]"
+                      : "text-[#F43F5E]"
                   }`}
                 >
-                  <Zap className="h-4 w-4 shrink-0" />
-                  <span>
-                    {deployingModelD
-                      ? "Открытие..."
-                      : signal?.stance === "BUY"
-                      ? "Открыть Model D ЛОНГ (0.5% риск)"
+                  {activeModelDPosition.unrealizedPnl >= 0 ? "+" : ""}$
+                  {activeModelDPosition.unrealizedPnl}
+                </span>
+              </span>
+            ) : (
+              <span>
+                Сигнал:{" "}
+                <span
+                  className={`font-mono font-semibold ${
+                    signal?.stance === "BUY"
+                      ? "text-[#10B981]"
                       : signal?.stance === "SHORT"
-                      ? "Открыть Model D ШОРТ (0.5% риск)"
-                      : "Открыть Model D демо-сделку (0.5% риск)"}
-                  </span>
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* KPI Balance Cards */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="bg-[#141A29] p-4 rounded-xl border border-[#1E2638]">
-            <span className="text-xs text-[#7B849B] block">Общий капитал (Equity)</span>
-            <span className="text-2xl font-mono font-bold text-white mt-1 block">
-              ${equity.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </span>
-            <span className="text-[11px] text-[#7B849B]">Депозит + Нереализованный PnL</span>
+                        ? "text-[#F43F5E]"
+                        : "text-[#F3F4F6]"
+                  }`}
+                >
+                  {signal?.stance || "WAIT"}
+                </span>
+                {signal?.invalidationConditions?.[0] &&
+                  signal.stance !== "BUY" &&
+                  signal.stance !== "SHORT" && (
+                    <span className="text-[#5F6673]"> · {signal.invalidationConditions[0]}</span>
+                  )}
+              </span>
+            )}
           </div>
 
-          <div className="bg-[#141A29] p-4 rounded-xl border border-[#1E2638]">
-            <span className="text-xs text-[#7B849B] block">Доступный баланс</span>
-            <span className="text-2xl font-mono font-bold text-white mt-1 block">
-              ${balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </span>
-            <span className="text-[11px] text-[#7B849B]">Виртуальный USD</span>
-          </div>
-
-          <div className="bg-[#141A29] p-4 rounded-xl border border-[#1E2638]">
-            <span className="text-xs text-[#7B849B] block">Нереализованный PnL</span>
-            <span
-              className={`text-2xl font-mono font-bold mt-1 block ${
-                unrealized >= 0 ? "text-emerald-400" : "text-rose-400"
-              }`}
+          {activeModelDPosition ? (
+            <button
+              type="button"
+              onClick={() => handleClosePosition(activeModelDPosition.id)}
+              className="min-h-[44px] sm:min-h-[38px] px-4 py-2 text-xs font-semibold bg-[#F43F5E]/12 hover:bg-[#F43F5E]/20 text-[#F43F5E] rounded-md border border-[#F43F5E]/35 transition-colors shrink-0 active:scale-[0.98]"
             >
-              {unrealized >= 0 ? "+" : ""}${unrealized.toFixed(2)}
-            </span>
-            <span className="text-[11px] text-[#7B849B]">По открытым позициям</span>
-          </div>
-
-          <div className="bg-[#141A29] p-4 rounded-xl border border-[#1E2638]">
-            <span className="text-xs text-[#7B849B] block">Реализованный PnL</span>
-            <span
-              className={`text-2xl font-mono font-bold mt-1 block ${
-                realized >= 0 ? "text-emerald-400" : "text-rose-400"
-              }`}
-            >
-              {realized >= 0 ? "+" : ""}${realized.toFixed(2)}
-            </span>
-            <span className="text-[11px] text-[#7B849B]">Закрытые сделки</span>
-          </div>
-        </div>
-
-        {/* Active Open Positions Table */}
-        <div className="bg-[#141A29] rounded-xl border border-[#1E2638] overflow-hidden">
-          <div className="p-4 border-b border-[#1E2638] flex items-center justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#7B849B]">
-              Активные открытые позиции ({openPositions.length})
-            </h3>
-            <span className="text-xs text-emerald-400 font-mono">Обновление котировок live</span>
-          </div>
-
-          {openPositions.length === 0 ? (
-            <div className="p-8 text-center text-[#7B849B] text-xs space-y-1">
-              <p>Нет активных открытых позиций.</p>
-              <p className="text-[11px]">
-                Открывайте сделки через панель Model D выше или из вкладки «Терминал и Сигналы».
-              </p>
-            </div>
+              Закрыть позицию
+            </button>
           ) : (
-            <>
-              {/* Mobile Cards for Open Positions (< md screens) */}
-              <div className="md:hidden space-y-3 p-3">
-                {openPositions.map((pos) => {
-                  const isProfit = pos.unrealizedPnl >= 0;
-                  const isModelD = pos.strategyVersion === "MODEL_D" || pos.trailingStopType === "STRUCTURAL_SWING";
-                  return (
-                    <div
-                      key={pos.id}
-                      className="bg-[#0B0E14] border border-[#1E2638] rounded-xl p-3.5 space-y-3 shadow-md"
+            <button
+              type="button"
+              onClick={handleDeployModelDTrade}
+              disabled={deployingModelD || !signal}
+              className={`min-h-[44px] sm:min-h-[38px] px-4 py-2 text-xs font-semibold rounded-md transition-colors flex items-center justify-center gap-1.5 shrink-0 disabled:opacity-50 active:scale-[0.98] ${
+                signal?.stance === "BUY"
+                  ? "bg-[#F59E0B] hover:bg-[#FBBF24] text-[#0C0D0F]"
+                  : signal?.stance === "SHORT"
+                    ? "bg-[#F43F5E] hover:bg-[#FB7185] text-white"
+                    : "bg-[#1A1D22] hover:bg-[#24272E] text-[#F3F4F6] border border-[#24272E]"
+              }`}
+            >
+              <Zap className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                {deployingModelD
+                  ? "Открытие..."
+                  : signal?.stance === "BUY"
+                    ? "Открыть Long (риск 0.5%)"
+                    : signal?.stance === "SHORT"
+                      ? "Открыть Short (риск 0.5%)"
+                      : "Открыть демо-сделку (риск 0.5%)"}
+              </span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Open Positions */}
+      <div className="bg-[#131518] rounded-lg border border-[#24272E] overflow-hidden">
+        <div className="px-4 py-3 border-b border-[#24272E] flex items-center justify-between">
+          <h3 className="text-[13px] font-semibold text-[#F3F4F6]">
+            Активные позиции ({openPositions.length})
+          </h3>
+          <span className="text-[11px] text-[#5F6673]">Обновляется автоматически</span>
+        </div>
+
+        {openPositions.length === 0 ? (
+          <div className="p-8 text-center text-[#8E95A2] text-xs">
+            Активных позиций нет. Сделку можно открыть выше или прямо из Терминала.
+          </div>
+        ) : (
+          <>
+            <div className="md:hidden space-y-2.5 p-3">
+              {openPositions.map((pos) => {
+                const isProfit = pos.unrealizedPnl >= 0;
+                const isModelD =
+                  pos.strategyVersion === "MODEL_D" ||
+                  pos.trailingStopType === "STRUCTURAL_SWING";
+                return (
+                  <div
+                    key={pos.id}
+                    className="bg-[#0C0D0F] border border-[#24272E] rounded-lg p-3.5 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between border-b border-[#24272E] pb-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold text-[#F3F4F6]">{pos.asset}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold ${
+                            pos.type === "LONG"
+                              ? "bg-[#10B981]/12 text-[#10B981]"
+                              : "bg-[#F43F5E]/12 text-[#F43F5E]"
+                          }`}
+                        >
+                          {pos.type}
+                        </span>
+                      </div>
+                      <span
+                        className={`font-mono tabular-nums font-semibold text-xs ${
+                          isProfit ? "text-[#10B981]" : "text-[#F43F5E]"
+                        }`}
+                      >
+                        {isProfit ? "+" : ""}${pos.unrealizedPnl} ({isProfit ? "+" : ""}
+                        {pos.unrealizedPnlPercent}%)
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      <div>
+                        <span className="text-[11px] text-[#8E95A2] block">Вход</span>
+                        <span className="font-mono tabular-nums text-[#F3F4F6]">
+                          ${pos.entryPrice.toLocaleString()}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[11px] text-[#8E95A2] block">Текущая</span>
+                        <span className="font-mono tabular-nums text-[#F3F4F6]">
+                          ${pos.currentPrice.toLocaleString()}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[11px] text-[#8E95A2] block">Стоп</span>
+                        <span className="font-mono tabular-nums text-[#F43F5E]">
+                          ${pos.stopLoss.toLocaleString()}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[11px] text-[#8E95A2] block">Цель</span>
+                        <span className="font-mono tabular-nums text-[#10B981]">
+                          {isModelD ? "Трейлинг" : `$${pos.takeProfit.toLocaleString()}`}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleClosePosition(pos.id)}
+                      className="min-h-[44px] w-full py-2 text-xs font-semibold bg-[#F43F5E]/12 hover:bg-[#F43F5E]/20 text-[#F43F5E] rounded-md border border-[#F43F5E]/30 transition-colors active:scale-[0.98]"
                     >
-                      <div className="flex items-center justify-between border-b border-[#1E2638] pb-2">
-                        <div className="flex items-center space-x-2">
-                          <span className="text-base font-bold text-white font-mono">{pos.asset}</span>
+                      Закрыть позицию
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full min-w-[800px] text-left text-xs">
+                <thead className="text-[#8E95A2] border-b border-[#24272E]">
+                  <tr>
+                    <th className="p-3 font-medium">Инструмент</th>
+                    <th className="p-3 font-medium">Модель</th>
+                    <th className="p-3 font-medium">Тип</th>
+                    <th className="p-3 font-medium">Объём</th>
+                    <th className="p-3 font-medium">Вход</th>
+                    <th className="p-3 font-medium">Текущая</th>
+                    <th className="p-3 font-medium">Стоп</th>
+                    <th className="p-3 font-medium">Цель</th>
+                    <th className="p-3 font-medium">PnL</th>
+                    <th className="p-3 font-medium text-right">Действие</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#24272E]/70 font-mono tabular-nums text-[#F3F4F6]">
+                  {openPositions.map((pos) => {
+                    const isProfit = pos.unrealizedPnl >= 0;
+                    const isModelD =
+                      pos.strategyVersion === "MODEL_D" ||
+                      pos.trailingStopType === "STRUCTURAL_SWING";
+                    return (
+                      <tr key={pos.id} className="hover:bg-[#1A1D22]/60 transition-colors">
+                        <td className="p-3 font-sans font-semibold">{pos.asset}</td>
+                        <td className="p-3 font-sans text-[#8E95A2]">
+                          {isModelD ? "Model D" : "Терминал"}
+                        </td>
+                        <td className="p-3">
                           <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-bold font-mono ${
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
                               pos.type === "LONG"
-                                ? "bg-sky-500/20 text-sky-400"
-                                : "bg-purple-500/20 text-purple-400"
+                                ? "bg-[#10B981]/12 text-[#10B981]"
+                                : "bg-[#F43F5E]/12 text-[#F43F5E]"
                             }`}
                           >
                             {pos.type}
                           </span>
-                          {isModelD && (
-                            <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                              MODEL D
-                            </span>
-                          )}
-                        </div>
-                        <div
-                          className={`font-mono font-bold text-sm ${
-                            isProfit ? "text-emerald-400" : "text-rose-400"
+                        </td>
+                        <td className="p-3">{pos.sizeUnits}</td>
+                        <td className="p-3">${pos.entryPrice.toLocaleString()}</td>
+                        <td className="p-3 font-semibold">${pos.currentPrice.toLocaleString()}</td>
+                        <td className="p-3 text-[#F43F5E]">${pos.stopLoss.toLocaleString()}</td>
+                        <td className="p-3 text-[#10B981] font-sans">
+                          {isModelD ? "Трейлинг" : `$${pos.takeProfit.toLocaleString()}`}
+                        </td>
+                        <td
+                          className={`p-3 font-semibold ${
+                            isProfit ? "text-[#10B981]" : "text-[#F43F5E]"
                           }`}
                         >
                           {isProfit ? "+" : ""}${pos.unrealizedPnl} ({isProfit ? "+" : ""}
                           {pos.unrealizedPnlPercent}%)
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-2 text-xs font-mono">
-                        <div>
-                          <span className="text-[10px] text-[#7B849B] block">Вход:</span>
-                          <span className="text-white font-semibold">${pos.entryPrice.toLocaleString()}</span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-[#7B849B] block">Текущая цена:</span>
-                          <span className="text-white font-semibold">${pos.currentPrice.toLocaleString()}</span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-[#7B849B] block">Стоп-лосс:</span>
-                          <span className="text-rose-400 font-semibold">${pos.stopLoss.toLocaleString()}</span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-[#7B849B] block">Тейк-профит:</span>
-                          <span className="text-emerald-400 font-semibold">
-                            {isModelD ? "Трейлинг" : `$${pos.takeProfit.toLocaleString()}`}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-[#7B849B] block">Объем:</span>
-                          <span className="text-white">{pos.sizeUnits}</span>
-                        </div>
-                      </div>
-
-                      <button
-                        onClick={() => handleClosePosition(pos.id)}
-                        className="min-h-[44px] w-full py-2 text-xs font-semibold bg-rose-500/20 hover:bg-rose-500/30 text-rose-400 rounded-lg border border-rose-500/30 transition-all active:scale-95 flex items-center justify-center"
-                      >
-                        Закрыть позицию
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Desktop Table for Open Positions (>= md screens) */}
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full min-w-[850px] text-left text-xs font-mono">
-                  <thead className="bg-[#0E131F] text-[#7B849B] border-b border-[#1E2638]">
-                    <tr>
-                      <th className="p-3">Инструмент</th>
-                      <th className="p-3">Стратегия</th>
-                      <th className="p-3">Тип</th>
-                      <th className="p-3">Кол-во</th>
-                      <th className="p-3">Цена входа</th>
-                      <th className="p-3">Текущая цена</th>
-                      <th className="p-3">Стоп-лосс / Трейлинг</th>
-                      <th className="p-3">Тейк-профит</th>
-                      <th className="p-3">Нереализованный PnL</th>
-                      <th className="p-3 text-right">Действие</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#1E2638]/50">
-                    {openPositions.map((pos) => {
-                      const isProfit = pos.unrealizedPnl >= 0;
-                      const isModelD = pos.strategyVersion === "MODEL_D" || pos.trailingStopType === "STRUCTURAL_SWING";
-                      return (
-                        <tr key={pos.id} className="hover:bg-[#1E2638]/30 transition-colors">
-                          <td className="p-3 text-white font-bold">{pos.asset}</td>
-                          <td className="p-3">
-                            {isModelD ? (
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                                MODEL D 4H
-                              </span>
-                            ) : (
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#1E2638] text-[#94A3B8]">
-                                V2/V3 1H
-                              </span>
-                            )}
-                          </td>
-                          <td className="p-3">
-                            <span
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                                pos.type === "LONG"
-                                ? "bg-sky-500/10 text-sky-400 border border-sky-500/20"
-                                : "bg-purple-500/10 text-purple-400 border border-purple-500/20"
-                            }`}
-                          >
-                            {pos.type}
-                          </span>
                         </td>
-                        <td className="p-3 text-white">{pos.sizeUnits}</td>
-                        <td className="p-3 text-white">${pos.entryPrice.toLocaleString()}</td>
-                        <td className="p-3 text-white font-bold">
-                          ${pos.currentPrice.toLocaleString()}
-                        </td>
-                        <td className="p-3 text-rose-400 font-bold">
-                          ${pos.stopLoss.toLocaleString()}
-                          {pos.trailingStopType === "STRUCTURAL_SWING" && (
-                            <span className="ml-1 px-1 py-0.2 bg-emerald-500/20 text-emerald-300 text-[9px] rounded font-bold">
-                              Свинг 5св
-                            </span>
-                          )}
-                          {pos.breakevenMoved && (
-                            <span className="ml-1 px-1 py-0.2 bg-emerald-500/20 text-emerald-300 text-[9px] rounded font-bold">
-                              БУ
-                            </span>
-                          )}
-                        </td>
-                        <td className="p-3 text-emerald-400">
-                          {isModelD ? (
-                            <span className="text-[#94A3B8] italic text-[11px]">Без TP (Трейлинг)</span>
-                          ) : (
-                            `$${pos.takeProfit.toLocaleString()}`
-                          )}
-                        </td>
-                        <td className="p-3 font-bold">
-                          <span className={isProfit ? "text-emerald-400" : "text-rose-400"}>
-                            {isProfit ? "+" : ""}${pos.unrealizedPnl} ({isProfit ? "+" : ""}
-                            {pos.unrealizedPnlPercent}%)
-                          </span>
-                        </td>
-                        <td className="p-3 text-right">
+                        <td className="p-3 text-right font-sans">
                           <button
+                            type="button"
                             onClick={() => handleClosePosition(pos.id)}
-                            className="px-2.5 py-1 text-[11px] font-semibold bg-rose-500/20 hover:bg-rose-500/30 text-rose-400 rounded border border-rose-500/30 transition-colors"
+                            className="px-2.5 py-1 text-[11px] font-medium bg-[#F43F5E]/12 hover:bg-[#F43F5E]/20 text-[#F43F5E] rounded border border-[#F43F5E]/30 transition-colors"
                           >
-                            Закрыть позицию
+                            Закрыть
                           </button>
                         </td>
                       </tr>
@@ -715,114 +654,98 @@ export const PaperTradingView: React.FC = () => {
               </table>
             </div>
           </>
-          )}
+        )}
+      </div>
+
+      {/* Closed History */}
+      <div className="bg-[#131518] rounded-lg border border-[#24272E] overflow-hidden">
+        <div className="px-4 py-3 border-b border-[#24272E] flex items-center justify-between">
+          <h3 className="text-[13px] font-semibold text-[#F3F4F6]">
+            История закрытых сделок ({history.length})
+          </h3>
         </div>
 
-        {/* Closed Positions History */}
-        <div className="bg-[#141A29] rounded-xl border border-[#1E2638] overflow-hidden">
-          <div className="p-4 border-b border-[#1E2638] flex items-center justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#7B849B]">
-              История закрытых сделок ({history.length})
-            </h3>
-            <span className="text-xs text-[#7B849B]">Недавние симулированные выходы</span>
+        {history.length === 0 ? (
+          <div className="p-8 text-center text-[#8E95A2] text-xs">
+            В истории пока нет закрытых сделок.
           </div>
-
-          {history.length === 0 ? (
-            <div className="p-8 text-center text-[#7B849B] text-xs">
-              В истории пока нет закрытых сделок.
+        ) : (
+          <>
+            <div className="md:hidden space-y-2 p-3">
+              {history.map((h) => (
+                <div key={h.id} className="bg-[#0C0D0F] border border-[#24272E] rounded-lg p-3 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-semibold text-[#F3F4F6]">{h.asset}</span>
+                    <span
+                      className={`font-mono tabular-nums font-semibold text-xs ${
+                        h.realizedPnl >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"
+                      }`}
+                    >
+                      {h.realizedPnl >= 0 ? "+" : ""}${h.realizedPnl}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-[#8E95A2]">
+                    <span className="font-mono tabular-nums">
+                      ${h.entryPrice.toLocaleString()} → ${(h.exitPrice ?? h.currentPrice).toLocaleString()}
+                    </span>
+                    <span>
+                      {h.closeReason === "TAKE_PROFIT_HIT"
+                        ? "Тейк-профит"
+                        : h.closeReason === "STOP_LOSS_HIT"
+                          ? "Стоп-лосс"
+                          : h.closeReason === "TRAILING_STOP_HIT"
+                            ? "Трейлинг-стоп"
+                            : h.closeReason?.replace(/_/g, " ")}
+                    </span>
+                  </div>
+                </div>
+              ))}
             </div>
-          ) : (
-            <>
-              {/* Mobile History Cards (< md screens) */}
-              <div className="md:hidden space-y-2.5 p-3">
-                {history.map((h) => (
-                  <div key={h.id} className="bg-[#0B0E14] border border-[#1E2638] rounded-xl p-3 space-y-2">
-                    <div className="flex items-center justify-between border-b border-[#1E2638] pb-1.5">
-                      <span className="text-sm font-bold text-white font-mono">{h.asset}</span>
-                      <span className={`font-mono font-bold text-sm ${h.realizedPnl >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
-                        {h.realizedPnl >= 0 ? "+" : ""}${h.realizedPnl}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 text-xs font-mono">
-                      <div>
-                        <span className="text-[10px] text-[#7B849B] block">Вход → Выход:</span>
-                        <span className="text-white">${h.entryPrice.toLocaleString()} → ${(h.exitPrice ?? h.currentPrice).toLocaleString()}</span>
-                      </div>
-                      <div className="text-right">
-                        <span className="text-[10px] text-[#7B849B] block">Причина:</span>
-                        <span className="text-sky-300 font-semibold">
-                          {h.closeReason === "TAKE_PROFIT_HIT"
-                            ? "Тейк-профит"
-                            : h.closeReason === "STOP_LOSS_HIT"
+
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full min-w-[680px] text-left text-xs">
+                <thead className="text-[#8E95A2] border-b border-[#24272E]">
+                  <tr>
+                    <th className="p-3 font-medium">Инструмент</th>
+                    <th className="p-3 font-medium">Причина выхода</th>
+                    <th className="p-3 font-medium">Вход</th>
+                    <th className="p-3 font-medium">Выход</th>
+                    <th className="p-3 font-medium">PnL</th>
+                    <th className="p-3 font-medium text-right">Время</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#24272E]/70 font-mono tabular-nums text-[#F3F4F6]">
+                  {history.map((h) => (
+                    <tr key={h.id} className="hover:bg-[#1A1D22]/60 transition-colors">
+                      <td className="p-3 font-sans font-semibold">{h.asset}</td>
+                      <td className="p-3 font-sans text-[#8E95A2]">
+                        {h.closeReason === "TAKE_PROFIT_HIT"
+                          ? "Тейк-профит"
+                          : h.closeReason === "STOP_LOSS_HIT"
                             ? "Стоп-лосс"
                             : h.closeReason === "TRAILING_STOP_HIT"
-                            ? "Свинг-трейлинг"
-                            : h.closeReason?.replace(/_/g, " ")}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Desktop Table for History (>= md screens) */}
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full min-w-[700px] text-left text-xs font-mono">
-                  <thead className="bg-[#0E131F] text-[#7B849B] border-b border-[#1E2638]">
-                    <tr>
-                      <th className="p-3">Инструмент</th>
-                      <th className="p-3">Причина выхода</th>
-                      <th className="p-3">Цена входа</th>
-                      <th className="p-3">Цена выхода</th>
-                      <th className="p-3">Реализованный PnL ($)</th>
-                      <th className="p-3">Время закрытия</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#1E2638]/50">
-                    {history.map((h) => (
-                      <tr key={h.id} className="hover:bg-[#1E2638]/30 transition-colors">
-                        <td className="p-3 text-white font-bold">{h.asset}</td>
-                        <td className="p-3">
-                          <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
-                              h.closeReason === "TAKE_PROFIT_HIT"
-                                ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                                : h.closeReason === "STOP_LOSS_HIT"
-                                ? "bg-rose-500/10 text-rose-400 border border-rose-500/20"
-                                : "bg-sky-500/10 text-sky-400 border border-sky-500/20"
-                            }`}
-                          >
-                            {h.closeReason === "TAKE_PROFIT_HIT"
-                              ? "Тейк-профит"
-                              : h.closeReason === "STOP_LOSS_HIT"
-                              ? "Стоп-лосс"
-                              : h.closeReason === "TRAILING_STOP_HIT"
-                              ? "Трейлинг-стоп (Свинг)"
+                              ? "Трейлинг-стоп"
                               : h.closeReason?.replace(/_/g, " ")}
-                          </span>
-                        </td>
-                        <td className="p-3 text-white">${h.entryPrice.toLocaleString()}</td>
-                        <td className="p-3 text-white">
-                          ${(h.exitPrice ?? h.currentPrice).toLocaleString()}
-                        </td>
-                        <td
-                          className={`p-3 font-bold ${
-                            h.realizedPnl >= 0 ? "text-emerald-400" : "text-rose-400"
-                          }`}
-                        >
-                          {h.realizedPnl >= 0 ? "+" : ""}${h.realizedPnl}
-                        </td>
-                        <td className="p-3 text-[#7B849B]">
-                          {h.closedAt ? new Date(h.closedAt).toLocaleTimeString() : "-"}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
-        </div>
+                      </td>
+                      <td className="p-3">${h.entryPrice.toLocaleString()}</td>
+                      <td className="p-3">${(h.exitPrice ?? h.currentPrice).toLocaleString()}</td>
+                      <td
+                        className={`p-3 font-semibold ${
+                          h.realizedPnl >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"
+                        }`}
+                      >
+                        {h.realizedPnl >= 0 ? "+" : ""}${h.realizedPnl}
+                      </td>
+                      <td className="p-3 text-[#8E95A2] text-right">
+                        {h.closedAt ? new Date(h.closedAt).toLocaleTimeString() : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

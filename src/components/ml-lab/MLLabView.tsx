@@ -1,21 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Activity,
-  AlertTriangle,
-  Brain,
-  CheckCircle2,
-  Clock,
-  Cpu,
-  Database,
-  FlaskConical,
-  Layers,
-  RefreshCw,
-  SlidersHorizontal,
-  TrendingDown,
-  TrendingUp,
-} from "lucide-react";
+import { CheckCircle2, ChevronDown, RefreshCw, TrendingDown, TrendingUp } from "lucide-react";
 import { MLLabChart, MLModelKey, PredictionPoint } from "./MLLabChart";
 
 interface ModelMetrics {
@@ -89,12 +75,25 @@ interface LivePredictionEntry {
 
 interface LivePredictionResponse {
   success: boolean;
+  isLive: boolean;
   symbol: string;
   source: string;
   inferenceMode: string;
   generated_at_utc: string;
   latest_closed_candle_utc: string;
   latest_close: number;
+  target_candle_utc: string;
+  predictions: Record<MLModelKey, LivePredictionEntry>;
+}
+
+interface HistoricalSnapshot {
+  isHistoricalSnapshot: true;
+  symbol: string;
+  interval: string;
+  source: string;
+  latest_closed_candle_utc: string;
+  latest_close: number;
+  actual_close: number;
   target_candle_utc: string;
   predictions: Record<MLModelKey, LivePredictionEntry>;
 }
@@ -119,10 +118,12 @@ export const MLLabView: React.FC = () => {
     disclaimer?: string;
   } | null>(null);
   const [experiments, setExperiments] = useState<OptimizationExperiment[]>([]);
+  const [totalExperimentsCount, setTotalExperimentsCount] = useState<number>(0);
   const [recentPredictions, setRecentPredictions] = useState<PredictionPoint[]>([]);
   const [availablePlots, setAvailablePlots] = useState<string[]>([]);
 
   const [liveForecast, setLiveForecast] = useState<LivePredictionResponse | null>(null);
+  const [historicalSnapshot, setHistoricalSnapshot] = useState<HistoricalSnapshot | null>(null);
   const [loadingLive, setLoadingLive] = useState(false);
   const [liveError, setLiveError] = useState<string | null>(null);
 
@@ -133,14 +134,21 @@ export const MLLabView: React.FC = () => {
       const res = await fetch(`/api/ml-lab/results?symbol=${sym}`, { cache: "no-store" });
       const data = await res.json();
       if (!data.success) {
-        throw new Error(data.error || "Failed to load ML lab results");
+        throw new Error(data.error || "Не удалось загрузить результаты ML-лаборатории");
       }
       setSummary(data.summary);
       setExperiments(data.experiments || []);
+      setTotalExperimentsCount(
+        Number(
+          data.experimentCounts?.totalAcrossSymbols ??
+            data.summary?.experiment_counts?.total_across_symbols ??
+            (data.experiments?.length || 0)
+        )
+      );
       setRecentPredictions(data.recentPredictions || []);
       setAvailablePlots(data.availablePlots || []);
     } catch (err: any) {
-      setResultsError(err.message || "Failed to load ML research data");
+      setResultsError(err.message || "Ошибка загрузки данных ML-исследования");
     } finally {
       setLoadingResults(false);
     }
@@ -149,16 +157,21 @@ export const MLLabView: React.FC = () => {
   const loadLiveForecast = useCallback(async (sym: "BTCUSDT" | "ETHUSDT") => {
     setLoadingLive(true);
     setLiveError(null);
+    setLiveForecast(null);
+    setHistoricalSnapshot(null);
     try {
       const res = await fetch(`/api/ml-lab/predict?symbol=${sym}`, { cache: "no-store" });
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success && data.isLive) {
         setLiveForecast(data);
       } else {
-        setLiveError(data.error || "Failed to fetch the t+1 forecast");
+        setLiveError(data.error || "Live Python Inference недоступен");
+        if (data.historicalSnapshot?.isHistoricalSnapshot) {
+          setHistoricalSnapshot(data.historicalSnapshot);
+        }
       }
     } catch (err: any) {
-      setLiveError(err?.message || "Failed to connect to the prediction service");
+      setLiveError(err?.message || "Ошибка подключения к сервису прогноза");
     } finally {
       setLoadingLive(false);
     }
@@ -174,11 +187,13 @@ export const MLLabView: React.FC = () => {
 
   const bestMaeModel = useMemo(() => {
     if (!symbolReport) return null;
-    return MODELS.reduce((best, m) =>
-      symbolReport.models[m].test_metrics.mae < symbolReport.models[best].test_metrics.mae
-        ? m
-        : best
-    , MODELS[0]);
+    return MODELS.reduce(
+      (best, m) =>
+        symbolReport.models[m].test_metrics.mae < symbolReport.models[best].test_metrics.mae
+          ? m
+          : best,
+      MODELS[0]
+    );
   }, [symbolReport]);
 
   const bestDirModel = useMemo(() => {
@@ -187,12 +202,14 @@ export const MLLabView: React.FC = () => {
       (m) => symbolReport.models[m].test_metrics.directional_accuracy_pct !== null
     );
     if (directionalModels.length === 0) return null;
-    return directionalModels.reduce((best, m) =>
-      (symbolReport.models[m].test_metrics.directional_accuracy_pct ?? -Infinity) >
-      (symbolReport.models[best].test_metrics.directional_accuracy_pct ?? -Infinity)
-        ? m
-        : best
-    , directionalModels[0]);
+    return directionalModels.reduce(
+      (best, m) =>
+        (symbolReport.models[m].test_metrics.directional_accuracy_pct ?? -Infinity) >
+        (symbolReport.models[best].test_metrics.directional_accuracy_pct ?? -Infinity)
+          ? m
+          : best,
+      directionalModels[0]
+    );
   }, [symbolReport]);
 
   const filteredExperiments = useMemo(() => {
@@ -201,168 +218,142 @@ export const MLLabView: React.FC = () => {
   }, [experiments, optFilter]);
 
   const selectedLivePrediction = liveForecast?.predictions?.[selectedModel];
-  const isSnapshotForecast = liveForecast?.inferenceMode === "saved_snapshot";
-  const inferenceBadge = isSnapshotForecast
-    ? "Saved Test Snapshot"
-    : liveForecast?.inferenceMode === "local_python_api"
-    ? "Live Python API"
-    : liveForecast?.inferenceMode === "local_python_cli"
-    ? "Live Python CLI"
-    : "Unknown Source";
 
   return (
-    <div className="flex-1 bg-[#080B10] overflow-y-auto w-full max-w-full min-w-0">
+    <div className="flex-1 bg-[#0C0D0F] overflow-y-auto terminal-panel-scroll pb-[max(1.25rem,env(safe-area-inset-bottom))] w-full max-w-full min-w-0">
       <div className="max-w-7xl mx-auto p-3.5 sm:p-6 space-y-5">
-        {/* Educational & Non-Trading Boundary Banner */}
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start space-x-3">
-            <AlertTriangle className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-sm sm:text-base font-bold text-white">
-                  Machine Learning Prediction Lab
-                </h1>
-                <span className="px-2 py-0.5 text-[10px] font-mono uppercase bg-amber-500/15 text-amber-300 border border-amber-500/30 rounded">
-                  Academic Research Only
-                </span>
-              </div>
-              <p className="text-xs text-[#94A3B8] leading-relaxed">
-                Research module comparing four models that forecast the next-hour (t+1) closing price:
-                <strong className="text-white"> Naive Persistence</strong>,{" "}
-                <strong className="text-sky-400">Linear Regression</strong>,{" "}
-                <strong className="text-emerald-400">Random Forest</strong> and{" "}
-                <strong className="text-amber-400">PyTorch LSTM</strong>. Forecasts are isolated from the trading strategies (Model D / V1–V3) and are not financial advice.
-              </p>
-            </div>
+        {/* Clean Carbon Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#24272E] pb-4">
+          <div className="space-y-1">
+            <h1 className="text-lg font-semibold text-[#F3F4F6] tracking-tight">
+              ML-прогноз цены (t+1)
+            </h1>
+            <p className="text-xs text-[#8E95A2]">
+              Сравнение моделей Naive, Linear Regression, Random Forest и LSTM на часовых свечах. Только исследование — не торговый сигнал.
+            </p>
           </div>
           <button
             type="button"
             onClick={() => loadLiveForecast(symbol)}
             disabled={loadingLive}
-            className="min-h-[40px] px-3.5 py-2 rounded-lg bg-[#141A29] hover:bg-[#1E2638] border border-[#263046] text-xs font-mono text-sky-300 flex items-center justify-center space-x-2 shrink-0 disabled:opacity-60"
+            className="min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-md bg-[#F59E0B] hover:bg-[#FBBF24] text-[#0C0D0F] text-xs font-semibold flex items-center justify-center gap-2 shrink-0 disabled:opacity-60 transition-colors"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loadingLive ? "animate-spin" : ""}`} />
-            <span>Refresh t+1 forecast</span>
+            <span>Обновить прогноз</span>
           </button>
         </div>
 
         {/* Selectors Row */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div className="bg-[#0E131F] border border-[#1E2638] rounded-xl p-3 flex items-center justify-between">
-            <span className="text-xs font-mono text-[#7B849B]">Asset (1H timeframe)</span>
-            <div className="flex bg-[#141A29] p-0.5 rounded-lg border border-[#1E2638]">
-              {(["BTCUSDT", "ETHUSDT"] as const).map((sym) => (
-                <button
-                  key={sym}
-                  type="button"
-                  onClick={() => setSymbol(sym)}
-                  className={`px-3 py-1.5 rounded-md text-xs font-mono font-semibold transition-colors ${
-                    symbol === sym
-                      ? "bg-sky-500 text-white"
-                      : "text-[#7B849B] hover:text-white"
-                  }`}
-                >
-                  {sym === "BTCUSDT" ? "BTC/USDT" : "ETH/USDT"}
-                </button>
-              ))}
-            </div>
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="inline-flex bg-[#131518] p-0.5 rounded-md border border-[#24272E] self-start">
+            {(["BTCUSDT", "ETHUSDT"] as const).map((sym) => (
+              <button
+                key={sym}
+                type="button"
+                onClick={() => setSymbol(sym)}
+                className={`min-h-[40px] sm:min-h-[32px] px-3 py-1.5 rounded text-xs font-mono font-medium transition-colors active:scale-[0.98] ${
+                  symbol === sym
+                    ? "bg-[#1A1D22] text-[#F59E0B] border border-[#F59E0B]/40 font-semibold"
+                    : "text-[#8E95A2] hover:text-[#F3F4F6] border border-transparent"
+                }`}
+              >
+                {sym === "BTCUSDT" ? "BTC/USDT" : "ETH/USDT"}
+              </button>
+            ))}
           </div>
 
-          <div className="bg-[#0E131F] border border-[#1E2638] rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-mono text-[#7B849B]">Model</span>
-            <div className="flex flex-wrap bg-[#141A29] p-0.5 rounded-lg border border-[#1E2638] gap-1">
-              {MODELS.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setSelectedModel(m)}
-                  className={`px-2.5 py-1.5 rounded-md text-[11px] font-mono font-medium transition-colors ${
-                    selectedModel === m
-                      ? "bg-indigo-500 text-white"
-                      : "text-[#7B849B] hover:text-white"
-                  }`}
-                >
-                  {m}
-                </button>
-              ))}
-            </div>
+          <div className="flex flex-wrap bg-[#131518] p-0.5 rounded-md border border-[#24272E] gap-0.5 self-start md:self-auto">
+            {MODELS.map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setSelectedModel(m)}
+                className={`min-h-[40px] sm:min-h-[32px] px-2.5 py-1.5 rounded text-xs font-medium transition-colors active:scale-[0.98] ${
+                  selectedModel === m
+                    ? "bg-[#1A1D22] text-[#F59E0B] border border-[#F59E0B]/40 font-semibold"
+                    : "text-[#8E95A2] hover:text-[#F3F4F6] border border-transparent"
+                }`}
+              >
+                {m}
+              </button>
+            ))}
           </div>
         </div>
 
         {loadingResults ? (
           <div className="space-y-4">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <div className="bg-[#0E131F] border border-[#1E2638] rounded-xl p-4 h-40 animate-pulse" />
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+              <div className="bg-[#131518] border border-[#24272E] rounded-lg p-4 h-36 animate-pulse" />
               <div className="lg:col-span-2 grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {[0, 1, 2, 3].map((i) => (
                   <div
                     key={i}
-                    className="bg-[#0E131F] border border-[#1E2638] rounded-xl p-4 h-40 animate-pulse"
+                    className="bg-[#131518] border border-[#24272E] rounded-lg p-4 h-36 animate-pulse"
                   />
                 ))}
               </div>
             </div>
-            <div className="bg-[#0E131F] border border-[#1E2638] rounded-xl p-8 text-center text-xs font-mono text-[#7B849B]">
-              Loading ML research results and saved experiments...
-            </div>
           </div>
         ) : resultsError || !symbolReport ? (
-          <div className="bg-[#0E131F] border border-rose-500/40 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="text-xs font-mono text-rose-300">
-              {resultsError || "No data found for the selected symbol."}
+          <div className="bg-[#131518] border border-[#F43F5E]/35 rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-xs text-[#F43F5E]">
+              {resultsError || "Данные по выбранному символу не найдены."}
             </div>
             <button
               type="button"
               onClick={() => loadLabData(symbol)}
-              className="px-3 py-1.5 rounded-lg bg-[#141A29] hover:bg-[#1E2638] border border-rose-500/30 text-xs font-mono text-white shrink-0"
+              className="px-3.5 py-1.5 rounded-md bg-[#1A1D22] hover:bg-[#24272E] border border-[#24272E] text-xs text-[#F3F4F6] shrink-0"
             >
-              Retry
+              Повторить загрузку
             </button>
           </div>
         ) : (
           <>
             {/* Live Next-Hour Forecast + 4 Test Metrics */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-              <div className="bg-[#0E131F] border border-[#1E2638] rounded-xl p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono text-[#7B849B] flex items-center space-x-1.5">
-                    <Brain className="h-4 w-4 text-sky-400" />
-                    <span>{isSnapshotForecast ? "Saved test-set forecast sample" : "Next 1H candle forecast"}</span>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+              <div className="bg-[#131518] border border-[#24272E] rounded-lg p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#F3F4F6]">
+                    Прогноз следующей свечи (1ч)
                   </span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#141A29] border border-[#263046] text-[#94A3B8]">
-                    {inferenceBadge}
-                  </span>
+                  {liveForecast?.isLive ? (
+                    <span className="inline-flex items-center gap-1.5 text-[10px] font-mono text-[#10B981]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
+                      LIVE
+                    </span>
+                  ) : liveError ? (
+                    <span className="text-[10px] font-mono text-[#F43F5E]">OFFLINE</span>
+                  ) : (
+                    <span className="text-[10px] font-mono text-[#8E95A2]">Загрузка...</span>
+                  )}
                 </div>
 
                 {liveForecast && selectedLivePrediction ? (
                   <>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                      <div className="bg-[#141A29] rounded-lg p-3 border border-[#1E2638]">
-                        <div className="text-[10px] font-mono text-[#7B849B]">
-                          {isSnapshotForecast ? "Price at snapshot close" : "Last closed price"}
-                        </div>
-                        <div className="text-lg font-bold font-mono text-white mt-0.5">
+                    <div className="grid grid-cols-2 gap-3 pt-1 border-t border-[#24272E]">
+                      <div className="pt-2">
+                        <div className="text-[11px] text-[#8E95A2]">Факт</div>
+                        <div className="text-base font-semibold font-mono tabular-nums text-[#F3F4F6] mt-0.5">
                           ${liveForecast.latest_close.toLocaleString()}
                         </div>
-                        <div className="text-[10px] font-mono text-[#64748B] mt-0.5">
+                        <div className="text-[10px] font-mono text-[#5F6673] mt-0.5">
                           {liveForecast.latest_closed_candle_utc.slice(5, 16).replace("T", " ")} UTC
                         </div>
                       </div>
-
-                      <div className="bg-[#141A29] rounded-lg p-3 border border-sky-500/30">
-                        <div className="text-[10px] font-mono text-sky-300">
-                          Forecast ({selectedModel})
+                      <div className="pt-2">
+                        <div className="text-[11px] text-[#8E95A2]">
+                          Прогноз ({selectedModel})
                         </div>
-                        <div className="text-lg font-bold font-mono text-sky-400 mt-0.5">
+                        <div className="text-base font-semibold font-mono tabular-nums text-[#F59E0B] mt-0.5">
                           ${selectedLivePrediction.predicted_close.toLocaleString()}
                         </div>
                         <div
-                          className={`text-[10px] font-mono mt-0.5 flex items-center space-x-1 ${
+                          className={`text-[11px] font-mono tabular-nums mt-0.5 flex items-center gap-1 ${
                             selectedLivePrediction.delta_usd > 0
-                              ? "text-emerald-400"
+                              ? "text-[#10B981]"
                               : selectedLivePrediction.delta_usd < 0
-                              ? "text-rose-400"
-                              : "text-[#94A3B8]"
+                              ? "text-[#F43F5E]"
+                              : "text-[#8E95A2]"
                           }`}
                         >
                           {selectedLivePrediction.delta_usd >= 0 ? (
@@ -372,68 +363,63 @@ export const MLLabView: React.FC = () => {
                           )}
                           <span>
                             {selectedLivePrediction.delta_usd >= 0 ? "+" : ""}
-                            {selectedLivePrediction.delta_usd.toFixed(2)} (
-                            {selectedLivePrediction.delta_pct >= 0 ? "+" : ""}
-                            {selectedLivePrediction.delta_pct.toFixed(3)}%)
+                            {selectedLivePrediction.delta_pct.toFixed(3)}%
                           </span>
                         </div>
                       </div>
                     </div>
-                    <div className="text-[10px] font-mono text-[#64748B] flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-1">
-                      <span>Target: {liveForecast.target_candle_utc.slice(5, 16).replace("T", " ")} UTC</span>
-                      <span>Source: Binance 1H</span>
-                    </div>
-                    {isSnapshotForecast && (
-                      <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-2.5 py-2 text-[10px] font-mono text-amber-200 leading-relaxed">
-                        Historical snapshot from the untouched test set — this is NOT a live forecast.
-                        The local Python inference service was unavailable, so the last saved evaluation row
-                        is shown for demonstration only.
-                      </div>
-                    )}
                   </>
                 ) : liveError ? (
-                  <div className="text-xs text-rose-300 font-mono py-4">
-                    {liveError}
+                  <div className="space-y-2 pt-2 border-t border-[#24272E] text-xs">
+                    <p className="text-[#8E95A2] leading-relaxed">{liveError}</p>
+                    {historicalSnapshot && historicalSnapshot.predictions?.[selectedModel] && (
+                      <div className="text-[11px] font-mono tabular-nums text-[#8E95A2] pt-2 border-t border-[#24272E]/70">
+                        <div className="text-[#F59E0B] mb-1">Последний тестовый срез</div>
+                        <div>
+                          Факт ${historicalSnapshot.actual_close.toLocaleString()} · Прогноз $
+                          {historicalSnapshot.predictions[selectedModel].predicted_close.toLocaleString()}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 ) : (
-                  <div className="text-xs text-[#7B849B] font-mono py-4">
-                    Loading forecast...
-                  </div>
+                  <p className="text-xs text-[#8E95A2] py-3">
+                    Запуск Python-инференса по свежим свечам Binance...
+                  </p>
                 )}
               </div>
 
-              {/* Selected Model Test Metrics */}
               <div className="lg:col-span-2 grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="bg-[#0E131F] border border-[#1E2638] rounded-xl p-4 flex flex-col justify-between">
-                  <div className="text-[11px] font-mono text-[#7B849B]">Test MAE</div>
-                  <div className="text-xl font-bold font-mono text-white">
+                <div className="bg-[#131518] border border-[#24272E] rounded-lg p-3.5 flex flex-col justify-between">
+                  <div className="text-[11px] text-[#8E95A2]">Test MAE</div>
+                  <div className="text-lg font-semibold font-mono tabular-nums text-[#F3F4F6] my-1">
                     ${selectedModelReport?.test_metrics.mae.toLocaleString()}
                   </div>
-                  <div className="text-[10px] font-mono text-[#64748B]">
-                    MAPE: {selectedModelReport?.test_metrics.mape_pct}%
+                  <div className="text-[11px] font-mono tabular-nums text-[#5F6673]">
+                    MAPE {selectedModelReport?.test_metrics.mape_pct}%
                   </div>
                 </div>
 
-                <div className="bg-[#0E131F] border border-[#1E2638] rounded-xl p-4 flex flex-col justify-between">
-                  <div className="text-[11px] font-mono text-[#7B849B]">Test RMSE</div>
-                  <div className="text-xl font-bold font-mono text-white">
+                <div className="bg-[#131518] border border-[#24272E] rounded-lg p-3.5 flex flex-col justify-between">
+                  <div className="text-[11px] text-[#8E95A2]">Test RMSE</div>
+                  <div className="text-lg font-semibold font-mono tabular-nums text-[#F3F4F6] my-1">
                     ${selectedModelReport?.test_metrics.rmse.toLocaleString()}
                   </div>
-                  <div className="text-[10px] font-mono text-[#64748B]">
-                    Test: {selectedModelReport?.test_metrics.n_samples} candles
+                  <div className="text-[11px] font-mono tabular-nums text-[#5F6673]">
+                    n = {selectedModelReport?.test_metrics.n_samples}
                   </div>
                 </div>
 
-                <div className="bg-[#0E131F] border border-[#1E2638] rounded-xl p-4 flex flex-col justify-between">
-                  <div className="text-[11px] font-mono text-[#7B849B]">Directional Acc</div>
-                  <div className="text-xl font-bold font-mono text-emerald-400">
+                <div className="bg-[#131518] border border-[#24272E] rounded-lg p-3.5 flex flex-col justify-between">
+                  <div className="text-[11px] text-[#8E95A2]">Точность направления</div>
+                  <div className="text-lg font-semibold font-mono tabular-nums text-[#10B981] my-1">
                     {selectedModelReport?.test_metrics.directional_accuracy_pct !== null &&
                     selectedModelReport?.test_metrics.directional_accuracy_pct !== undefined
                       ? `${selectedModelReport.test_metrics.directional_accuracy_pct.toFixed(2)}%`
-                      : "N/A (ΔP = 0)"}
+                      : "N/A"}
                   </div>
-                  <div className="text-[10px] font-mono text-[#64748B]">
-                    Validation:{" "}
+                  <div className="text-[11px] font-mono tabular-nums text-[#5F6673]">
+                    Вал.{" "}
                     {selectedModelReport?.val_metrics.directional_accuracy_pct !== null &&
                     selectedModelReport?.val_metrics.directional_accuracy_pct !== undefined
                       ? `${selectedModelReport.val_metrics.directional_accuracy_pct.toFixed(2)}%`
@@ -441,63 +427,57 @@ export const MLLabView: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="bg-[#0E131F] border border-[#1E2638] rounded-xl p-4 flex flex-col justify-between">
-                  <div className="text-[11px] font-mono text-[#7B849B]">Training / Inference</div>
-                  <div className="text-xl font-bold font-mono text-sky-400">
-                    {selectedModelReport?.test_metrics.training_time_sec.toFixed(3)}s
+                <div className="bg-[#131518] border border-[#24272E] rounded-lg p-3.5 flex flex-col justify-between">
+                  <div className="text-[11px] text-[#8E95A2]">Обучение</div>
+                  <div className="text-lg font-semibold font-mono tabular-nums text-[#F59E0B] my-1">
+                    {selectedModelReport?.test_metrics.training_time_sec.toFixed(2)}s
                   </div>
-                  <div className="text-[10px] font-mono text-[#64748B]">
-                    Inference: {(((selectedModelReport?.test_metrics.inference_time_sec ?? 0) * 1000)).toFixed(2)}ms · {selectedModelReport?.hardware}
+                  <div className="text-[11px] font-mono tabular-nums text-[#5F6673] truncate">
+                    {((selectedModelReport?.test_metrics.inference_time_sec ?? 0) * 1000).toFixed(1)}ms · {selectedModelReport?.hardware}
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Interactive Actual vs Predicted Chart */}
-            <div className="bg-[#0E131F] border border-[#1E2638] rounded-xl p-4 space-y-3">
+            {/* Interactive Chart */}
+            <div className="bg-[#131518] border border-[#24272E] rounded-lg p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-xs sm:text-sm font-bold text-white flex items-center space-x-2">
-                  <Activity className="h-4 w-4 text-sky-400" />
-                  <span>Actual vs predicted on the untouched test set ({symbol})</span>
+                <h2 className="text-[13px] font-semibold text-[#F3F4F6]">
+                  Факт и прогноз на тестовой выборке ({symbol})
                 </h2>
-                <span className="text-[11px] font-mono text-[#7B849B]">
-                  Last trained: {symbolReport.trained_at_utc.replace("T", " ").replace("Z", " UTC")}
+                <span className="text-[11px] font-mono text-[#5F6673]">
+                  Обучено {symbolReport.trained_at_utc.slice(0, 16).replace("T", " ")} UTC
                 </span>
               </div>
               <MLLabChart points={recentPredictions} selectedModel={selectedModel} symbol={symbol} />
             </div>
 
             {/* Model Comparison Table */}
-            <div className="bg-[#0E131F] border border-[#1E2638] rounded-xl p-4 space-y-3">
+            <div className="bg-[#131518] border border-[#24272E] rounded-lg p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-xs sm:text-sm font-bold text-white flex items-center space-x-2">
-                  <Layers className="h-4 w-4 text-indigo-400" />
-                  <span>All four models on the test set ({symbolReport.split.test_size} hours)</span>
+                <h2 className="text-[13px] font-semibold text-[#F3F4F6]">
+                  Сравнение моделей ({symbolReport.split.test_size} ч.)
                 </h2>
-                <span className="text-[11px] font-mono text-[#7B849B]">
-                  Common period: {symbolReport.split.test_range_utc[0].slice(0, 10)} →{" "}
+                <span className="text-[11px] font-mono text-[#5F6673]">
+                  {symbolReport.split.test_range_utc[0].slice(0, 10)} →{" "}
                   {symbolReport.split.test_range_utc[1].slice(0, 10)}
                 </span>
               </div>
 
-              <p className="text-[10px] font-mono text-[#64748B] sm:hidden">
-                Swipe the table sideways to see all columns.
-              </p>
               <div className="overflow-x-auto">
-                <table className="w-full text-left font-mono text-xs">
+                <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="border-b border-[#1E2638] text-[#7B849B]">
-                      <th className="py-2 pr-3">Model</th>
-                      <th className="py-2 px-3">MAE (USD)</th>
-                      <th className="py-2 px-3">RMSE (USD)</th>
-                      <th className="py-2 px-3">MAPE (%)</th>
-                      <th className="py-2 px-3">Dir. Accuracy</th>
-                      <th className="py-2 px-3">Train Time</th>
-                      <th className="py-2 px-3">Inference (Batch)</th>
-                      <th className="py-2 pl-3">Device</th>
+                    <tr className="border-b border-[#24272E] text-[#8E95A2]">
+                      <th className="py-2 pr-3 font-medium">Модель</th>
+                      <th className="py-2 px-3 font-medium">MAE</th>
+                      <th className="py-2 px-3 font-medium">RMSE</th>
+                      <th className="py-2 px-3 font-medium">MAPE</th>
+                      <th className="py-2 px-3 font-medium">Направление</th>
+                      <th className="py-2 px-3 font-medium">Обучение</th>
+                      <th className="py-2 pl-3 font-medium text-right">Инференс</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="font-mono tabular-nums divide-y divide-[#24272E]/70">
                     {MODELS.map((m) => {
                       const rep = symbolReport.models[m];
                       const tm = rep.test_metrics;
@@ -507,42 +487,27 @@ export const MLLabView: React.FC = () => {
                         <tr
                           key={m}
                           onClick={() => setSelectedModel(m)}
-                          className={`border-b border-[#1E2638]/60 cursor-pointer transition-colors ${
-                            selectedModel === m ? "bg-[#141A29]" : "hover:bg-[#141A29]/50"
+                          className={`cursor-pointer transition-colors ${
+                            selectedModel === m ? "bg-[#1A1D22]" : "hover:bg-[#1A1D22]/50"
                           }`}
                         >
-                          <td className="py-2.5 pr-3 font-semibold text-white">
+                          <td className="py-2.5 pr-3 font-sans font-semibold text-[#F3F4F6]">
                             {m}
                           </td>
-                          <td className="py-2.5 px-3">
-                            <span className={isBestMae ? "text-emerald-400 font-bold" : "text-[#E2E8F0]"}>
-                              ${tm.mae.toFixed(2)}
-                            </span>
-                            {isBestMae && (
-                              <span className="ml-1.5 text-[9px] px-1 py-0.5 rounded bg-emerald-500/15 text-emerald-300">
-                                BEST
-                              </span>
-                            )}
+                          <td className={`py-2.5 px-3 ${isBestMae ? "text-[#10B981] font-semibold" : "text-[#F3F4F6]"}`}>
+                            ${tm.mae.toFixed(2)}
                           </td>
-                          <td className="py-2.5 px-3 text-[#E2E8F0]">${tm.rmse.toFixed(2)}</td>
-                          <td className="py-2.5 px-3 text-[#94A3B8]">{tm.mape_pct.toFixed(4)}%</td>
-                          <td className="py-2.5 px-3">
-                            <span className={isBestDir ? "text-sky-400 font-bold" : "text-[#E2E8F0]"}>
-                              {tm.directional_accuracy_pct !== null
-                                ? `${tm.directional_accuracy_pct.toFixed(2)}%`
-                                : "N/A (ΔP = 0)"}
-                            </span>
-                            {isBestDir && (
-                              <span className="ml-1.5 text-[9px] px-1 py-0.5 rounded bg-sky-500/15 text-sky-300">
-                                BEST
-                              </span>
-                            )}
+                          <td className="py-2.5 px-3 text-[#F3F4F6]">${tm.rmse.toFixed(2)}</td>
+                          <td className="py-2.5 px-3 text-[#8E95A2]">{tm.mape_pct.toFixed(4)}%</td>
+                          <td className={`py-2.5 px-3 ${isBestDir ? "text-[#F59E0B] font-semibold" : "text-[#F3F4F6]"}`}>
+                            {tm.directional_accuracy_pct !== null
+                              ? `${tm.directional_accuracy_pct.toFixed(2)}%`
+                              : "N/A"}
                           </td>
-                          <td className="py-2.5 px-3 text-[#94A3B8]">{tm.training_time_sec.toFixed(4)}s</td>
-                          <td className="py-2.5 px-3 text-[#94A3B8]">
-                            {(tm.inference_time_sec * 1000).toFixed(3)}ms
+                          <td className="py-2.5 px-3 text-[#8E95A2]">{tm.training_time_sec.toFixed(3)}s</td>
+                          <td className="py-2.5 pl-3 text-[#8E95A2] text-right">
+                            {(tm.inference_time_sec * 1000).toFixed(2)}ms
                           </td>
-                          <td className="py-2.5 pl-3 text-[#7B849B] uppercase">{rep.hardware}</td>
                         </tr>
                       );
                     })}
@@ -551,172 +516,152 @@ export const MLLabView: React.FC = () => {
               </div>
             </div>
 
-            {/* Dataset Split + Selected Model Config */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div className="bg-[#0E131F] border border-[#1E2638] rounded-xl p-4 space-y-2.5">
-                <h3 className="text-xs font-bold text-white flex items-center space-x-2">
-                  <Database className="h-4 w-4 text-emerald-400" />
-                  <span>Data and chronological split (zero leakage)</span>
-                </h3>
-                <div className="text-xs font-mono space-y-1.5 text-[#94A3B8]">
-                  <div className="flex justify-between">
-                    <span>Source:</span>
-                    <span className="text-white">{symbolReport.dataset.source}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Raw closed 1h candles:</span>
-                    <span className="text-white">{symbolReport.dataset.final_observations}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>After 39-feature engineering:</span>
-                    <span className="text-white">{symbolReport.dataset.processed_observations}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Train (70%):</span>
-                    <span className="text-sky-300">
-                      {symbolReport.split.train_size} ({symbolReport.split.train_range_utc[0].slice(0, 10)} →{" "}
-                      {symbolReport.split.train_range_utc[1].slice(0, 10)})
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Validation (15%):</span>
-                    <span className="text-amber-300">
-                      {symbolReport.split.val_size} ({symbolReport.split.val_range_utc[0].slice(0, 10)} →{" "}
-                      {symbolReport.split.val_range_utc[1].slice(0, 10)})
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Test (15%, untouched):</span>
-                    <span className="text-emerald-300">
-                      {symbolReport.split.test_size} ({symbolReport.split.test_range_utc[0].slice(0, 10)} →{" "}
-                      {symbolReport.split.test_range_utc[1].slice(0, 10)})
-                    </span>
-                  </div>
-                </div>
-              </div>
+            {/* Collapsible Research Details */}
+            <details className="bg-[#131518] border border-[#24272E] rounded-lg group">
+              <summary className="px-4 py-3 text-xs font-medium text-[#8E95A2] hover:text-[#F3F4F6] cursor-pointer flex items-center justify-between list-none">
+                <span>
+                  Детали выборки, конфигурация и журнал оптимизации ({experiments.length} / {totalExperimentsCount})
+                </span>
+                <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
+              </summary>
 
-              <div className="bg-[#0E131F] border border-[#1E2638] rounded-xl p-4 space-y-2.5">
-                <h3 className="text-xs font-bold text-white flex items-center space-x-2">
-                  <Cpu className="h-4 w-4 text-sky-400" />
-                  <span>Selected model configuration ({selectedModel})</span>
-                </h3>
-                <pre className="text-[11px] font-mono bg-[#0B0E14] border border-[#1E2638] rounded-lg p-3 overflow-x-auto text-sky-200 max-h-48">
-                  {JSON.stringify(selectedModelReport?.config || {}, null, 2)}
-                </pre>
-              </div>
-            </div>
-
-            {/* Hyperparameter Optimization Table */}
-            <div className="bg-[#0E131F] border border-[#1E2638] rounded-xl p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs sm:text-sm font-bold text-white flex items-center space-x-2">
-                  <SlidersHorizontal className="h-4 w-4 text-amber-400" />
-                  <span>Hyperparameter optimization experiment log ({experiments.length})</span>
-                </h3>
-                <div className="flex flex-wrap gap-1">
-                  {["ALL", "Linear Regression", "Random Forest", "LSTM"].map((f) => (
-                    <button
-                      key={f}
-                      type="button"
-                      onClick={() => setOptFilter(f)}
-                      className={`px-2.5 py-1 rounded text-[11px] font-mono ${
-                        optFilter === f
-                          ? "bg-amber-500 text-slate-950 font-bold"
-                          : "bg-[#141A29] text-[#7B849B] hover:text-white"
-                      }`}
-                    >
-                      {f}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <p className="text-[10px] font-mono text-[#64748B] sm:hidden">
-                Swipe the table sideways to see all columns.
-              </p>
-              <div className="overflow-x-auto max-h-72 overflow-y-auto">
-                <table className="w-full text-left font-mono text-[11px]">
-                  <thead className="sticky top-0 bg-[#0E131F]">
-                    <tr className="border-b border-[#1E2638] text-[#7B849B]">
-                      <th className="py-2 pr-3">ID</th>
-                      <th className="py-2 px-2">Model</th>
-                      <th className="py-2 px-2">Val MAE</th>
-                      <th className="py-2 px-2">Val RMSE</th>
-                      <th className="py-2 px-2">Val DirAcc</th>
-                      <th className="py-2 px-2">Time</th>
-                      <th className="py-2 px-2">Hyperparameters</th>
-                      <th className="py-2 pl-2">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredExperiments.length === 0 ? (
-                      <tr>
-                        <td colSpan={8} className="py-6 text-center text-[#7B849B]">
-                          No experiments match the selected filter ({optFilter}).
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredExperiments.map((exp) => (
-                      <tr
-                        key={exp.experiment_id}
-                        className={`border-b border-[#1E2638]/50 ${
-                          exp.selected ? "bg-emerald-500/10" : ""
-                        }`}
-                      >
-                        <td className="py-1.5 pr-3 text-white whitespace-nowrap">{exp.experiment_id}</td>
-                        <td className="py-1.5 px-2 text-[#CBD5E1] whitespace-nowrap">{exp.model}</td>
-                        <td className="py-1.5 px-2 text-white">${exp.val_mae.toFixed(2)}</td>
-                        <td className="py-1.5 px-2 text-[#94A3B8]">${exp.val_rmse.toFixed(2)}</td>
-                        <td className="py-1.5 px-2 text-[#94A3B8]">
-                          {exp.val_directional_accuracy !== null
-                            ? `${exp.val_directional_accuracy.toFixed(2)}%`
-                            : "N/A"}
-                        </td>
-                        <td className="py-1.5 px-2 text-[#94A3B8]">{exp.training_time_sec.toFixed(2)}s</td>
-                        <td className="py-1.5 px-2 text-[#7B849B] max-w-md truncate">
-                          {JSON.stringify(exp.hyperparameters)}
-                        </td>
-                        <td className="py-1.5 pl-2 whitespace-nowrap">
-                          {exp.selected ? (
-                            <span className="inline-flex items-center space-x-1 text-emerald-400 font-bold">
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              <span>SELECTED</span>
-                            </span>
-                          ) : (
-                            <span className="text-[#64748B]">{exp.status}</span>
-                          )}
-                        </td>
-                      </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* Generated Matplotlib Research Charts */}
-            {availablePlots.length > 0 && (
-              <div className="bg-[#0E131F] border border-[#1E2638] rounded-xl p-4 space-y-3">
-                <h3 className="text-xs sm:text-sm font-bold text-white flex items-center space-x-2">
-                  <FlaskConical className="h-4 w-4 text-sky-400" />
-                  <span>Research report plots (Matplotlib)</span>
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {availablePlots.map((plotFile) => (
-                    <div key={plotFile} className="bg-[#0B0E14] border border-[#1E2638] rounded-lg p-2 space-y-1.5">
-                      <div className="text-[11px] font-mono text-[#94A3B8] px-1">{plotFile}</div>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={`/api/ml-lab/plot?file=${encodeURIComponent(plotFile)}`}
-                        alt={plotFile}
-                        className="w-full h-auto rounded border border-[#141A29]"
-                        loading="lazy"
-                      />
+              <div className="px-4 pb-4 pt-3 border-t border-[#24272E] space-y-5">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+                  <div className="space-y-1.5 text-[#8E95A2]">
+                    <div className="font-semibold text-[#F3F4F6] mb-2">Разбиение данных</div>
+                    <div className="flex justify-between">
+                      <span>Источник</span>
+                      <span className="font-mono text-[#F3F4F6]">{symbolReport.dataset.source}</span>
                     </div>
-                  ))}
+                    <div className="flex justify-between">
+                      <span>Наблюдений (1ч)</span>
+                      <span className="font-mono tabular-nums text-[#F3F4F6]">{symbolReport.dataset.final_observations}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Train (70%)</span>
+                      <span className="font-mono tabular-nums text-[#F3F4F6]">{symbolReport.split.train_size}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Validation (15%)</span>
+                      <span className="font-mono tabular-nums text-[#F3F4F6]">{symbolReport.split.val_size}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Test (15%)</span>
+                      <span className="font-mono tabular-nums text-[#10B981]">{symbolReport.split.test_size}</span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="font-semibold text-[#F3F4F6] mb-2">Конфигурация ({selectedModel})</div>
+                    <pre className="text-[11px] font-mono bg-[#0C0D0F] border border-[#24272E] rounded-md p-3 overflow-x-auto text-[#CBD5E1] max-h-44">
+                      {JSON.stringify(selectedModelReport?.config || {}, null, 2)}
+                    </pre>
+                  </div>
                 </div>
+
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#F3F4F6]">Журнал экспериментов</span>
+                    <div className="flex flex-wrap gap-1">
+                      {["ALL", "Linear Regression", "Random Forest", "LSTM"].map((f) => {
+                        const count =
+                          f === "ALL"
+                            ? experiments.length
+                            : experiments.filter((e) => e.model === f).length;
+                        return (
+                          <button
+                            key={f}
+                            type="button"
+                            onClick={() => setOptFilter(f)}
+                            className={`px-2 py-1 rounded text-[11px] ${
+                              optFilter === f
+                                ? "bg-[#F59E0B] text-[#0C0D0F] font-semibold"
+                                : "bg-[#0C0D0F] text-[#8E95A2] hover:text-[#F3F4F6] border border-[#24272E]"
+                            }`}
+                          >
+                            {f} ({count})
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto max-h-64 overflow-y-auto">
+                    <table className="w-full text-left font-mono tabular-nums text-[11px]">
+                      <thead className="sticky top-0 bg-[#131518]">
+                        <tr className="border-b border-[#24272E] text-[#8E95A2]">
+                          <th className="py-2 pr-3 font-sans font-medium">ID</th>
+                          <th className="py-2 px-2 font-sans font-medium">Модель</th>
+                          <th className="py-2 px-2 font-sans font-medium">Val MAE</th>
+                          <th className="py-2 px-2 font-sans font-medium">Val RMSE</th>
+                          <th className="py-2 px-2 font-sans font-medium">Время</th>
+                          <th className="py-2 pl-2 font-sans font-medium text-right">Статус</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#24272E]/60">
+                        {filteredExperiments.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="py-5 text-center font-sans text-[#8E95A2]">
+                              Нет экспериментов для фильтра ({optFilter}).
+                            </td>
+                          </tr>
+                        ) : (
+                          filteredExperiments.map((exp) => (
+                            <tr
+                              key={exp.experiment_id}
+                              className={exp.selected ? "bg-[#10B981]/10" : ""}
+                            >
+                              <td className="py-1.5 pr-3 text-[#F3F4F6] whitespace-nowrap">{exp.experiment_id}</td>
+                              <td className="py-1.5 px-2 font-sans text-[#8E95A2] whitespace-nowrap">{exp.model}</td>
+                              <td className="py-1.5 px-2 text-[#F3F4F6]">${exp.val_mae.toFixed(2)}</td>
+                              <td className="py-1.5 px-2 text-[#8E95A2]">${exp.val_rmse.toFixed(2)}</td>
+                              <td className="py-1.5 px-2 text-[#8E95A2]">{exp.training_time_sec.toFixed(2)}s</td>
+                              <td className="py-1.5 pl-2 text-right whitespace-nowrap">
+                                {exp.selected ? (
+                                  <span className="inline-flex items-center gap-1 text-[#10B981] font-sans font-semibold">
+                                    <CheckCircle2 className="h-3 w-3" />
+                                    Выбрана
+                                  </span>
+                                ) : (
+                                  <span className="font-sans text-[#5F6673]">{exp.status}</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {availablePlots.length > 0 && (
+                  <div className="space-y-2.5 pt-2 border-t border-[#24272E]">
+                    <span className="text-xs font-semibold text-[#F3F4F6] block">
+                      Графики отчёта
+                    </span>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {availablePlots.map((plotFile) => (
+                        <div
+                          key={plotFile}
+                          className="bg-[#0C0D0F] border border-[#24272E] rounded-md p-2 space-y-1.5"
+                        >
+                          <div className="text-[11px] font-mono text-[#8E95A2] px-1 truncate">
+                            {plotFile}
+                          </div>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={`/api/ml-lab/plot?file=${encodeURIComponent(plotFile)}`}
+                            alt={plotFile}
+                            className="w-full h-auto rounded border border-[#24272E]/60"
+                            loading="lazy"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
-            )}
+            </details>
           </>
         )}
       </div>

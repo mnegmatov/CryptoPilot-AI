@@ -25,19 +25,19 @@ describe("Mobile Responsive Redesign Specification Validation", () => {
       expect(headerContent).toContain("min-w-[44px]");
     });
 
-    it("presents full readable tab names without shrinking to illegible abbreviations", () => {
+    it("presents full readable 4-tab Carbon navigation names", () => {
       expect(headerContent).toContain("Терминал");
-      expect(headerContent).toContain("Breakout Paper");
-      expect(headerContent).toContain("Model D");
-      expect(headerContent).toContain("Бэктестер");
+      expect(headerContent).toContain("Авто-боты");
+      expect(headerContent).toContain("Бэктест");
+      expect(headerContent).toContain("ML Lab");
     });
 
     it("preserves desktop navigation intact on >= md screens", () => {
       expect(headerContent).toContain("hidden md:flex");
-      expect(headerContent).toContain("Terminal className");
-      expect(headerContent).toContain("Zap className");
-      expect(headerContent).toContain("Wallet className");
-      expect(headerContent).toContain("BarChart3 className");
+      expect(headerContent).toContain("Terminal");
+      expect(headerContent).toContain("Zap");
+      expect(headerContent).toContain("BarChart3");
+      expect(headerContent).toContain("Brain");
     });
   });
 
@@ -77,7 +77,7 @@ describe("Mobile Responsive Redesign Specification Validation", () => {
   describe("4. Open Position Mobile Cards", () => {
     it("renders card-based view for open positions on mobile (< md)", () => {
       expect(breakoutContent).toContain("md:hidden space-y-3");
-      expect(breakoutContent).toContain("pos.direction === \"LONG\"");
+      expect(breakoutContent).toContain('pos.direction === "LONG"');
       expect(breakoutContent).toContain("pos.entryPrice");
       expect(breakoutContent).toContain("pos.currentPrice");
       expect(breakoutContent).toContain("pos.stopPrice");
@@ -136,7 +136,7 @@ describe("Mobile Responsive Redesign Specification Validation", () => {
     });
   });
 
-  describe("8. Touch UX & Layout Safety across Breakpoints (320px, 360px, 390px, 430px, 768px, 1280px+)", () => {
+  describe("8. Touch UX & Layout Safety across Breakpoints", () => {
     it("enforces touch target sizes >= 44px on primary mobile buttons", () => {
       const buttonMatches = breakoutContent.match(/min-h-\[44px\]/g) || [];
       expect(buttonMatches.length).toBeGreaterThanOrEqual(2);

@@ -3,47 +3,88 @@
 @tailwind utilities;
 
 :root {
-  --bg-primary: #080B10;
-  --bg-surface: #0E131F;
-  --bg-card: #141A29;
-  --border-subtle: #1E2638;
-  --border-active: #38BDF8;
+  --bg-canvas: #0C0D0F;
+  --bg-surface: #131518;
+  --bg-elevated: #1A1D22;
+  --border-hairline: #24272E;
+  --border-strong: #323640;
+  --text-primary: #F3F4F6;
+  --text-secondary: #8E95A2;
+  --text-muted: #5F6673;
+  --accent: #F59E0B;
+  --accent-hover: #FBBF24;
+  --bullish: #10B981;
+  --bearish: #F43F5E;
+}
+
+/* Native mobile platform baseline */
+html {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
 }
 
 body {
-  background-color: var(--bg-primary);
-  color: #E2E8F0;
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11", "tnum";
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   overflow-x: hidden;
+  overscroll-behavior: none;
 }
 
-/* Custom sleek scrollbars for institutional terminal look */
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+button,
+[role="button"] {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Prevent iOS Safari auto-zoom on focused form controls without changing desktop density */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Carbon Terminal scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0B0E14;
+  background: #0C0D0F;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1E2638;
+  background: #24272E;
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #333D56;
+  background: #323640;
 }
 
-/* Pulse glow animations */
+/* Subtle pulse animation */
 @keyframes glow-pulse {
   0%, 100% {
     opacity: 1;
     transform: scale(1);
   }
   50% {
-    opacity: 0.6;
+    opacity: 0.55;
     transform: scale(0.95);
   }
 }
@@ -57,6 +98,7 @@ body {
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .touch-pan-y {
@@ -65,8 +107,8 @@ body {
 
 /* Safe viewport height fallback for mobile browsers */
 .h-terminal-screen {
-  height: calc(100vh - 4rem);
-  height: calc(100dvh - 4rem);
+  height: calc(100vh - 3rem);
+  height: calc(100dvh - 3rem);
 }
 
 /* Hide scrollbars for clean mobile touch sliders and tabs */
@@ -76,4 +118,16 @@ body {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* Respect reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
