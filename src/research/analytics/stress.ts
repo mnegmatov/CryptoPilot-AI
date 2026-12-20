@@ -61,9 +61,9 @@ export interface ParameterNeighborhoodAnalysisResult {
 
 /**
  * Evaluates Model D performance across 3 distinct transaction cost tiers:
- * 1. Baseline (0.10% round-trip: 0.05% fee + 0.05% slippage per side)
- * 2. Adverse (0.175% round-trip: 0.075% fee + 0.10% slippage per side)
- * 3. Severe Stress (0.30% round-trip: 0.10% fee + 0.20% slippage per side)
+ * 1. Baseline (0.20% round-trip: 0.05% fee + 0.05% slippage per side)
+ * 2. Adverse (0.35% round-trip: 0.075% fee + 0.10% slippage per side)
+ * 3. Severe Stress (0.60% round-trip: 0.10% fee + 0.20% slippage per side)
  */
 export function runCostSensitivityMatrix(
   candles: RawHistoricalCandle[],
@@ -73,24 +73,24 @@ export function runCostSensitivityMatrix(
   const tiersConfig = [
     {
       tierName: "BASELINE" as const,
-      description: "0.05% fee + 0.05% slippage per side (0.10% round-trip)",
+      description: "0.05% fee + 0.05% slippage per side (0.20% round-trip)",
       takerFeeRate: 0.0005,
       slippageRate: 0.0005,
-      roundTripPercent: 0.1,
+      roundTripPercent: 0.2,
     },
     {
       tierName: "ADVERSE" as const,
-      description: "0.075% fee + 0.10% slippage per side (0.175% round-trip)",
+      description: "0.075% fee + 0.10% slippage per side (0.35% round-trip)",
       takerFeeRate: 0.00075,
       slippageRate: 0.001,
-      roundTripPercent: 0.175,
+      roundTripPercent: 0.35,
     },
     {
       tierName: "SEVERE" as const,
-      description: "0.10% fee + 0.20% slippage per side (0.30% round-trip)",
+      description: "0.10% fee + 0.20% slippage per side (0.60% round-trip)",
       takerFeeRate: 0.001,
       slippageRate: 0.002,
-      roundTripPercent: 0.3,
+      roundTripPercent: 0.6,
     },
   ];
 

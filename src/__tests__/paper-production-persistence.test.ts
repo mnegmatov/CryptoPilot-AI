@@ -201,7 +201,7 @@ describe("Production Paper Trading Persistence & Vercel Readiness (Part 11)", ()
     const { closed } = await PaperTradingService.updateMarketPrices("BTCUSDT", stopPrice);
     expect(closed.length).toBe(1);
     expect(closed[0].status).toBe("CLOSED");
-    expect(closed[0].exitPrice).toBe(stopPrice);
+    expect(closed[0].exitPrice).toBeCloseTo(stopPrice * 0.9995, 6);
 
     // Calling price update again on stopped symbol does NOT close twice
     const { closed: secondClosed } = await PaperTradingService.updateMarketPrices("BTCUSDT", stopPrice);

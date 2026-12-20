@@ -9,5 +9,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // Integration suites share the same local paper ledgers.
+    fileParallelism: false,
   },
 });

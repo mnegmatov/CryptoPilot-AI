@@ -158,7 +158,9 @@ export const SignalDossier: React.FC<SignalDossierProps> = ({
             title={
               signal.stance === "WAIT" || signal.stance === "AVOID"
                 ? "В режиме ожидания скор не применяется (сетап не сформирован)"
-                : "Детерминированный конфлюенс-скор сетапа (0-100)"
+                : signal.strategyVersion === "MODEL_D"
+                  ? "Расстояние между EMA20 и EMA50 относительно 2 ATR. Не вероятность прибыли."
+                  : "Детерминированный конфлюенс-скор сетапа (0-100)"
             }
           >
             <span className="text-[10px] text-[#7B849B] font-mono">Скор:</span>

@@ -106,6 +106,7 @@ export class PaperTradingService {
     const { account } = await mutatePaperAccount((acc) => {
       acc.balance = initialBalance;
       acc.initialBalance = initialBalance;
+      acc.peakEquity = initialBalance;
       acc.equity = initialBalance;
       acc.unrealizedPnl = 0;
       acc.realizedPnl = 0;
@@ -154,7 +155,7 @@ export class PaperTradingService {
    * 2. Ratchets structural 5-bar swing trailing stop.
    * 3. Evaluates market price against stops and executes any pending exits.
    * 4. Enforces duplicate candle prevention: same 4H closed bar cannot trigger twice.
-   * 5. Opens 1% risk position if signal is BUY and asset is not currently in market.
+   * 5. Opens up to 0.5% risk position if signal is BUY and asset is not currently in market.
    * 6. Persists all changes under atomic lock.
    */
   public static async executeModelDAutoCycle(
@@ -175,12 +176,7 @@ export class PaperTradingService {
     const { result, account } = await mutatePaperAccount((acc) => {
       const wallet = new PaperTradingWallet(acc, false);
 
-      // Trailing stop ratchet using the five most recent completed 4H bars.
-      const closedBars = candles4h.slice(0, -1).slice(-5).map((c) => ({ low: c.low, high: c.high }));
-      const updatedTrailing = wallet.updateStructuralTrailingStop(symbol, closedBars);
-
-      // Live price evaluation and exit checks
-      const closedPositions = wallet.updateMarketPrices(symbol, telemetry.currentPrice, telemetry.atr14);
+      const { closedPositions, trailingUpdated } = wallet.observeModelD(symbol, candles4h, telemetry.atr14);
 
       // Duplicate closed bar check: last completed bar before active bar
       const lastClosedBar = candles4h[candles4h.length - 2];
@@ -192,7 +188,7 @@ export class PaperTradingService {
 
       const alreadyProcessed =
         lastClosedBarTimestamp !== undefined &&
-        acc.lastProcessedCandles[symbol] === lastClosedBarTimestamp;
+        acc.lastProcessedCandles[symbol] >= lastClosedBarTimestamp;
 
       let openedPosition: PaperPosition | undefined;
       let skippedDuplicateCandle = false;
@@ -210,16 +206,8 @@ export class PaperTradingService {
           acc.lastProcessedCandles[symbol] = lastClosedBarTimestamp;
         }
 
-        if (!hasOpenPosition) {
-          openedPosition = wallet.openPositionFromSignal(
-            signal,
-            1.0, // Fixed 1.0% institutional risk per Model D spec
-            "MARKET",
-            {
-              trailingStopType: "STRUCTURAL_SWING",
-              swingTrailingBars: 5,
-            }
-          );
+        if (!hasOpenPosition && !closedPositions.length) {
+          openedPosition = wallet.openModelD(signal, candles4h[candles4h.length - 1]);
         }
       } else if (autoTrade && signal.stance === "BUY" && alreadyProcessed) {
         skippedDuplicateCandle = true;
@@ -234,7 +222,7 @@ export class PaperTradingService {
           symbol,
           signal,
           telemetry,
-          trailingUpdated: updatedTrailing.length > 0,
+          trailingUpdated,
           closedPositions,
           openedPosition,
           activePosition,

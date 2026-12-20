@@ -961,19 +961,20 @@ export function generateModelDTradingSignal(
 
   let stance: MarketStance = "WAIT";
   let setupType: "LONG" | "SHORT" | "NONE" = "NONE";
-  let confidenceScore = 35;
+  // Rule score only. Separation is normalized by current volatility.
+  const trendScore = Math.round(100 * Math.min(1, Math.abs(indicators.ema20 - indicators.ema50) / (2 * atr)));
+  let confidenceScore = 0;
 
   if (pullbackBounceLong) {
     stance = "BUY";
     setupType = "LONG";
-    confidenceScore = 88;
+    confidenceScore = trendScore;
   } else if (pullbackBounceShort) {
     stance = "SHORT";
     setupType = "SHORT";
-    confidenceScore = 85;
+    confidenceScore = trendScore;
   } else {
     stance = "WAIT";
-    confidenceScore = 40;
     if (!isMacroBull && !isMacroBear) invalidationConditions.push("4H цена не определилась относительно 4H EMA200");
     if (!isTrendBull && !isTrendBear) invalidationConditions.push("4H EMA20 и EMA50 не показывают направленного тренда");
     if (isMacroBull && isTrendBull && prevLow > indicators.ema20) {
@@ -1094,7 +1095,7 @@ export function generateModelDTradingSignal(
     takeProfitTargets,
     riskRewardRatio: 3.0,
     confidenceScore,
-    recommendedRiskPercent: 1.0, // Fixed 1.0% per trade as validated in 6-year audit
+    recommendedRiskPercent: 0.5,
     invalidationConditions,
     technicalSummary: indicators,
     marketStructure: structure,

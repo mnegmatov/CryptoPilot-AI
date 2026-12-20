@@ -98,7 +98,7 @@ export const PaperTradingView: React.FC = () => {
 
       if (data.autoExecution?.openedPosition) {
         toast.success(
-          `Model D: открыт ${data.autoExecution.openedPosition.type} по $${data.autoExecution.openedPosition.entryPrice.toLocaleString()} (риск 1.0%)`
+          `Model D: открыт ${data.autoExecution.openedPosition.type} по $${data.autoExecution.openedPosition.entryPrice.toLocaleString()} (риск до 0.5%)`
         );
       }
       if (data.autoExecution?.closedPositions?.length > 0) {
@@ -161,7 +161,7 @@ export const PaperTradingView: React.FC = () => {
         body: JSON.stringify({
           action: "OPEN",
           signal: modelDData.signal,
-          riskPercentage: 1.0, // Fixed 1.0% risk per Model D institutional spec
+          riskPercentage: 0.5,
           orderType: "MARKET",
           trailingStopType: "STRUCTURAL_SWING",
           swingTrailingBars: 5,
@@ -170,7 +170,7 @@ export const PaperTradingView: React.FC = () => {
       const data = await res.json();
       if (data.success) {
         setAccount(data.account);
-        toast.success(`Демо-ордер Model D (${modelDData.signal.stance}) успешно открыт с риском 1.0%!`);
+        toast.success(`Демо-ордер Model D (${modelDData.signal.stance}) успешно открыт с риском 0.5%!`);
       } else {
         toast.error(data.error || "Не удалось открыть демо-позицию");
       }
@@ -471,10 +471,10 @@ export const PaperTradingView: React.FC = () => {
                     {deployingModelD
                       ? "Открытие..."
                       : signal?.stance === "BUY"
-                      ? "Открыть Model D ЛОНГ (1.0% риск)"
+                      ? "Открыть Model D ЛОНГ (0.5% риск)"
                       : signal?.stance === "SHORT"
-                      ? "Открыть Model D ШОРТ (1.0% риск)"
-                      : "Открыть Model D демо-сделку (1.0% риск)"}
+                      ? "Открыть Model D ШОРТ (0.5% риск)"
+                      : "Открыть Model D демо-сделку (0.5% риск)"}
                   </span>
                 </button>
               )}

@@ -1,6 +1,8 @@
+import { allowEntry } from "./risk";
+import { crossedStop } from "./observed-stop";
 import fs from "fs";
 import path from "path";
-import { PaperAccount, PaperPosition, TradingSignal } from "../types";
+import { Candle, PaperAccount, PaperPosition, TradingSignal } from "../types";
 
 const INITIAL_BALANCE = 10000;
 const TAKER_FEE_RATE = 0.0005; // 0.05%
@@ -211,11 +213,61 @@ export class PaperTradingWallet {
     return position;
   }
 
+  public observeModelD(symbol: string, bars: Candle[], atr: number) {
+    const position = this.getAccount().positions.find(p => p.asset.replace("/", "") === symbol.replace("/", ""));
+    const closedPositions: PaperPosition[] = [];
+    let trailingUpdated = false;
+    if (position) {
+      // Replay missed bars with the stop that was active then, never a later ratchet.
+      const window = position.swingTrailingBars ?? 5;
+      const since = position.lastObservedBar ?? position.entryBar?.timestamp ?? position.openedAt;
+      for (let i = 0; i < bars.length; i++) {
+        const bar = bars[i];
+        if (bar.timestamp < since && i !== bars.length - 1) continue;
+        if (bar.timestamp > position.openedAt && i >= window) {
+          const updated = this.updateStructuralTrailingStop(symbol, bars.slice(i - window, i));
+          trailingUpdated ||= updated.length > 0;
+        }
+        position.lastObservedBar = bar.timestamp;
+        closedPositions.push(...this.updateMarketPrices(symbol, bar.close, atr, [bar]));
+        if (closedPositions.length) break;
+      }
+    }
+    return { closedPositions, trailingUpdated };
+  }
+
+  public openModelD(signal: TradingSignal, bar: Candle, swingTrailingBars = 5, riskFraction = 0.005) {
+    const account = this.getAccount();
+    if (!allowEntry(account.equity, account.peakEquity ?? account.initialBalance,
+      account.tradeHistory.map(t => ({time: t.closedAt ?? 0, pnl: t.realizedPnl})), Date.now())) return;
+    const used = account.positions.reduce((sum,p) => sum + p.notionalValue, 0);
+    const risk = account.positions.reduce((sum,p) => sum + Math.max(0,
+      (p.type === "LONG" ? p.entryPrice - p.stopLoss : p.stopLoss - p.entryPrice) * p.sizeUnits), 0);
+    const budget = Math.min(account.equity * Math.min(0.005, riskFraction), account.equity * 0.01 - risk);
+    const free = account.balance - used;
+    if (budget <= 0 || free <= 0 || account.positions.length >= 2) return;
+    const entry = Number((signal.currentPrice * (1 + SLIPPAGE_RATE)).toFixed(2));
+    const distance = entry - signal.stopLoss;
+    if (distance <= 0) return;
+    const units = Math.floor(Math.min(budget / distance, free / (entry * (1 + TAKER_FEE_RATE))) * 10000) / 10000;
+    if (!units) return;
+    const pos = this.openPositionFromSignal(signal, units * distance * 100 / account.equity,
+      "MARKET", { trailingStopType: "STRUCTURAL_SWING", swingTrailingBars });
+    pos.entryBar = { timestamp: bar.timestamp, low: bar.low, high: bar.high };
+    pos.marginUsed = pos.notionalValue;
+    pos.currentPrice = signal.currentPrice;
+    pos.unrealizedPnl = Number(((signal.currentPrice - entry) * units).toFixed(2));
+    pos.unrealizedPnlPercent = 100 * (signal.currentPrice - entry) / entry;
+    this.recalculateEquity(false);
+    this.saveState();
+    return pos;
+  }
+
   /**
    * Updates all open positions against the latest real market price,
    * handles Structural Swing / Chandelier ATR stop ratcheting / breakeven ratcheting, and executes SL / TP exits.
    */
-  public updateMarketPrices(symbol: string, currentPrice: number, currentATR?: number): PaperPosition[] {
+  public updateMarketPrices(symbol: string, currentPrice: number, currentATR?: number, observedBars: Candle[] = []): PaperPosition[] {
     this.syncFromDisk();
     const closedPositions: PaperPosition[] = [];
     const normSymbol = symbol.replace("/", "");
@@ -290,9 +342,8 @@ export class PaperTradingWallet {
       }
 
       // Check Stop Loss hit
-      const isStopHit = pos.type === "LONG"
-        ? currentPrice <= pos.stopLoss
-        : currentPrice >= pos.stopLoss;
+      const isStopHit = crossedStop(observedBars, pos.openedAt, pos.entryBar, pos.type, pos.stopLoss) ||
+        (pos.type === "LONG" ? currentPrice <= pos.stopLoss : currentPrice >= pos.stopLoss);
 
       // Check Take Profit hit
       const isTakeProfitHit = pos.type === "LONG"
@@ -300,10 +351,13 @@ export class PaperTradingWallet {
         : currentPrice <= pos.takeProfit;
 
       if (isStopHit) {
-        const exitFee = Number((currentPrice * pos.sizeUnits * TAKER_FEE_RATE).toFixed(2));
+        const fill = pos.type === "LONG"
+          ? Math.min(currentPrice, pos.stopLoss) * (1 - SLIPPAGE_RATE)
+          : Math.max(currentPrice, pos.stopLoss) * (1 + SLIPPAGE_RATE);
+        const exitFee = Number((fill * pos.sizeUnits * TAKER_FEE_RATE).toFixed(2));
         pos.status = "CLOSED";
         pos.closedAt = Date.now();
-        pos.exitPrice = currentPrice;
+        pos.exitPrice = fill;
         pos.exitFee = exitFee;
 
         const isTrailing =
@@ -311,7 +365,7 @@ export class PaperTradingWallet {
           pos.breakevenMoved;
         pos.closeReason = isTrailing ? "TRAILING_STOP_HIT" : "STOP_LOSS_HIT";
 
-        const grossCashPnl = priceDiff * pos.sizeUnits;
+        const grossCashPnl = (pos.type === "LONG" ? fill - pos.entryPrice : pos.entryPrice - fill) * pos.sizeUnits;
         pos.realizedPnl = Number((grossCashPnl - (pos.openFee ?? 0) - exitFee).toFixed(2));
         pos.unrealizedPnl = 0;
         pos.unrealizedPnlPercent = 0;
@@ -466,6 +520,7 @@ export class PaperTradingWallet {
     }
     this.account.unrealizedPnl = Number(totalUnrealized.toFixed(2));
     this.account.equity = Number((this.account.balance + totalUnrealized).toFixed(2));
+    this.account.peakEquity = Math.max(this.account.initialBalance, this.account.peakEquity ?? 0, this.account.equity);
     if (save) {
       this.saveState();
     }

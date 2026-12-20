@@ -190,3 +190,11 @@ npm run qstash:setup -- --action=list
 The `/api/signal-model-d` endpoint is read-only by default. Passing `execute=true` (or the legacy
 `autoTrade=true`) runs the same cycle as the cron endpoint and is used only by the explicit
 "Run cycle" button in the Paper Trading tab.
+
+## Cross20 forward test
+
+The existing authenticated Model D job passes the same BTC, ETH and SOL 4h feeds to a separate paper wallet. The Redis key is `cryptopilot:shadow:cross20:v1` with its own lease. No additional scheduler or exchange keys are needed. Entries use a completed EMA20/50 upward crossover, a 20-minute entry window, 0.4% risk before costs, at most two positions, and a 20-bar trailing low. Cross20 only buys. Its balance is independent of Model D and V2-AD.
+
+Read `/api/paper/cross20` to see the last update, signals, positions, completed trades and the 90-day review date. The endpoint returns HTTP 503 before initialization, during storage failures or when the latest update is over 25 minutes old. UTC daily observations record the first equity for each strategy, number of successful updates and maximum gap in rounded minutes. Retries may raise the count. Compare returns relative to each strategy's first observation. Check for missing dates and delayed jobs before interpreting performance. A quiet account may simply be waiting for a crossover.
+
+Run `python3 scripts/history.py` and then `node_modules/.bin/vite-node scripts/compare.ts` with and without `--extra` to rebuild the historical portfolio reports. Run `node_modules/.bin/vite-node scripts/replay-breakout.ts` separately. The V2-AD replay substitutes in-memory storage and public historical bars for all external calls. Use a disposable project copy for the integration test suite because it manipulates local paper ledgers. Historical runner tests expect separate CSV files named like `BTCUSDT_4h_2021_present.csv` with a header. The six-column spot files are compatible once a timestamp,open,high,low,close,volume header is prepended.

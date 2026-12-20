@@ -1,3 +1,5 @@
+import { allowEntry } from "../paper/risk";
+import { crossedStop } from "../paper/observed-stop";
 import { Candle } from "../types";
 import { fetchBinanceKlines, fetchBinance24hrTicker } from "../data/binance";
 import { validateCandles } from "../data/market-feed";
@@ -232,7 +234,9 @@ export class BreakoutPaperService {
             latestCompleted,
             livePrice,
             { hh10: techLevels.hh10, ll10: techLevels.ll10 },
-            config
+            config,
+            crossedStop(candles, existingPosition.entryTimestamp, existingPosition.entryBar,
+              existingPosition.direction, existingPosition.stopPrice)
           );
 
           if (exitCheck && exitCheck.shouldExit) {
@@ -241,7 +245,7 @@ export class BreakoutPaperService {
             const exitNotional = existingPosition.units * exitPrice;
             const exitFee = exitNotional * config.feeRate;
             const exitSlippage =
-              existingPosition.units * Math.abs(exitPrice - (exitCheck.exitReason === "STOP_LOSS" ? existingPosition.stopPrice : latestCompleted.close));
+              existingPosition.units * Math.abs(exitPrice - (exitCheck.exitReason === "STOP_LOSS" ? existingPosition.stopPrice : livePrice));
 
             const totalFees = existingPosition.feesPaid + exitFee;
             const totalSlippage = existingPosition.slippagePaid + exitSlippage;
@@ -286,8 +290,8 @@ export class BreakoutPaperService {
             // Entry fee was already deducted from cash at entry and is included in realizedPnl via netPnl.
             account.cash += existingPosition.positionSizeDollar + grossPnl - exitFee;
             account.realizedPnl += netPnl;
-            account.fees += totalFees;
-            account.slippagePaid += totalSlippage;
+            account.fees += exitFee;
+            account.slippagePaid += exitSlippage;
             account.tradeHistory.push(closedTrade);
             closedTradesThisCycle.push(closedTrade);
 
@@ -307,7 +311,7 @@ export class BreakoutPaperService {
 
             // Execution Rule:
             // Breakout occurs on completed candle T.
-            // Entry is ONLY on next 4H candle T+1 OPEN.
+            // Entry is ONLY on next 4H candle T+1 at the observed price.
             // Check if candle T has not yet been traded, and we are currently on T+1
             const isNewSignalCandle = sig.breakoutTimestamp > lastProcessed;
             const isCandleTPlus1 =
@@ -319,8 +323,8 @@ export class BreakoutPaperService {
               now < sig.breakoutTimestamp + 2 * FOUR_HOURS_MS;
 
             if (isNewSignalCandle && isCandleTPlus1 && isWithinTPlus1Window) {
-              // Execute entry at T+1 OPEN with slippage
-              const rawEntryPrice = formingCandle.open;
+              // Execute entry at T+1 at the observed price with slippage
+              const rawEntryPrice = livePrice;
               const actualEntryPrice =
                 sig.direction === "LONG"
                   ? rawEntryPrice * (1 + config.slippageRate)
@@ -338,23 +342,28 @@ export class BreakoutPaperService {
                   (acc, p) => acc + p.positionSizeDollar + p.unrealizedPnl,
                   0
                 );
-              const riskDollar = currentEquity * (config.riskPerTradePercent / 100);
+              const riskDollar = currentEquity * (Math.min(config.riskPerTradePercent, 0.5) / 100);
               const units = riskDollar / stopDist;
               const positionSizeDollar = units * actualEntryPrice;
               const entryFee = positionSizeDollar * config.feeRate;
               const entrySlippage = units * Math.abs(actualEntryPrice - rawEntryPrice);
               const requiredCapital = positionSizeDollar + entryFee;
 
-              if (account.cash < requiredCapital) {
+              const allowed = allowEntry(currentEquity, account.stats.peakEquity,
+                account.tradeHistory.map(t => ({time: t.exitTimestamp, pnl: t.netPnl})), now);
+              const openRisk = account.positions.reduce((sum,p) => sum + p.riskDollar, 0);
+              if (!allowed || openRisk + riskDollar > currentEquity * 0.01 || account.positions.length >= 2 || account.cash < requiredCapital) {
                 console.warn(
-                  `[BreakoutPaper] Insufficient free cash to open ${symbol} position. Required: $${requiredCapital.toFixed(2)}, Available cash: $${account.cash.toFixed(2)}. Skipping entry.`
+                  `[BreakoutPaper] Exposure or cash limit prevents opening ${symbol} position. Required: $${requiredCapital.toFixed(2)}, Available cash: $${account.cash.toFixed(2)}. Skipping entry.`
                 );
               } else {
+                const mark = units * (livePrice - actualEntryPrice) * (sig.direction === "LONG" ? 1 : -1);
                 const newPosition: BreakoutPosition = {
                   id: `pos_${symbol}_${formingCandle.timestamp}`,
                   asset: symbol,
                   direction: sig.direction,
-                  entryTimestamp: formingCandle.timestamp,
+                  entryTimestamp: now,
+                  entryBar: { timestamp: formingCandle.timestamp, low: formingCandle.low, high: formingCandle.high },
                   entryPrice: actualEntryPrice,
                   stopPrice,
                   initialStopDistance: stopDist,
@@ -364,9 +373,9 @@ export class BreakoutPaperService {
                   feesPaid: entryFee,
                   slippagePaid: entrySlippage,
                   currentPrice: livePrice,
-                  unrealizedPnl: 0,
-                  unrealizedPnlPercent: 0,
-                  unrealizedR: 0,
+                  unrealizedPnl: mark,
+                  unrealizedPnlPercent: mark * 100 / positionSizeDollar,
+                  unrealizedR: mark / riskDollar,
                   highestPriceSinceEntry: actualEntryPrice,
                   lowestPriceSinceEntry: actualEntryPrice,
                   breakoutTimestamp: sig.breakoutTimestamp,

@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { BacktestView } from "@/components/backtest/BacktestView";
+import { Cross20View } from "@/components/paper/Cross20View";
 import { BreakoutPaperView } from "@/components/breakout-paper/BreakoutPaperView";
 import { Header } from "@/components/layout/Header";
 import { MLLabView } from "@/components/ml-lab/MLLabView";
@@ -15,7 +16,7 @@ import { WatchlistAsset } from "@/core/data/market-feed";
 import { Candle, MarketContextData, Timeframe, TradingSignal } from "@/core/types";
 
 export default function TerminalPage() {
-  const [activeTab, setActiveTab] = useState<"terminal" | "backtest" | "paper" | "breakout-paper" | "ml-lab">("terminal");
+  const [activeTab, setActiveTab] = useState<"terminal" | "backtest" | "paper" | "breakout-paper" | "cross20" | "ml-lab">("terminal");
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -23,6 +24,7 @@ export default function TerminalPage() {
     if (
       tabParam === "terminal" ||
       tabParam === "backtest" ||
+      tabParam === "cross20" ||
       tabParam === "paper" ||
       tabParam === "breakout-paper" ||
       tabParam === "ml-lab"
@@ -30,6 +32,9 @@ export default function TerminalPage() {
       setActiveTab(tabParam);
     }
   }, []);
+  const [ready, setReady] = useState(false);
+  useEffect(() => { setReady(true); }, []);
+  const monitorOnly = !ready || activeTab === "cross20";
   const [selectedSymbol, setSelectedSymbol] = useState("BTCUSDT");
   const [timeframe, setTimeframe] = useState<Timeframe>("1h");
   const [mobileSection, setMobileSection] = useState<"chart" | "watchlist" | "signal">("chart");
@@ -166,6 +171,7 @@ export default function TerminalPage() {
 
   // Real-time WebSocket streaming subscription for sub-second updates
   useEffect(() => {
+    if (monitorOnly) return;
     let ws: WebSocket | null = null;
     let isMounted = true;
 
@@ -206,7 +212,7 @@ export default function TerminalPage() {
         ws.close();
       }
     };
-  }, [selectedSymbol]);
+  }, [selectedSymbol, monitorOnly]);
 
   // 3. Fetch Signal & AI Thesis
   const fetchSignal = async (symbol: string) => {
@@ -230,9 +236,10 @@ export default function TerminalPage() {
   };
 
   useEffect(() => {
+    if (monitorOnly) return;
     fetchCandles(selectedSymbol, timeframe);
     fetchSignal(selectedSymbol);
-  }, [selectedSymbol, timeframe]);
+  }, [selectedSymbol, timeframe, monitorOnly]);
 
   const handleSelectSymbol = (symbol: string) => {
     setSelectedSymbol(symbol);
@@ -274,7 +281,12 @@ export default function TerminalPage() {
       {/* Top Global Header */}
       <Header
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={tab => {
+          const url = new URL(window.location.href);
+          url.searchParams.set("tab", tab);
+          window.history.replaceState(null, "", url);
+          setActiveTab(tab);
+        }}
         context={marketContext}
         onOpenSearch={() => setIsSearchOpen(true)}
       />
@@ -382,6 +394,7 @@ export default function TerminalPage() {
 
         {activeTab === "backtest" && <BacktestView initialSymbol={selectedSymbol} />}
 
+        {activeTab === "cross20" && <Cross20View watchlist={watchlist} marketTime={isWatchlistStale ? null : lastMarketUpdate} />}
         {activeTab === "paper" && <PaperTradingView />}
         {activeTab === "breakout-paper" && <BreakoutPaperView />}
         {activeTab === "ml-lab" && <MLLabView />}

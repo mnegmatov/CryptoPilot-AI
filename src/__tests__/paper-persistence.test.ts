@@ -122,7 +122,7 @@ describe("Paper Trading Persistence & State Rehydration Verification", () => {
     const savedTrade = acct2.tradeHistory[0];
     expect(savedTrade.id).toBe(pos.id);
     expect(savedTrade.closeReason).toBe("TRAILING_STOP_HIT");
-    expect(savedTrade.exitPrice).toBe(81900);
+    expect(savedTrade.exitPrice).toBeCloseTo(81900 * 0.9995, 6);
     expect(savedTrade.openFee).toBeDefined();
     expect(savedTrade.exitFee).toBeDefined();
     expect(savedTrade.realizedPnl).toBeGreaterThan(0);

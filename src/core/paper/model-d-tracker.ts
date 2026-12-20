@@ -135,13 +135,7 @@ export function processModelDAutoCycle(
   // 2. Compute 4H telemetry
   const telemetry = computeModelDTelemetry(symbol, candles4h);
 
-  // 3. Keep paper wallet trailing stops synchronized with the latest five closed 4H bars.
-  const closedBars = candles4h.slice(0, -1).slice(-5).map((c) => ({ low: c.low, high: c.high }));
-  const updatedTrailing = activeWallet.updateStructuralTrailingStop(symbol, closedBars);
-  const trailingUpdated = updatedTrailing.length > 0;
-
-  // 4. Update market prices with latest price and check for trailing stop / stop loss / TP exits
-  const closedPositions = activeWallet.updateMarketPrices(symbol, telemetry.currentPrice, telemetry.atr14);
+  const { closedPositions, trailingUpdated } = activeWallet.observeModelD(symbol, candles4h, telemetry.atr14);
 
   // 5. If autoTrade is enabled and signal is BUY (Model D is LONG-ONLY official baseline),
   // check if a position is already OPEN for this symbol
@@ -152,16 +146,8 @@ export function processModelDAutoCycle(
     (p) => p.asset.replace("/", "") === normSymbol && p.status === "OPEN"
   );
 
-  if (autoTrade && signal.stance === "BUY" && !hasOpenPosition) {
-    openedPosition = activeWallet.openPositionFromSignal(
-      signal,
-      1.0, // Fixed 1.0% institutional risk per Model D spec
-      "MARKET",
-      {
-        trailingStopType: "STRUCTURAL_SWING",
-        swingTrailingBars: 5,
-      }
-    );
+  if (autoTrade && signal.stance === "BUY" && !hasOpenPosition && !closedPositions.length) {
+    openedPosition = activeWallet.openModelD(signal, candles4h[candles4h.length - 1]);
   }
 
   const activePosition = activeWallet.getAccount().positions.find(

@@ -186,6 +186,8 @@ export interface BacktestSummary {
 }
 
 export interface PaperPosition {
+  lastObservedBar?: number;
+  entryBar?: { timestamp: number; low: number; high: number };
   id: string;
   signalId?: string;
   asset: string;
@@ -221,6 +223,7 @@ export interface PaperPosition {
 }
 
 export interface PaperAccount {
+  peakEquity?: number;
   balance: number;
   initialBalance: number;
   equity: number;

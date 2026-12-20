@@ -63,7 +63,7 @@ export function getPaperStoreBackend(): "redis" | "file" {
 const localFilePath = path.join(process.cwd(), "data", "paper_trading_state.json");
 let localLockPromise: Promise<void> = Promise.resolve();
 
-function createInitialAccount(): PersistentPaperAccount {
+export function createInitialAccount(): PersistentPaperAccount {
   return {
     balance: 10000,
     initialBalance: 10000,

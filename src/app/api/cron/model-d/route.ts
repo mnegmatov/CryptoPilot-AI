@@ -1,3 +1,5 @@
+import { updateShadow } from "@/core/paper/shadow";
+import type { Candle } from "@/core/types";
 import { NextRequest, NextResponse } from "next/server";
 import { getMarketCandles, getMarketContext } from "@/core/data/market-feed";
 import { PaperTradingService } from "@/core/paper/service";
@@ -31,6 +33,7 @@ async function handleModelDCron(request: NextRequest) {
   }
 
   const results: Record<string, any> = {};
+  const feeds: Record<string,Candle[]> = {};
   let hadLockContention = false;
 
   try {
@@ -55,6 +58,7 @@ async function handleModelDCron(request: NextRequest) {
           continue;
         }
 
+        feeds[symbol] = candles4h;
         const report = await PaperTradingService.executeModelDAutoCycle(
           symbol,
           candles4h,
@@ -107,7 +111,16 @@ async function handleModelDCron(request: NextRequest) {
     }
 
     const updatedAccount = await PaperTradingService.getAccount();
-    const status = hadLockContention ? 409 : 200;
+    let shadow = "incomplete";
+    if (MONITORED_SYMBOLS.every(symbol => feeds[symbol]?.length >= 205)) {
+      try {
+        shadow = await updateShadow(feeds, updatedAccount.equity);
+      } catch {
+        shadow = "failed";
+        logError("cron.cross20.failed", { requestId });
+      }
+    }
+    const status = hadLockContention ? 409 : Object.values(results).some(r => !r.success) || shadow === "failed" ? 503 : 200;
 
     logInfo("cron.model_d.completed", {
       requestId,
@@ -119,7 +132,8 @@ async function handleModelDCron(request: NextRequest) {
 
     return NextResponse.json(
       {
-        success: !hadLockContention,
+        success: status === 200,
+        shadow,
         timestamp: Date.now(),
         mode: process.env.UPSTASH_REDIS_REST_URL ? "upstash_redis" : "local_file_dev",
         authMethod: auth.method,

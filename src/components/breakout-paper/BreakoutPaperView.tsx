@@ -187,7 +187,7 @@ export const BreakoutPaperView: React.FC = () => {
               </span>
             </div>
             <p className="text-[11px] sm:text-xs text-[#7B849B] mt-0.5 font-mono leading-relaxed">
-              4H • BTC, ETH, SOL • Вход: T+1 OPEN • Stop: 2×ATR • Vol Ratio ≥ 1.2 • Кулдаун: 5 св.
+              4H • BTC, ETH, SOL • Вход: по текущей цене на T+1 • Stop: 2×ATR • Vol Ratio ≥ 1.2 • Кулдаун: 5 св.
             </p>
           </div>
         </div>
@@ -409,7 +409,7 @@ export const BreakoutPaperView: React.FC = () => {
                       <div className="bg-[#0B0E14] p-2 rounded-lg border border-[#1E2638]">
                         <span className="text-[10px] text-[#7B849B] block">Риск на сделку:</span>
                         <span className="font-semibold text-emerald-400 mt-0.5 block">
-                          ${pos.riskDollar.toFixed(0)} (1.0%)
+                          ${pos.riskDollar.toFixed(0)} (0.5%)
                         </span>
                       </div>
                     </div>
@@ -577,7 +577,7 @@ export const BreakoutPaperView: React.FC = () => {
                     <div className="flex items-center justify-between font-semibold">
                       <span className="text-emerald-400 flex items-center space-x-1">
                         <span>{pos.direction} ПОЗИЦИЯ</span>
-                        <span className="text-[9px] bg-emerald-500/20 px-1 py-0.2 rounded">1% Риск</span>
+                        <span className="text-[9px] bg-emerald-500/20 px-1 py-0.2 rounded">0.5% Риск</span>
                       </span>
                       <span className={pos.unrealizedPnl >= 0 ? "text-emerald-400" : "text-rose-400"}>
                         {pos.unrealizedPnl >= 0 ? "+" : ""}${pos.unrealizedPnl.toFixed(2)} ({pos.unrealizedR >= 0 ? "+" : ""}{pos.unrealizedR.toFixed(2)}R)
