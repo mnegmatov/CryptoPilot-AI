@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { AutoClock, distance, fmtPrice } from "./AutoClock";
 import { PaperAccount, TradingSignal } from "@/core/types";
 import { ModelDTelemetry } from "@/core/paper/model-d-tracker";
+import { adminFetch } from "@/lib/admin-fetch";
 
 interface ModelDApiResponse {
   success: boolean;
@@ -62,7 +63,8 @@ export const PaperTradingView: React.FC = () => {
   const runModelDCycle = async () => {
     setExecutingModelD(true);
     try {
-      const res = await fetch(`/api/signal-model-d?symbol=${selectedAsset}&execute=true`, {
+      const res = await adminFetch(`/api/signal-model-d?symbol=${selectedAsset}&execute=true`, {
+        method: "POST",
         cache: "no-store",
         headers: { "Cache-Control": "no-cache" },
       });
@@ -114,7 +116,7 @@ export const PaperTradingView: React.FC = () => {
 
   const handleClosePosition = async (positionId: string) => {
     try {
-      const res = await fetch("/api/paper", {
+      const res = await adminFetch("/api/paper", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "CLOSE", positionId }),
@@ -135,7 +137,7 @@ export const PaperTradingView: React.FC = () => {
     if (!modelDData?.signal) return;
     setDeployingModelD(true);
     try {
-      const res = await fetch("/api/paper", {
+      const res = await adminFetch("/api/paper", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -166,7 +168,7 @@ export const PaperTradingView: React.FC = () => {
       return;
     }
     try {
-      const res = await fetch("/api/paper", {
+      const res = await adminFetch("/api/paper", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "RESET", initialBalance: 10000 }),

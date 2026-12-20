@@ -17,6 +17,7 @@ import {
 
 export const BREAKOUT_UNIVERSE = ["BTCUSDT", "ETHUSDT", "SOLUSDT"] as const;
 const FOUR_HOURS_MS = 4 * 3600 * 1000;
+const BREAKOUT_ENTRY_WINDOW_MS = 60 * 60 * 1000;
 
 export class BreakoutPaperService {
   /**
@@ -258,8 +259,10 @@ export class BreakoutPaperService {
             }
             const netPnl = grossPnl - totalFees;
             const rMultiple = existingPosition.riskDollar > 0 ? netPnl / existingPosition.riskDollar : 0;
-            const holdingDurationHours =
-              Math.max(1, (now - existingPosition.entryTimestamp) / (3600 * 1000));
+            const holdingDurationHours = Math.max(
+              0.01,
+              Number(((now - existingPosition.entryTimestamp) / (3600 * 1000)).toFixed(2))
+            );
 
             const closedTrade: BreakoutClosedTrade = {
               id: `trade_${symbol}_${existingPosition.entryTimestamp}`,
@@ -317,10 +320,10 @@ export class BreakoutPaperService {
             const isCandleTPlus1 =
               formingCandle !== null && formingCandle.timestamp === sig.breakoutTimestamp + FOUR_HOURS_MS;
 
-            // Check timing: must be within candle T+1 window (not T+2 or later)
+            // Check timing: must be within the initial 60-minute entry window of candle T+1
             const isWithinTPlus1Window =
               now >= sig.breakoutTimestamp + FOUR_HOURS_MS &&
-              now < sig.breakoutTimestamp + 2 * FOUR_HOURS_MS;
+              now < sig.breakoutTimestamp + FOUR_HOURS_MS + BREAKOUT_ENTRY_WINDOW_MS;
 
             if (isNewSignalCandle && isCandleTPlus1 && isWithinTPlus1Window) {
               // Execute entry at T+1 at the observed price with slippage
@@ -348,6 +351,10 @@ export class BreakoutPaperService {
               const entryFee = positionSizeDollar * config.feeRate;
               const entrySlippage = units * Math.abs(actualEntryPrice - rawEntryPrice);
               const requiredCapital = positionSizeDollar + entryFee;
+
+              // Mark this breakout candle processed before risk/exposure checks so rejected
+              // entries are not retried repeatedly at stale prices later in the window.
+              account.lastProcessedCandles[symbol] = sig.breakoutTimestamp;
 
               const allowed = allowEntry(currentEquity, account.stats.peakEquity,
                 account.tradeHistory.map(t => ({time: t.exitTimestamp, pnl: t.netPnl})), now);
@@ -391,7 +398,6 @@ export class BreakoutPaperService {
                 account.slippagePaid += entrySlippage;
                 account.positions.push(newPosition);
                 openedPositionsThisCycle.push(newPosition);
-                account.lastProcessedCandles[symbol] = sig.breakoutTimestamp;
 
                 sig.status = "EXECUTED";
                 state = "POSITION OPEN";

@@ -4,6 +4,7 @@ import { BreakoutPaperService } from "@/core/breakout-paper/service";
 import { getRequestId, logInfo, logWarn } from "@/core/observability/logger";
 import { isLockContentionError } from "@/core/storage/redis-lock";
 import { rateLimit } from "@/core/http/rate-limit";
+import { verifyAdminAuthorization } from "@/core/security/admin-auth";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -44,6 +45,15 @@ export async function POST(request: NextRequest) {
 
   const requestId = getRequestId(request);
   const startedAt = Date.now();
+
+  const auth = verifyAdminAuthorization(request);
+  if (!auth.authorized) {
+    logWarn("breakout.unauthorized", { requestId });
+    return NextResponse.json(
+      { success: false, error: auth.reason || "Unauthorized: Admin secret required for state-changing bot operations" },
+      { status: 401 }
+    );
+  }
 
   let body: unknown;
   try {

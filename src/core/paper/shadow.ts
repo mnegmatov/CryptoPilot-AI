@@ -33,7 +33,7 @@ export function replayCross(account: ShadowAccount, feeds: Record<string,Candle[
     const cross = fast.at(-2)! <= slow.at(-2)! && fast.at(-1)! > slow.at(-1)!;
     account.signals[asset] = cross ? "SKIPPED" : "WAIT";
     if (!cross || closedPositions.length || account.positions.some(p=>p.asset === asset) ||
-        now-current.timestamp > 20*60000) continue;
+        now-current.timestamp > 45*60000) continue;
     const signal = generateModelDSignalFrom4hCandles(asset,bars);
     const price = current.close * 1.0005;
     const pos = wallet.openModelD({...signal, asset, stance:"BUY", type:"LONG",

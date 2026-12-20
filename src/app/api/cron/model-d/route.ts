@@ -112,9 +112,15 @@ async function handleModelDCron(request: NextRequest) {
 
     const updatedAccount = await PaperTradingService.getAccount();
     let shadow = "incomplete";
-    if (MONITORED_SYMBOLS.every(symbol => feeds[symbol]?.length >= 205)) {
+    const validFeeds = Object.fromEntries(
+      Object.entries(feeds).filter(([, bars]) => bars.length >= 205)
+    );
+    if (Object.keys(validFeeds).length > 0) {
       try {
-        shadow = await updateShadow(feeds, updatedAccount.equity);
+        shadow = await updateShadow(validFeeds, updatedAccount.equity);
+        if (shadow === "updated" && Object.keys(validFeeds).length < MONITORED_SYMBOLS.length) {
+          shadow = "partial";
+        }
       } catch {
         shadow = "failed";
         logError("cron.cross20.failed", { requestId });

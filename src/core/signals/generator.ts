@@ -980,7 +980,9 @@ export function generateModelDTradingSignal(
     if (isMacroBull && isTrendBull && prevLow > indicators.ema20) {
       invalidationConditions.push(`Ожидание отката цены к 4H EMA20 ($${indicators.ema20.toFixed(2)})`);
     }
-    if (isMacroBear && isTrendBear && prevHigh < indicators.ema20) {
+    if (isMacroBear && isTrendBear && options.enableShorts === false) {
+      invalidationConditions.push("Модель работает в режиме Long-only (шорты отключены)");
+    } else if (isMacroBear && isTrendBear && prevHigh < indicators.ema20) {
       invalidationConditions.push(`Ожидание отката цены вверх к 4H EMA20 ($${indicators.ema20.toFixed(2)})`);
     }
   }
@@ -1111,7 +1113,8 @@ export function generateModelDTradingSignal(
 export function generateModelDSignalFrom4hCandles(
   asset: string,
   candles4h: Candle[],
-  context?: MarketContextData
+  context?: MarketContextData,
+  options?: { enableShorts?: boolean }
 ): TradingSignal {
   if (candles4h.length < 51) {
     throw new Error("Model D requires at least 51 4H candles (one forming plus 50 closed)");
@@ -1137,7 +1140,7 @@ export function generateModelDSignalFrom4hCandles(
 
   const signal = generateModelDTradingSignal(asset, indicators, structure, defaultContext, {
     strategyVersion: "MODEL_D",
-    enableShorts: true,
+    enableShorts: options?.enableShorts ?? false,
     modelDOptions: {
       signalBar,
       currentBar: signalBar,

@@ -5,6 +5,7 @@ import { ApiErrorResponse } from "@/core/types";
 import { getRequestId, logError, logInfo, logWarn } from "@/core/observability/logger";
 import { isLockContentionError } from "@/core/storage/redis-lock";
 import { rateLimit } from "@/core/http/rate-limit";
+import { verifyAdminAuthorization } from "@/core/security/admin-auth";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -33,7 +34,7 @@ function buildModelDExplanation(signal: any, telemetry: any) {
   };
 }
 
-export async function GET(request: NextRequest) {
+async function handleModelDSignal(request: NextRequest) {
   const limited = rateLimit(request, "model-d", 40, 60_000);
   if (limited) return limited;
 
@@ -43,6 +44,20 @@ export async function GET(request: NextRequest) {
   const symbol = (searchParams.get("symbol") || "BTCUSDT").toUpperCase();
   const execute =
     searchParams.get("execute") === "true" || searchParams.get("autoTrade") === "true";
+
+  if (execute) {
+    const auth = verifyAdminAuthorization(request);
+    if (!auth.authorized) {
+      logWarn("model_d.manual_execution.unauthorized", { requestId, symbol });
+      const errorPayload: ApiErrorResponse = {
+        success: false,
+        error: auth.reason || "Unauthorized: Admin secret required for state-changing bot operations",
+        code: "UNAUTHORIZED",
+        timestamp: Date.now(),
+      };
+      return NextResponse.json(errorPayload, { status: 401, headers: NO_CACHE_HEADERS });
+    }
+  }
 
   try {
     const [candles4h, context] = await Promise.all([
@@ -160,4 +175,12 @@ export async function GET(request: NextRequest) {
       headers: NO_CACHE_HEADERS,
     });
   }
+}
+
+export async function GET(request: NextRequest) {
+  return handleModelDSignal(request);
+}
+
+export async function POST(request: NextRequest) {
+  return handleModelDSignal(request);
 }

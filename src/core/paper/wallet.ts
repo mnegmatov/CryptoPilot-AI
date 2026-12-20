@@ -360,8 +360,11 @@ export class PaperTradingWallet {
         pos.exitPrice = fill;
         pos.exitFee = exitFee;
 
+        const stopImproved = pos.type === "LONG"
+          ? pos.stopLoss > (pos.initialStopLoss ?? 0)
+          : pos.stopLoss < (pos.initialStopLoss ?? Infinity);
         const isTrailing =
-          (pos.trailingStopPrice !== undefined && pos.stopLoss > (pos.initialStopLoss ?? 0)) ||
+          (pos.trailingStopPrice !== undefined && stopImproved) ||
           pos.breakevenMoved;
         pos.closeReason = isTrailing ? "TRAILING_STOP_HIT" : "STOP_LOSS_HIT";
 

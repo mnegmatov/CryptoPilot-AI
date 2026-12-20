@@ -5,6 +5,7 @@ import { ApiErrorResponse, TradingSignal } from "@/core/types";
 import { getRequestId, logInfo, logWarn } from "@/core/observability/logger";
 import { isLockContentionError } from "@/core/storage/redis-lock";
 import { rateLimit } from "@/core/http/rate-limit";
+import { verifyAdminAuthorization } from "@/core/security/admin-auth";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -140,6 +141,18 @@ export async function POST(request: NextRequest) {
 
   const requestId = getRequestId(request);
   const startedAt = Date.now();
+
+  const auth = verifyAdminAuthorization(request);
+  if (!auth.authorized) {
+    logWarn("paper.unauthorized", { requestId });
+    const payload: ApiErrorResponse = {
+      success: false,
+      error: auth.reason || "Unauthorized: Admin secret required for state-changing bot operations",
+      code: "UNAUTHORIZED",
+      timestamp: Date.now(),
+    };
+    return NextResponse.json(payload, { status: 401, headers: NO_CACHE_HEADERS });
+  }
 
   let body: unknown;
   try {

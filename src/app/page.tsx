@@ -12,6 +12,7 @@ import { LiveCandleTick, TradingViewChart } from "@/components/terminal/TradingV
 import { Watchlist } from "@/components/terminal/Watchlist";
 import { WatchlistAsset } from "@/core/data/market-feed";
 import { Candle, MarketContextData, Timeframe, TradingSignal } from "@/core/types";
+import { adminFetch } from "@/lib/admin-fetch";
 
 type StanceMap = Record<string, "BUY" | "SHORT" | "WAIT" | "AVOID">;
 
@@ -289,7 +290,7 @@ export default function TerminalPage() {
     if (!signal) return;
 
     try {
-      const res = await fetch("/api/paper", {
+      const res = await adminFetch("/api/paper", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

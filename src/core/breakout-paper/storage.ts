@@ -512,6 +512,12 @@ export class BreakoutStorageService {
     try {
       const fresh = createInitialBreakoutAccount();
       await this.saveAccount(fresh, lease);
+      const redis = getBreakoutRedisClient();
+      if (redis) {
+        await redis.del(BREAKOUT_SNAPSHOTS_KEY);
+      } else if (fs.existsSync(localSnapshotsPath)) {
+        fs.unlinkSync(localSnapshotsPath);
+      }
       return fresh;
     } finally {
       await lease.release();

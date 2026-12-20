@@ -13,6 +13,7 @@ import {
   BreakoutTelemetry,
 } from "@/core/breakout-paper/types";
 import { BreakoutEquityChart } from "./BreakoutEquityChart";
+import { adminFetch } from "@/lib/admin-fetch";
 
 export const BreakoutPaperView: React.FC = () => {
   const [account, setAccount] = useState<BreakoutAccount | null>(null);
@@ -45,7 +46,7 @@ export const BreakoutPaperView: React.FC = () => {
   const handleRunCycle = async () => {
     setTriggeringCycle(true);
     try {
-      const res = await fetch("/api/breakout", {
+      const res = await adminFetch("/api/breakout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "cycle" }),
@@ -88,7 +89,7 @@ export const BreakoutPaperView: React.FC = () => {
     }
     setResetting(true);
     try {
-      const res = await fetch("/api/breakout", {
+      const res = await adminFetch("/api/breakout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "reset" }),
@@ -96,6 +97,7 @@ export const BreakoutPaperView: React.FC = () => {
       const data = await res.json();
       if (data.success && data.account) {
         setAccount(data.account);
+        setSnapshots([]);
         setTelemetries({});
         toast.success("Демо-счёт сброшен до $10,000");
       } else {

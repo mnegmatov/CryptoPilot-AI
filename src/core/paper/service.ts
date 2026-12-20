@@ -3,6 +3,7 @@ import { generateModelDSignalFrom4hCandles } from "../signals/generator";
 import { computeModelDTelemetry, ModelDTelemetry } from "./model-d-tracker";
 import { getPaperAccount, mutatePaperAccount, PersistentPaperAccount } from "./storage";
 import { PaperTradingWallet } from "./wallet";
+import { allowEntry } from "./risk";
 
 export interface ModelDExecutionCycleReport {
   symbol: string;
@@ -42,6 +43,20 @@ export class PaperTradingService {
     }
   ): Promise<{ position: PaperPosition; account: PersistentPaperAccount }> {
     const { result, account } = await mutatePaperAccount((acc) => {
+      if (acc.positions.filter((p) => p.status === "OPEN").length >= 2) {
+        throw new Error("Maximum open positions limit reached (2)");
+      }
+      const allowed = allowEntry(
+        acc.equity,
+        acc.peakEquity ?? acc.initialBalance,
+        acc.tradeHistory.map((t) => ({ time: t.closedAt ?? 0, pnl: t.realizedPnl })),
+        Date.now()
+      );
+      if (!allowed) {
+        throw new Error(
+          "Risk guard active: new entries temporarily blocked due to drawdown or realized loss limits"
+        );
+      }
       const wallet = new PaperTradingWallet(acc, false);
       const position = wallet.openPositionFromSignal(signal, riskPercentage, orderType, trailingOptions);
       return { result: position, modified: true };
