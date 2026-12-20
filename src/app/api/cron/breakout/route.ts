@@ -1,24 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { BreakoutPaperService } from "@/core/breakout-paper/service";
 import { verifyCronAuthorization } from "@/core/security/cron-auth";
+import { getRequestId, logError, logInfo, logWarn } from "@/core/observability/logger";
+import { isLockContentionError } from "@/core/storage/redis-lock";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 /**
- * Dedicated Protected Cron Endpoint for Model Breakout V2-AD Paper Trading execution.
- * Evaluates real Binance 4H public market data, manages stop losses & channel exits,
- * and enters positions on completed 4H candle breakouts at T+1 OPEN.
- * Zero connection to Model D or real-money trading.
- *
- * Supports execution via:
- * - Upstash QStash (GET / POST with Upstash-Forward-Authorization or Upstash-Signature)
- * - cron-job.org / external cron (GET / POST with Authorization: Bearer <CRON_SECRET>)
- * - GitHub Actions (GET with Authorization: Bearer <CRON_SECRET>)
+ * Protected execution endpoint for Model Breakout V2-AD paper trading.
+ * Evaluates completed 4H candles and enters on T+1 open. The execution cycle
+ * is idempotent per breakout candle and guarded by a renewable Redis lease.
  */
 async function handleBreakoutCron(request: NextRequest) {
+  const requestId = getRequestId(request);
+  const startedAt = Date.now();
   const auth = await verifyCronAuthorization(request);
   if (!auth.authorized) {
+    logWarn("cron.breakout.unauthorized", { requestId });
     return NextResponse.json(
       { success: false, error: auth.reason || "Unauthorized" },
       { status: 401 }
@@ -27,6 +26,15 @@ async function handleBreakoutCron(request: NextRequest) {
 
   try {
     const report = await BreakoutPaperService.executeCycle();
+
+    logInfo("cron.breakout.completed", {
+      requestId,
+      authMethod: auth.method,
+      skipped: Boolean(report.skipped),
+      opened: report.openedPositionsThisCycle.length,
+      closed: report.closedTradesThisCycle.length,
+      durationMs: Date.now() - startedAt,
+    });
 
     return NextResponse.json({
       success: true,
@@ -82,7 +90,23 @@ async function handleBreakoutCron(request: NextRequest) {
       ),
     });
   } catch (error: any) {
-    console.error("[Breakout Cron] Execution error:", error);
+    if (isLockContentionError(error)) {
+      logWarn("cron.breakout.locked", { requestId, durationMs: Date.now() - startedAt });
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Another Breakout cycle is currently running. Please retry shortly.",
+          model: "Breakout V2-AD",
+        },
+        { status: 409 }
+      );
+    }
+
+    logError("cron.breakout.failed", {
+      requestId,
+      error: error?.message || String(error),
+      durationMs: Date.now() - startedAt,
+    });
     return NextResponse.json(
       {
         success: false,

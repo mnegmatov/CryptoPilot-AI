@@ -28,7 +28,7 @@ export default function MLLabPage() {
   }, []);
 
   const handleTabChange = (
-    tab: "terminal" | "backtest" | "paper" | "breakout-paper" | "ml-lab"
+    tab: "terminal" | "backtest" | "paper" | "breakout-paper" | "cross20" | "ml-lab"
   ) => {
     if (tab === "ml-lab") return;
     router.push(tab === "terminal" ? "/" : `/?tab=${tab}`);

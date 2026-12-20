@@ -4,7 +4,6 @@ import { MarketContextData, MarketStructure, TechnicalIndicators } from "../core
 
 describe("Strategy V3 — Regime-Aware Trend Following", () => {
   const mockBullishIndicators: TechnicalIndicators = {
-    asset: "BTCUSDT",
     currentPrice: 65000,
     ema20: 64500,
     ema50: 63800,

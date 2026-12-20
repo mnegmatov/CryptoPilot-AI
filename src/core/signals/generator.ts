@@ -29,6 +29,7 @@ export interface SignalGeneratorOptions {
   modelDOptions?: {
     prevBar?: { open: number; high: number; low: number; close: number };
     currentBar?: { open: number; high: number; low: number; close: number };
+    signalBar?: { open: number; high: number; low: number; close: number };
     recent5ClosedCandles?: Array<{ low: number; high: number }>;
   };
 }
@@ -946,28 +947,34 @@ export function generateModelDTradingSignal(
   const isTrendBull = indicators.ema20 > indicators.ema50;
   const isTrendBear = indicators.ema20 < indicators.ema50;
 
-  // Bar checks (uses prevBar if passed in options, else currentBar or structure)
-  const prevLow = options.modelDOptions?.prevBar?.low ?? options.modelDOptions?.currentBar?.low ?? structure.swingLow;
-  const prevHigh = options.modelDOptions?.prevBar?.high ?? options.modelDOptions?.currentBar?.high ?? structure.swingHigh;
+  // Bar checks. `signalBar` is the completed bar used by the frozen Model D
+  // research baseline: the pullback and the close are evaluated on the SAME
+  // closed candle. The prevBar/currentBar fallback is retained for callers
+  // that supply explicit indicator snapshots.
+  const signalBar = options.modelDOptions?.signalBar;
+  const prevLow = signalBar?.low ?? options.modelDOptions?.prevBar?.low ?? options.modelDOptions?.currentBar?.low ?? structure.swingLow;
+  const prevHigh = signalBar?.high ?? options.modelDOptions?.prevBar?.high ?? options.modelDOptions?.currentBar?.high ?? structure.swingHigh;
+  const signalClose = signalBar?.close ?? currentPrice;
 
-  const pullbackBounceLong = isMacroBull && isTrendBull && prevLow <= indicators.ema20 && currentPrice > indicators.ema20;
-  const pullbackBounceShort = (options.enableShorts ?? true) && isMacroBear && isTrendBear && prevHigh >= indicators.ema20 && currentPrice < indicators.ema20;
+  const pullbackBounceLong = isMacroBull && isTrendBull && prevLow <= indicators.ema20 && signalClose > indicators.ema20;
+  const pullbackBounceShort = (options.enableShorts ?? true) && isMacroBear && isTrendBear && prevHigh >= indicators.ema20 && signalClose < indicators.ema20;
 
   let stance: MarketStance = "WAIT";
   let setupType: "LONG" | "SHORT" | "NONE" = "NONE";
-  let confidenceScore = 35;
+  // Rule score only. Separation is normalized by current volatility.
+  const trendScore = Math.round(100 * Math.min(1, Math.abs(indicators.ema20 - indicators.ema50) / (2 * atr)));
+  let confidenceScore = 0;
 
   if (pullbackBounceLong) {
     stance = "BUY";
     setupType = "LONG";
-    confidenceScore = 88;
+    confidenceScore = trendScore;
   } else if (pullbackBounceShort) {
     stance = "SHORT";
     setupType = "SHORT";
-    confidenceScore = 85;
+    confidenceScore = trendScore;
   } else {
     stance = "WAIT";
-    confidenceScore = 40;
     if (!isMacroBull && !isMacroBear) invalidationConditions.push("4H цена не определилась относительно 4H EMA200");
     if (!isTrendBull && !isTrendBear) invalidationConditions.push("4H EMA20 и EMA50 не показывают направленного тренда");
     if (isMacroBull && isTrendBull && prevLow > indicators.ema20) {
@@ -1088,7 +1095,7 @@ export function generateModelDTradingSignal(
     takeProfitTargets,
     riskRewardRatio: 3.0,
     confidenceScore,
-    recommendedRiskPercent: 1.0, // Fixed 1.0% per trade as validated in 6-year audit
+    recommendedRiskPercent: 0.5,
     invalidationConditions,
     technicalSummary: indicators,
     marketStructure: structure,
@@ -1106,12 +1113,16 @@ export function generateModelDSignalFrom4hCandles(
   candles4h: Candle[],
   context?: MarketContextData
 ): TradingSignal {
-  if (candles4h.length < 50) {
-    throw new Error("Model D requires at least 50 4H candles");
+  if (candles4h.length < 51) {
+    throw new Error("Model D requires at least 51 4H candles (one forming plus 50 closed)");
   }
 
-  const indicators = extractTechnicalIndicators(candles4h);
-  const structure = analyzeMarketStructure(candles4h);
+  // Binance returns the active, still-forming kline last. The frozen Model D
+  // baseline decides on the last COMPLETED bar (T-1) and fills at the next
+  // available price (T). Indicators must therefore exclude the forming bar.
+  const closedCandles = candles4h.slice(0, -1);
+  const indicators = extractTechnicalIndicators(closedCandles);
+  const structure = analyzeMarketStructure(closedCandles);
 
   const defaultContext: MarketContextData = context || {
     fearGreedIndex: null,
@@ -1120,19 +1131,73 @@ export function generateModelDSignalFrom4hCandles(
     marketRegime: indicators.currentPrice > indicators.ema200 ? "TRENDING_BULL" : "TRENDING_BEAR",
   };
 
-  const n = candles4h.length;
-  const currentBar = candles4h[n - 1];
-  const prevBar = candles4h[n - 2];
-  const recent5 = candles4h.slice(-6, -1).map((b) => ({ low: b.low, high: b.high }));
+  const signalBar = closedCandles[closedCandles.length - 1];
+  const prevBar = closedCandles[closedCandles.length - 2];
+  const recent5 = closedCandles.slice(-5).map((b) => ({ low: b.low, high: b.high }));
 
-  return generateModelDTradingSignal(asset, indicators, structure, defaultContext, {
+  const signal = generateModelDTradingSignal(asset, indicators, structure, defaultContext, {
     strategyVersion: "MODEL_D",
     enableShorts: true,
     modelDOptions: {
-      currentBar,
+      signalBar,
+      currentBar: signalBar,
       prevBar,
       recent5ClosedCandles: recent5,
     },
   });
+
+  const livePrice = candles4h[candles4h.length - 1]?.close ?? signalBar.close;
+  if (!Number.isFinite(livePrice) || livePrice <= 0) {
+    return signal;
+  }
+
+  const atr = indicators.atr14;
+  signal.currentPrice = livePrice;
+
+  if (signal.stance === "BUY") {
+    const stopLoss = Number(Math.max(livePrice - 2.5 * atr, livePrice * 0.94).toFixed(2));
+    const riskAmount = Math.abs(livePrice - stopLoss);
+    signal.entryRange = {
+      min: Number((livePrice - atr * 0.2).toFixed(2)),
+      max: Number((livePrice + atr * 0.1).toFixed(2)),
+      ideal: livePrice,
+    };
+    signal.stopLoss = stopLoss;
+    signal.stopLossPercentage = Number(((riskAmount / livePrice) * 100).toFixed(2));
+    signal.takeProfitTargets = signal.takeProfitTargets.map((target, index) => {
+      const rMultiple = index === 0 ? 3.0 : 6.0;
+      return {
+        ...target,
+        price: Number((livePrice + riskAmount * rMultiple).toFixed(2)),
+        percentage: Number(((riskAmount * rMultiple / livePrice) * 100).toFixed(2)),
+      };
+    });
+  } else if (signal.stance === "SHORT") {
+    const stopLoss = Number(Math.min(livePrice + 2.5 * atr, livePrice * 1.06).toFixed(2));
+    const riskAmount = Math.abs(stopLoss - livePrice);
+    signal.entryRange = {
+      min: Number((livePrice - atr * 0.1).toFixed(2)),
+      max: Number((livePrice + atr * 0.2).toFixed(2)),
+      ideal: livePrice,
+    };
+    signal.stopLoss = stopLoss;
+    signal.stopLossPercentage = Number(((riskAmount / livePrice) * 100).toFixed(2));
+    signal.takeProfitTargets = signal.takeProfitTargets.map((target, index) => {
+      const rMultiple = index === 0 ? 3.0 : 6.0;
+      return {
+        ...target,
+        price: Number((livePrice - riskAmount * rMultiple).toFixed(2)),
+        percentage: Number(((riskAmount * rMultiple / livePrice) * 100).toFixed(2)),
+      };
+    });
+  } else {
+    signal.entryRange = {
+      min: Number((livePrice - atr * 0.2).toFixed(2)),
+      max: Number((livePrice + atr * 0.2).toFixed(2)),
+      ideal: livePrice,
+    };
+  }
+
+  return signal;
 }
 

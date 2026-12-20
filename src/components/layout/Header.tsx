@@ -5,8 +5,8 @@ import { Activity, BarChart3, Bot, Brain, Compass, Search, ShieldCheck, Terminal
 import { MarketContextData } from "@/core/types";
 
 interface HeaderProps {
-  activeTab: "terminal" | "backtest" | "paper" | "breakout-paper" | "ml-lab";
-  setActiveTab: (tab: "terminal" | "backtest" | "paper" | "breakout-paper" | "ml-lab") => void;
+  activeTab: "terminal" | "backtest" | "paper" | "breakout-paper" | "cross20" | "ml-lab";
+  setActiveTab: (tab: "terminal" | "backtest" | "paper" | "breakout-paper" | "cross20" | "ml-lab") => void;
   context: MarketContextData | null;
   onOpenSearch: () => void;
 }
@@ -40,7 +40,7 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Live Macro Sentiment Pills (Compact, xl+ only) */}
           {context && (
-            <div className="hidden xl:flex items-center space-x-2 border-l border-[#1E2638] pl-3 text-[11px] font-mono">
+            <div className="hidden 2xl:flex items-center space-x-2 border-l border-[#1E2638] pl-3 text-[11px] font-mono">
               <div className="flex items-center space-x-1.5 bg-[#141A29] px-2 py-0.5 rounded border border-[#1E2638]">
                 <Activity className="h-3 w-3 text-amber-400" />
                 <span className="text-[#7B849B]">F&G:</span>
@@ -79,7 +79,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* Desktop Navigation Tabs & Search (>= md screens) */}
-        <div className="hidden md:flex items-center space-x-2">
+        <div className="hidden md:flex items-center space-x-2 max-lg:!hidden">
           <div className="flex bg-[#141A29] p-0.5 rounded-md border border-[#1E2638] shrink-0">
             <button
               onClick={() => setActiveTab("terminal")}
@@ -91,6 +91,17 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <Terminal className="h-3.5 w-3.5 shrink-0" />
               <span>Терминал</span>
+            </button>
+            <button
+              onClick={() => setActiveTab("cross20")}
+              className={`flex items-center space-x-1.5 px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap transition-all ${
+                activeTab === "cross20"
+                  ? "bg-emerald-500 text-slate-950 font-bold shadow-sm"
+                  : "text-[#7B849B] hover:text-emerald-400 hover:bg-[#1E2638]/50"
+              }`}
+            >
+              <Activity className="h-3.5 w-3.5 shrink-0" />
+              <span>Cross20</span>
             </button>
             <button
               onClick={() => setActiveTab("breakout-paper")}
@@ -151,7 +162,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* Mobile Header Actions (< md screens) */}
-        <div className="flex md:hidden items-center space-x-2 shrink-0">
+        <div className="flex md:hidden max-lg:!flex items-center space-x-2 shrink-0">
           {/* Mobile Search Button (Min 44px touch target) */}
           <button
             onClick={onOpenSearch}
@@ -164,7 +175,7 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Mobile Horizontal Scroll Navigation Bar (< md screens) */}
-      <div className="flex md:hidden overflow-x-auto no-scrollbar scroll-smooth items-center gap-2 px-3 py-1.5 bg-[#080B10] border-t border-[#1E2638]/60 w-full min-w-0">
+      <div className="flex md:hidden max-lg:!flex overflow-x-auto no-scrollbar scroll-smooth items-center gap-2 px-3 py-1.5 bg-[#080B10] border-t border-[#1E2638]/60 w-full min-w-0">
         <button
           onClick={() => setActiveTab("terminal")}
           className={`min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-semibold font-mono flex items-center space-x-2 shrink-0 transition-all active:scale-[0.98] ${
@@ -177,6 +188,17 @@ export const Header: React.FC<HeaderProps> = ({
           <span>Терминал</span>
         </button>
 
+        <button
+          onClick={() => setActiveTab("cross20")}
+          className={`min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-semibold font-mono flex items-center space-x-2 shrink-0 transition-all active:scale-[0.98] ${
+            activeTab === "cross20"
+              ? "bg-emerald-500 text-slate-950 font-bold shadow-md shadow-emerald-500/25"
+              : "bg-[#141A29] text-[#7B849B] hover:text-emerald-400 border border-[#1E2638]"
+          }`}
+        >
+          <Activity className="h-4 w-4 shrink-0" />
+          <span>Cross20</span>
+        </button>
         <button
           onClick={() => setActiveTab("breakout-paper")}
           className={`min-h-[44px] px-3.5 py-2 rounded-lg text-xs font-semibold font-mono flex items-center space-x-2 shrink-0 transition-all active:scale-[0.98] ${

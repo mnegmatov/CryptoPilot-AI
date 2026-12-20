@@ -182,7 +182,7 @@ describe("Phase 3 Analytics: Stress Testing & Sensitivity (T014 & T015)", () => 
     },
   };
 
-  it("evaluates transaction cost sensitivity across 3 tiers (0.10%, 0.175%, 0.30%)", () => {
+  it("evaluates transaction cost sensitivity across 3 tiers (0.20%, 0.35%, 0.60%)", () => {
     const candles = generateMockCandleSeries(350, 20000, 30, 250);
     const stress = runCostSensitivityMatrix(candles, mockConfig, "IN_SAMPLE");
 
@@ -191,9 +191,9 @@ describe("Phase 3 Analytics: Stress Testing & Sensitivity (T014 & T015)", () => 
     expect(stress.tiers[1].tierName).toBe("ADVERSE");
     expect(stress.tiers[2].tierName).toBe("SEVERE");
 
-    // Friction strictly increases: severe round-trip is 0.30% vs baseline 0.10%
-    expect(stress.tiers[2].roundTripPercent).toBe(0.3);
-    expect(stress.tiers[0].roundTripPercent).toBe(0.1);
+    // Friction strictly increases: severe round-trip is 0.60% vs baseline 0.20%
+    expect(stress.tiers[2].roundTripPercent).toBe(0.6);
+    expect(stress.tiers[0].roundTripPercent).toBe(0.2);
 
     // If trades exist, total fees and slippage must be higher in SEVERE tier
     if (stress.tiers[0].totalTrades > 0) {

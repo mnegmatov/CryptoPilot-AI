@@ -5,11 +5,10 @@ import { Candle, MarketContextData, TradingSignal } from "../core/types";
 
 describe("Model D Paper Trading Complete Lifecycle Verification", () => {
   const mockContext: MarketContextData = {
-    fearAndGreedIndex: 65,
-    fearAndGreedSentiment: "Greed",
-    dominanceBTC: 58.2,
-    totalMarketCap: 2.8e12,
-    volume24h: 9.5e10,
+    fearGreedIndex: 65,
+    fearGreedSentiment: "Greed",
+    btcDominance: 58.2,
+    fundingRate: 0.0001,
     marketRegime: "TRENDING_BULL",
   };
 
@@ -165,12 +164,12 @@ describe("Model D Paper Trading Complete Lifecycle Verification", () => {
     // Status and reason
     expect(closedPos.status).toBe("CLOSED");
     expect(closedPos.closeReason).toBe("TRAILING_STOP_HIT");
-    expect(closedPos.exitPrice).toBe(exitPrice);
+    expect(closedPos.exitPrice).toBeCloseTo(exitPrice * 0.9995, 6);
     expect(closedPos.closedAt).toBeDefined();
 
     // Verify fee & PnL accounting
-    const grossPnl = (exitPrice - entryPrice) * closedPos.sizeUnits;
-    const expectedExitFee = Number((exitPrice * closedPos.sizeUnits * 0.0005).toFixed(2));
+    const grossPnl = (exitPrice * 0.9995 - entryPrice) * closedPos.sizeUnits;
+    const expectedExitFee = Number((exitPrice * 0.9995 * closedPos.sizeUnits * 0.0005).toFixed(2));
     const expectedNetPnl = Number((grossPnl - openFee - expectedExitFee).toFixed(2));
 
     expect(closedPos.exitFee).toBe(expectedExitFee);
@@ -201,7 +200,7 @@ describe("Model D Paper Trading Complete Lifecycle Verification", () => {
     expect(closed.length).toBe(1);
     expect(closed[0].status).toBe("CLOSED");
     expect(closed[0].closeReason).toBe("STOP_LOSS_HIT");
-    expect(closed[0].exitPrice).toBe(exitPrice);
+    expect(closed[0].exitPrice).toBeCloseTo(exitPrice * 0.9995, 6);
     expect(closed[0].realizedPnl).toBeLessThan(0); // Loss
   });
 

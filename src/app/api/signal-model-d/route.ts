@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { getMarketCandles, getMarketContext } from "@/core/data/market-feed";
 import { PaperTradingService } from "@/core/paper/service";
 import { ApiErrorResponse } from "@/core/types";
+import { getRequestId, logError, logInfo, logWarn } from "@/core/observability/logger";
+import { isLockContentionError } from "@/core/storage/redis-lock";
+import { rateLimit } from "@/core/http/rate-limit";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -12,10 +15,34 @@ const NO_CACHE_HEADERS = {
   Expires: "0",
 };
 
+function buildModelDExplanation(signal: any, telemetry: any) {
+  return {
+    thesis: telemetry.trend4h === "BULLISH"
+      ? `Model D 4H: Восходящая структура. Цена $${telemetry.currentPrice.toLocaleString()} выше EMA200 ($${telemetry.ema200.toLocaleString()}) и EMA20 > EMA50.`
+      : telemetry.trend4h === "BEARISH"
+      ? `Model D 4H: Нисходящая структура. Цена $${telemetry.currentPrice.toLocaleString()} ниже EMA200 ($${telemetry.ema200.toLocaleString()}) и EMA20 < EMA50.`
+      : `Model D 4H: Рынок в боковике/консолидации относительно 4H EMA200/50/20. Ожидание направленного тренда.`,
+    whySetupExists: signal.stance === "BUY"
+      ? `Закрытая 4H свеча откатилась к EMA20 ($${telemetry.ema20.toLocaleString()}) и закрылась выше неё.`
+      : signal.stance === "SHORT"
+      ? `Закрытая 4H свеча откатилась вверх к EMA20 ($${telemetry.ema20.toLocaleString()}) и закрылась ниже неё.`
+      : `Условия входа (откат и закрытие относительно EMA20) на последней закрытой 4H свече не сформированы.`,
+    marketContextSummary: `4H EMA20: $${telemetry.ema20.toLocaleString()} | EMA50: $${telemetry.ema50.toLocaleString()} | EMA200: $${telemetry.ema200.toLocaleString()} | ATR14: $${telemetry.atr14.toLocaleString()} | Трейлинг Long: $${telemetry.swingTrailingLevelLong.toLocaleString()}`,
+    invalidationDetail: signal.invalidationConditions.join(". "),
+    executionPlan: `Исполнение по текущей рыночной цене после закрытия 4H свечи. Стоп: 2.5×ATR14 ($${signal.stopLoss.toLocaleString()}). Сопровождение: минимум последних 5 закрытых 4H свечей без фиксированного тейка.`,
+  };
+}
+
 export async function GET(request: NextRequest) {
+  const limited = rateLimit(request, "model-d", 40, 60_000);
+  if (limited) return limited;
+
+  const requestId = getRequestId(request);
+  const startedAt = Date.now();
   const { searchParams } = new URL(request.url);
-  const symbol = searchParams.get("symbol") || "BTCUSDT";
-  const autoTrade = searchParams.get("autoTrade") !== "false";
+  const symbol = (searchParams.get("symbol") || "BTCUSDT").toUpperCase();
+  const execute =
+    searchParams.get("execute") === "true" || searchParams.get("autoTrade") === "true";
 
   try {
     const [candles4h, context] = await Promise.all([
@@ -23,61 +50,103 @@ export async function GET(request: NextRequest) {
       getMarketContext(symbol),
     ]);
 
-    if (candles4h.length < 50) {
+    if (candles4h.length < 51) {
       const errorPayload: ApiErrorResponse = {
         success: false,
-        error: "Insufficient 4H candles from Binance (minimum 50 required)",
+        error: "Insufficient 4H candles from Binance (minimum 51 required)",
         code: "UPSTREAM_UNAVAILABLE",
         timestamp: Date.now(),
       };
       return NextResponse.json(errorPayload, { status: 502, headers: NO_CACHE_HEADERS });
     }
 
-    // Run complete Model D automated lifecycle with persistent Upstash/Redis locking:
-    const cycleResult = await PaperTradingService.executeModelDAutoCycle(
-      symbol,
-      candles4h,
-      context,
-      autoTrade
-    );
-    const { signal, telemetry, trailingUpdated, closedPositions, openedPosition, activePosition, skippedDuplicateCandle } =
-      cycleResult;
+    if (execute) {
+      const cycleResult = await PaperTradingService.executeModelDAutoCycle(
+        symbol,
+        candles4h,
+        context,
+        true
+      );
+      const {
+        signal,
+        telemetry,
+        trailingUpdated,
+        closedPositions,
+        openedPosition,
+        activePosition,
+        skippedDuplicateCandle,
+      } = cycleResult;
 
-    // Deterministic narrative (No hallucinated facts)
-    signal.aiExplanation = {
-      thesis: telemetry.trend4h === "BULLISH"
-        ? `Model D 4H: Восходящая структура. Цена $${telemetry.currentPrice.toLocaleString()} выше EMA200 ($${telemetry.ema200.toLocaleString()}) и EMA20 > EMA50.`
-        : telemetry.trend4h === "BEARISH"
-        ? `Model D 4H: Нисходящая структура. Цена $${telemetry.currentPrice.toLocaleString()} ниже EMA200 ($${telemetry.ema200.toLocaleString()}) и EMA20 < EMA50.`
-        : `Model D 4H: Рынок в боковике/консолидации относительно 4H EMA200/50/20. Ожидание направленного тренда.`,
-      whySetupExists: signal.stance === "BUY"
-        ? `Зафиксирован откат к 4H EMA20 ($${telemetry.ema20.toLocaleString()}) с удержанием уровня и закрытием выше EMA20.`
-        : signal.stance === "SHORT"
-        ? `Зафиксирован откат вверх к 4H EMA20 ($${telemetry.ema20.toLocaleString()}) с отскоком вниз и закрытием ниже EMA20.`
-        : `Условия входа (pullback-bounce к EMA20) пока не сформированы. Текущий статус: ожидание.`,
-      marketContextSummary: `4H EMA20: $${telemetry.ema20.toLocaleString()} | EMA50: $${telemetry.ema50.toLocaleString()} | EMA200: $${telemetry.ema200.toLocaleString()} | ATR14: $${telemetry.atr14.toLocaleString()} | Трейлинг Long: $${telemetry.swingTrailingLevelLong.toLocaleString()}`,
-      invalidationDetail: signal.invalidationConditions.join(". "),
-      executionPlan: `Вход по рынку или лимитом. Стоп: 2.5×ATR14 ($${signal.stopLoss.toLocaleString()}). Сопровождение: 5-свечной свинговый минимум без фиксированного тейка.`,
-    };
+      signal.aiExplanation = buildModelDExplanation(signal, telemetry);
+
+      logInfo("model_d.manual_execution", {
+        requestId,
+        symbol,
+        stance: signal.stance,
+        opened: Boolean(openedPosition),
+        closed: closedPositions.length,
+        trailingUpdated,
+        durationMs: Date.now() - startedAt,
+      });
+
+      return NextResponse.json(
+        {
+          success: true,
+          executed: true,
+          signal,
+          telemetry,
+          autoExecution: {
+            trailingUpdated,
+            closedPositions,
+            openedPosition,
+            activePosition,
+            skippedDuplicateCandle,
+          },
+          timestamp: Date.now(),
+        },
+        { headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    const preview = await PaperTradingService.previewModelDCycle(symbol, candles4h, context);
+    preview.signal.aiExplanation = buildModelDExplanation(preview.signal, preview.telemetry);
 
     return NextResponse.json(
       {
         success: true,
-        signal,
-        telemetry,
+        executed: false,
+        signal: preview.signal,
+        telemetry: preview.telemetry,
         autoExecution: {
-          trailingUpdated,
-          closedPositions,
-          openedPosition,
-          activePosition,
-          skippedDuplicateCandle,
+          trailingUpdated: false,
+          closedPositions: [],
+          openedPosition: null,
+          activePosition: preview.activePosition ?? null,
+          skippedDuplicateCandle: false,
         },
         timestamp: Date.now(),
       },
       { headers: NO_CACHE_HEADERS }
     );
   } catch (error: any) {
-    console.error(`Error generating Model D signal for ${symbol}:`, error);
+    if (isLockContentionError(error)) {
+      logWarn("model_d.manual_execution.locked", { requestId, symbol, durationMs: Date.now() - startedAt });
+      const errorPayload: ApiErrorResponse = {
+        success: false,
+        error: "Another Model D execution cycle is currently running. Please retry shortly.",
+        code: "INTERNAL_ERROR",
+        timestamp: Date.now(),
+      };
+      return NextResponse.json(errorPayload, { status: 409, headers: NO_CACHE_HEADERS });
+    }
+
+    logError("model_d.manual_execution.failed", {
+      requestId,
+      symbol,
+      error: error?.message || String(error),
+      durationMs: Date.now() - startedAt,
+    });
+
     const isTimeout = error.message?.toLowerCase().includes("timeout");
     const errorPayload: ApiErrorResponse = {
       success: false,

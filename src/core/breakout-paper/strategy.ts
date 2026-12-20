@@ -21,7 +21,7 @@ export const V2_AD_CONFIG: StrategyConfig = {
   atrMultiplier: 2.0,
   minVolumeRatio: 1.2,
   cooldownCandles: 5,
-  riskPerTradePercent: 1.0,
+  riskPerTradePercent: 0.5,
   feeRate: 0.0005,      // 0.05%
   slippageRate: 0.0005, // 0.05%
 };
@@ -62,8 +62,8 @@ export function evaluateBreakoutLevels(
   const hh20 = Math.max(...prior20.map((c) => c.high));
   const ll20 = Math.min(...prior20.map((c) => c.low));
 
-  // Prior 10 candles including candle T for channel exit: index [n - 10, n)
-  const prior10 = completedCandles.slice(n - config.exitLookback, n);
+  // Prior 10 candles excluding the signal bar so a close outside the channel is possible
+  const prior10 = completedCandles.slice(n - 1 - config.exitLookback, n - 1);
   const hh10 = Math.max(...prior10.map((c) => c.high));
   const ll10 = Math.min(...prior10.map((c) => c.low));
 
@@ -94,7 +94,7 @@ export function evaluateBreakoutLevels(
       }
 
       const stopDist = config.atrMultiplier * atr14;
-      // Expected entry is at T+1 OPEN (estimated at latestCompleted close if before open, or actual forming open)
+      // Estimate only. Execution uses the observed T+1 quote.
       const estimatedEntryPrice = latestCompleted.close;
       const stopPrice =
         direction === "LONG"
@@ -135,13 +135,14 @@ export function checkPositionExit(
   latestCompleted: Candle,
   currentPrice: number,
   channelLevels: { hh10: number; ll10: number },
-  config: StrategyConfig = V2_AD_CONFIG
+  config: StrategyConfig = V2_AD_CONFIG,
+  observedStop = false
 ): { shouldExit: boolean; exitPrice: number; exitReason: "STOP_LOSS" | "CHANNEL_EXIT" } | null {
   const isPostEntryCompletedCandle = latestCompleted.timestamp >= position.entryTimestamp;
 
   // 1. Stop Loss Check: against current market price, or completed candle extremes post-entry
   if (position.direction === "LONG") {
-    const isStopHit =
+    const isStopHit = observedStop ||
       currentPrice <= position.stopPrice ||
       (isPostEntryCompletedCandle && latestCompleted.low <= position.stopPrice);
 
@@ -154,7 +155,7 @@ export function checkPositionExit(
       };
     }
   } else {
-    const isStopHit =
+    const isStopHit = observedStop ||
       currentPrice >= position.stopPrice ||
       (isPostEntryCompletedCandle && latestCompleted.high >= position.stopPrice);
 
@@ -174,13 +175,13 @@ export function checkPositionExit(
     if (position.direction === "LONG" && latestCompleted.close < channelLevels.ll10) {
       return {
         shouldExit: true,
-        exitPrice: latestCompleted.close * (1 - config.slippageRate),
+        exitPrice: currentPrice * (1 - config.slippageRate),
         exitReason: "CHANNEL_EXIT",
       };
     } else if (position.direction === "SHORT" && latestCompleted.close > channelLevels.hh10) {
       return {
         shouldExit: true,
-        exitPrice: latestCompleted.close * (1 + config.slippageRate),
+        exitPrice: currentPrice * (1 + config.slippageRate),
         exitReason: "CHANNEL_EXIT",
       };
     }

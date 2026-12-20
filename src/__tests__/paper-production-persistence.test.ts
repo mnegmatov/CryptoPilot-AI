@@ -41,11 +41,10 @@ describe("Production Paper Trading Persistence & Vercel Readiness (Part 11)", ()
   });
 
   const mockContext: MarketContextData = {
-    fearAndGreedIndex: 65,
-    fearAndGreedSentiment: "Greed",
-    dominanceBTC: 58.2,
-    totalMarketCap: 2.8e12,
-    volume24h: 9.5e10,
+    fearGreedIndex: 65,
+    fearGreedSentiment: "Greed",
+    btcDominance: 58.2,
+    fundingRate: 0.0001,
     marketRegime: "TRENDING_BULL",
   };
 
@@ -202,7 +201,7 @@ describe("Production Paper Trading Persistence & Vercel Readiness (Part 11)", ()
     const { closed } = await PaperTradingService.updateMarketPrices("BTCUSDT", stopPrice);
     expect(closed.length).toBe(1);
     expect(closed[0].status).toBe("CLOSED");
-    expect(closed[0].exitPrice).toBe(stopPrice);
+    expect(closed[0].exitPrice).toBeCloseTo(stopPrice * 0.9995, 6);
 
     // Calling price update again on stopped symbol does NOT close twice
     const { closed: secondClosed } = await PaperTradingService.updateMarketPrices("BTCUSDT", stopPrice);

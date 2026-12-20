@@ -36,7 +36,9 @@ export const PaperTradingView: React.FC = () => {
   // Model D state
   const [selectedAsset, setSelectedAsset] = useState<string>("BTCUSDT");
   const [modelDData, setModelDData] = useState<ModelDApiResponse | null>(null);
+  const [modelDError, setModelDError] = useState<string | null>(null);
   const [loadingModelD, setLoadingModelD] = useState(false);
+  const [executingModelD, setExecutingModelD] = useState(false);
   const [deployingModelD, setDeployingModelD] = useState(false);
 
   const fetchAccount = async () => {
@@ -59,34 +61,62 @@ export const PaperTradingView: React.FC = () => {
   const fetchModelD = async (symbol: string) => {
     setLoadingModelD(true);
     try {
-      const res = await fetch(`/api/signal-model-d?symbol=${symbol}&autoTrade=true`, {
+      const res = await fetch(`/api/signal-model-d?symbol=${symbol}`, {
         cache: "no-store",
         headers: { "Cache-Control": "no-cache" },
       });
       const data = await res.json();
       if (data.success) {
         setModelDData(data);
-        if (data.autoExecution?.openedPosition) {
-          toast.success(
-            `Model D Авто-вход: открыт Long по $${data.autoExecution.openedPosition.entryPrice.toLocaleString()} (Риск 1.0%)`
-          );
-          fetchAccount();
-        }
-        if (data.autoExecution?.closedPositions?.length > 0) {
-          data.autoExecution.closedPositions.forEach((cp: any) => {
-            toast.info(
-              `Model D Авто-выход: ${cp.closeReason} по $${(cp.exitPrice ?? cp.currentPrice).toLocaleString()} (PnL: ${cp.realizedPnl >= 0 ? "+" : ""}$${cp.realizedPnl})`
-            );
-          });
-          fetchAccount();
-        }
+        setModelDError(null);
       } else {
-        console.warn("Model D fetch warning:", data.error);
+        setModelDError(data.error || "Не удалось получить сигнал Model D");
       }
-    } catch (err) {
-      console.error("Model D fetch error:", err);
+    } catch (err: any) {
+      setModelDError(err?.message || "Ошибка подключения к сервису Model D");
     } finally {
       setLoadingModelD(false);
+    }
+  };
+
+  const runModelDCycle = async () => {
+    setExecutingModelD(true);
+    try {
+      const res = await fetch(`/api/signal-model-d?symbol=${selectedAsset}&execute=true`, {
+        cache: "no-store",
+        headers: { "Cache-Control": "no-cache" },
+      });
+      const data = await res.json();
+      if (!data.success) {
+        setModelDError(data.error || "Не удалось выполнить цикл Model D");
+        toast.error(data.error || "Не удалось выполнить цикл Model D");
+        return;
+      }
+
+      setModelDData(data);
+      setModelDError(null);
+
+      if (data.autoExecution?.openedPosition) {
+        toast.success(
+          `Model D: открыт ${data.autoExecution.openedPosition.type} по $${data.autoExecution.openedPosition.entryPrice.toLocaleString()} (риск до 0.5%)`
+        );
+      }
+      if (data.autoExecution?.closedPositions?.length > 0) {
+        data.autoExecution.closedPositions.forEach((cp: any) => {
+          toast.info(
+            `Model D: выход ${cp.closeReason} по $${(cp.exitPrice ?? cp.currentPrice).toLocaleString()} (PnL: ${cp.realizedPnl >= 0 ? "+" : ""}$${cp.realizedPnl})`
+          );
+        });
+      }
+      if (!data.autoExecution?.openedPosition && !data.autoExecution?.closedPositions?.length) {
+        toast.info("Цикл Model D выполнен: новых входов или выходов нет.");
+      }
+      fetchAccount();
+    } catch (err: any) {
+      setModelDError(err?.message || "Ошибка выполнения цикла Model D");
+      toast.error(err?.message || "Ошибка выполнения цикла Model D");
+    } finally {
+      setExecutingModelD(false);
     }
   };
 
@@ -131,7 +161,7 @@ export const PaperTradingView: React.FC = () => {
         body: JSON.stringify({
           action: "OPEN",
           signal: modelDData.signal,
-          riskPercentage: 1.0, // Fixed 1.0% risk per Model D institutional spec
+          riskPercentage: 0.5,
           orderType: "MARKET",
           trailingStopType: "STRUCTURAL_SWING",
           swingTrailingBars: 5,
@@ -140,7 +170,7 @@ export const PaperTradingView: React.FC = () => {
       const data = await res.json();
       if (data.success) {
         setAccount(data.account);
-        toast.success(`Демо-ордер Model D (${modelDData.signal.stance}) успешно открыт с риском 1.0%!`);
+        toast.success(`Демо-ордер Model D (${modelDData.signal.stance}) успешно открыт с риском 0.5%!`);
       } else {
         toast.error(data.error || "Не удалось открыть демо-позицию");
       }
@@ -249,23 +279,48 @@ export const PaperTradingView: React.FC = () => {
               </p>
             </div>
 
-            {/* Asset Selector */}
-            <div className="flex items-center space-x-1.5 bg-[#0B0E17] p-1 rounded-xl border border-[#1E2638] shrink-0">
-              {["BTCUSDT", "ETHUSDT", "SOLUSDT"].map((sym) => (
-                <button
-                  key={sym}
-                  onClick={() => setSelectedAsset(sym)}
-                  className={`min-h-[44px] min-w-[44px] px-3.5 py-2 rounded-lg text-xs font-mono font-bold transition-all flex items-center justify-center ${
-                    selectedAsset === sym
-                      ? "bg-sky-500 text-white shadow-md shadow-sky-500/30"
-                      : "text-[#7B849B] hover:text-white"
-                  }`}
-                >
-                  {sym.replace("USDT", "")}
-                </button>
-              ))}
+            {/* Asset Selector + Manual Cycle */}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="flex items-center space-x-1.5 bg-[#0B0E17] p-1 rounded-xl border border-[#1E2638]">
+                {["BTCUSDT", "ETHUSDT", "SOLUSDT"].map((sym) => (
+                  <button
+                    key={sym}
+                    onClick={() => setSelectedAsset(sym)}
+                    className={`min-h-[44px] min-w-[44px] px-3.5 py-2 rounded-lg text-xs font-mono font-bold transition-all flex items-center justify-center ${
+                      selectedAsset === sym
+                        ? "bg-sky-500 text-white shadow-md shadow-sky-500/30"
+                        : "text-[#7B849B] hover:text-white"
+                    }`}
+                  >
+                    {sym.replace("USDT", "")}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={runModelDCycle}
+                disabled={executingModelD}
+                className="min-h-[44px] px-3.5 py-2 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-xs font-mono font-semibold text-sky-300 flex items-center space-x-1.5 disabled:opacity-60 active:scale-95 transition-colors"
+                title="Выполнить полный цикл Model D сейчас (оценка стопов, трейлинга и входа)"
+              >
+                <Zap className={`h-3.5 w-3.5 ${executingModelD ? "animate-pulse" : ""}`} />
+                <span>{executingModelD ? "Выполняется…" : "Выполнить цикл"}</span>
+              </button>
             </div>
           </div>
+
+          {modelDError && (
+            <div className="mt-3 flex items-start space-x-2 rounded-lg border border-rose-500/30 bg-rose-500/5 px-3 py-2">
+              <AlertCircle className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
+              <span className="text-xs text-rose-300 font-mono">{modelDError}</span>
+            </div>
+          )}
+
+          <p className="mt-3 text-[11px] text-[#64748B] leading-relaxed">
+            Автоматические циклы выполняет серверный планировщик (QStash) каждые 10 минут. Кнопка «Выполнить цикл»
+            запускает тот же идемпотентный цикл вручную; опрос панели только читает состояние и не совершает сделок.
+            Model D и ручные сигналы V2/V3 используют общий демо-кошелёк.
+          </p>
 
           {/* Model D Telemetry Grid */}
           <div className="grid grid-cols-2 md:grid-cols-6 gap-2.5 sm:gap-3 mt-4">
@@ -416,10 +471,10 @@ export const PaperTradingView: React.FC = () => {
                     {deployingModelD
                       ? "Открытие..."
                       : signal?.stance === "BUY"
-                      ? "Открыть Model D ЛОНГ (1.0% риск)"
+                      ? "Открыть Model D ЛОНГ (0.5% риск)"
                       : signal?.stance === "SHORT"
-                      ? "Открыть Model D ШОРТ (1.0% риск)"
-                      : "Открыть Model D демо-сделку (1.0% риск)"}
+                      ? "Открыть Model D ШОРТ (0.5% риск)"
+                      : "Открыть Model D демо-сделку (0.5% риск)"}
                   </span>
                 </button>
               )}

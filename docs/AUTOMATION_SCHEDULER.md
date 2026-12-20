@@ -1,155 +1,200 @@
-# CryptoPilot AI — Руководство по надёжной автоматизации планировщиков
+# CryptoPilot AI — Scheduler Architecture
 
-## 1. Проблема встроенного планировщика GitHub Actions
+## 1. Decision: one primary scheduler
 
-В ходе технического аудита 229 запусков GitHub Actions было установлено:
-- **Заявленное расписание в YAML:** `cron: "*/10 * * * *"` (каждые 10 минут).
-- **Фактическая медиана интервалов:** **4.70 – 4.77 часа**.
-- **Максимальная задержка:** **9.48 часов**.
+CryptoPilot supports several ways to trigger the two paper-trading cycles, but **exactly one scheduler must be active at a time**:
 
-### Последствия для торговых систем
-1. **Breakout V2-AD:** Окно исполнения пробоя строго ограничено свечой $T+1$ (4 часа). При задержках запуска более 4 часов свеча $T+1$ успевает закрыться, и торговый сигнал безвозвратно теряется.
-2. **Model D:** Трейлинг-стопы и стоп-лоссы проверяются с опозданием до 4–9 часов вместо 10 минут.
+| Priority | Provider | Status | How it runs |
+| :--- | :--- | :--- | :--- |
+| **Primary** | **Upstash QStash** | Enabled by default in this repository | Two schedules (`*/10 * * * *`, UTC) call `/api/cron/model-d` and `/api/cron/breakout` |
+| Fallback | GitHub Actions | **Opt-in** — disabled unless `ENABLE_GITHUB_ACTIONS_CRON=true` | `.github/workflows/model-d-cron.yml`, `.github/workflows/breakout-cron.yml` |
+| Manual alternative | cron-job.org | Not configured in the repository | Two HTTP jobs created in the cron-job.org web UI |
 
----
+The application is safe even if two providers fire at the same time: the execution endpoints are
+idempotent per completed 4H candle and guarded by a renewable Redis lease. Running two providers
+is still discouraged because it doubles Binance traffic and log noise.
 
-## 2. Сравнение внешних решений
+### Why QStash is primary
 
-| Параметр | Upstash QStash (Рекомендуется) | cron-job.org (Альтернатива) | GitHub Actions (Текущий) | Vercel Cron |
-| :--- | :--- | :--- | :--- | :--- |
-| **Точность запуска** | **Секунды** | 1–2 минуты | Задержка 2–9 часов | 1 минута |
-| **Стоимость** | **Бесплатно** (до 500 запросов/день) | **Бесплатно** без ограничений | Бесплатно | $20/мес (Pro plan Vercel) |
-| **Лимиты** | 288 запросов/день при интервале 10 мин | Без лимитов | 2000 мин/мес | 1 раз/день на Hobby плане |
-| **Ретраи при сбоях** | Да (3 попытки, backoff) | Да | Нет | Нет |
-| **Подпись / Безопасность**| `CRON_SECRET` + QStash Signature | `CRON_SECRET` Header | `CRON_SECRET` Header | Vercel Signature |
-| **Сложность настройки** | 1 команда CLI (`npm run qstash:setup`) | 2 минуты в веб-интерфейсе | Уже настроен | Требует апгрейда Vercel |
+A historical audit of 229 GitHub Actions runs found a median interval of **4.70–4.77 hours** for a
+workflow declared as `*/10 * * * *`, with a maximum delay of **9.48 hours**. Model D and Breakout
+evaluate completed 4H candles, so a multi-hour delay can miss the valid execution window of a
+candle. QStash triggers within seconds and retries failed deliveries.
 
 ---
 
-## 3. Вариант 1: Автоматическая настройка через Upstash QStash (1 команда)
+## 2. Enable exactly one provider
 
-Проект CryptoPilot AI уже использует Upstash Redis. Консоль QStash доступна в том же аккаунте Upstash.
-Скрипт `scripts/setup-qstash.mjs` выполняется напрямую нативно в Node.js без установки дополнительных пакетов или компиляторов (`tsx`).
+### Option A — Upstash QStash (recommended, current default)
 
-### Шаг 1. Получите `QSTASH_TOKEN` и `CRON_SECRET`
-1. Войдите в [Upstash Console](https://console.upstash.com).
-2. В верхнем меню выберите **QStash**.
-3. Нажмите кнопку **Copy** рядом с `QSTASH_TOKEN`.
-4. В панели [Vercel Dashboard](https://vercel.com) проекта проверьте значение `CRON_SECRET` в разделе **Settings -> Environment Variables**.
+1. In the [Upstash Console](https://console.upstash.com), open **QStash** and copy `QSTASH_TOKEN`.
+2. Make sure the Vercel project has `CRON_SECRET`, `UPSTASH_REDIS_REST_URL`, and
+   `UPSTASH_REDIS_REST_TOKEN` configured.
+3. Inspect existing schedules (read-only):
 
-### Шаг 2. Запустите автоматический скрипт через переменные окружения
-Чтобы секреты не сохранялись в истории терминала (`~/.zsh_history`), передавайте их через переменные окружения:
+   ```bash
+   export QSTASH_TOKEN="<token>"
+   npm run qstash:setup -- --action=list
+   ```
+
+4. Create or replace the two CryptoPilot schedules:
+
+   ```bash
+   export QSTASH_TOKEN="<token>"
+   export CRON_SECRET="<secret>"
+   export VERCEL_PROJECT_URL="https://<your-domain>"
+   npm run qstash:setup
+   ```
+
+   The script deletes only schedules whose destination matches the two CryptoPilot endpoints.
+   Other schedules in the QStash account are untouched.
+
+5. Confirm that the repository variable `ENABLE_GITHUB_ACTIONS_CRON` is **absent or not `true`**.
+   The GitHub workflows then skip their scheduled runs (manual `workflow_dispatch` still works).
+
+To remove the CryptoPilot QStash schedules:
 
 ```bash
-# 1. Проверить текущие расписания в QStash (режим только для чтения, без изменений):
-export QSTASH_TOKEN="<ВАШ_QSTASH_TOKEN>"
-npm run qstash:setup -- --action=list
-
-# 2. Создать / обновить расписания для CryptoPilot:
-export CRON_SECRET="<ВАШ_CRON_SECRET>"
-npm run qstash:setup
-```
-
-Скрипт автоматически:
-- Проверит существующие расписания в аккаунте;
-- Заменит только расписания CryptoPilot AI, не трогая другие задачи в вашем Upstash аккаунте;
-- Создаст расписание для **Breakout V2-AD** (`*/10 * * * *` -> `/api/cron/breakout`);
-- Создаст расписание для **Model D** (`*/10 * * * *` -> `/api/cron/model-d`);
-- Установит 3 автоматических повтора с экспоненциальной задержкой при сбоях;
-- Привяжет безопасный заголовок `Authorization: Bearer <CRON_SECRET>`.
-
-### Дополнительные команды управления:
-```bash
-# Просмотр активных расписаний (read-only аудит):
-npm run qstash:setup -- --action=list
-
-# Удаление только расписаний CryptoPilot:
 npm run qstash:setup -- --action=delete
 ```
 
+### Option B — GitHub Actions (fallback)
+
+Use this only if QStash is unavailable.
+
+1. Add repository **variables** (`Settings → Secrets and variables → Actions → Variables`):
+   - `ENABLE_GITHUB_ACTIONS_CRON = true`
+   - `MODEL_D_CRON_URL = https://<domain>/api/cron/model-d`
+   - `BREAKOUT_CRON_URL = https://<domain>/api/cron/breakout`
+2. Add the repository **secret** `CRON_SECRET`.
+3. Disable the QStash schedules (Option A, `--action=delete`).
+4. Expect irregular timing. The workflow has a concurrency group, so two GitHub runs cannot
+   overlap, but the platform can still delay a run by hours.
+
+### Option C — cron-job.org (manual)
+
+1. Create two jobs in the cron-job.org dashboard:
+   - `https://<domain>/api/cron/model-d`, every 10 minutes, method `GET`,
+     header `Authorization: Bearer <CRON_SECRET>`.
+   - `https://<domain>/api/cron/breakout`, every 10 minutes, method `GET`,
+     header `Authorization: Bearer <CRON_SECRET>`.
+2. Make sure QStash schedules are deleted and `ENABLE_GITHUB_ACTIONS_CRON` is not `true`.
+
 ---
 
-## 4. Ограничения тарифов Vercel Hobby и Upstash QStash Free
+## 3. Authentication of scheduled endpoints
 
-| Платформа | Метрика / Лимит тарифа | Расход CryptoPilot (интервал 10 мин) | Статус |
+`src/core/security/cron-auth.ts` accepts, in order:
+
+1. `Authorization: Bearer <CRON_SECRET>` (QStash forwarded header, cron-job.org, GitHub Actions).
+2. `Upstash-Forward-Authorization: Bearer <CRON_SECRET>` (QStash custom header).
+3. A cryptographic `Upstash-Signature` verified with `QSTASH_CURRENT_SIGNING_KEY` and
+   `QSTASH_NEXT_SIGNING_KEY` (optional, recommended for production).
+4. `?key=<CRON_SECRET>` **only in development**. Query-string authentication is disabled in
+   production to avoid leaking secrets into browser history, proxy logs, and CDN traces.
+5. A development bypass when no secret and no QStash keys are configured and `NODE_ENV !== "production"`.
+
+Token comparison uses `crypto.timingSafeEqual`. Secrets are never logged or returned in responses.
+
+---
+
+## 4. Idempotency and concurrency protection
+
+Both trading accounts use the same three-layer model:
+
+1. **Renewable distributed lease** (`src/core/storage/redis-lock.ts`)
+   - Atomic `SET key token NX PX 30000`.
+   - A heartbeat renews the lease every 10 seconds while the cycle runs.
+   - Release uses a Lua compare-and-delete, so a worker cannot delete another worker's lease.
+2. **Ownership-checked commit**
+   - The final state write is a Lua compare-and-set: the write succeeds only if the caller still
+     owns the lease. A stale worker whose lease expired cannot overwrite newer state.
+3. **Business-level idempotency**
+   - Model D records the timestamp of the last completed 4H candle processed per symbol in
+     `lastProcessedCandles`. The same closed candle cannot open a second position, including
+     after an intra-candle stop-out.
+   - Breakout records `lastProcessedCandles` for the breakout candle and only enters during the
+     T+1 window. Exits remove the position, so a repeated exit is a no-op.
+
+A second scheduler that arrives while a cycle is running receives **HTTP 409**; QStash retries it
+with backoff. The 60-second debounce guard remains in the Breakout cycle to avoid redundant
+Binance requests; Model D intentionally evaluates stops and trailing levels on every trigger.
+
+---
+
+## 5. Time zone and candle timing
+
+- All cron expressions (`*/10 * * * *`) are evaluated in **UTC** by QStash, GitHub Actions, and cron-job.org.
+- 4H candle boundaries are UTC (`00:00`, `04:00`, `08:00`, …).
+- Strategy decisions use only **completed** candles. Binance returns the active, still-forming
+  candle last; `generateModelDSignalFrom4hCandles()` and `computeModelDTelemetry()` drop it before
+  computing EMA/ATR values. The forming candle's last price is used only for mark-to-market exits
+  and for the live execution price.
+- Breakout filters candles with `timestamp + 4h <= now` and enters at the next candle's open.
+
+There is no local-time or daylight-saving logic in the scheduler path.
+
+---
+
+## 6. Logs and error handling
+
+Cron routes emit one JSON object per event (`src/core/observability/logger.ts`):
+
+```json
+{"level":"info","event":"cron.model_d.symbol_completed","timestamp":"…","requestId":"…","symbol":"BTCUSDT","stance":"WAIT","opened":false,"closed":0,"durationMs":812}
+```
+
+- Keys matching `secret|token|authorization|password|signature|key` are redacted.
+- `requestId` comes from `x-request-id` or is generated.
+- Per-symbol failures do not abort the other symbols.
+- Lock contention returns `409` so the scheduler can retry.
+- Upstream Binance failures return `502`/`504` on signal endpoints and a per-symbol error object on cron endpoints.
+
+---
+
+## 7. Environment variables
+
+| Variable | Where | Required | Purpose |
 | :--- | :--- | :--- | :--- |
-| **QStash Free** | **500 запросов/день** | 2 расписания × 144 запуска = **288 запросов/день** | ✅ **57.6% квоты**, с запасом на повторы |
-| **QStash Free** | **Конкурентность 5** | 2 параллельных задачи в момент запуска | ✅ В пределах лимита (2 < 5) |
-| **Vercel Hobby** | **Встроенный vercel.json cron** | Лимит: **1 раз в сутки** (не подходит для 10 мин) | ℹ️ Причина использования внешнего QStash |
-| **Vercel Hobby** | **Serverless Function invocations** | Лимит: **100,000 в месяц** (CryptoPilot: ~8,640/мес) | ✅ **<9% квоты** |
-| **Vercel Hobby** | **Function execution timeout** | Макс. **10 секунд** на вызов | ✅ Циклы выполняются за 0.8–2.5 сек |
+| `CRON_SECRET` | Vercel + scheduler | **Yes** | Bearer token for `/api/cron/*` |
+| `UPSTASH_REDIS_REST_URL` | Vercel | **Yes in production** | Paper state and distributed leases |
+| `UPSTASH_REDIS_REST_TOKEN` | Vercel | **Yes in production** | Redis REST token |
+| `QSTASH_TOKEN` | Local shell only | Only for `qstash:setup` | Creates QStash schedules |
+| `QSTASH_CURRENT_SIGNING_KEY` | Vercel | Optional | Verifies QStash HMAC signatures |
+| `QSTASH_NEXT_SIGNING_KEY` | Vercel | Optional | Key rotation for QStash signatures |
+| `VERCEL_PROJECT_URL` | Local shell only | Optional | Overrides the default deployment URL in `qstash:setup` |
+| `ENABLE_GITHUB_ACTIONS_CRON` | GitHub repository variable | Optional | Set to `true` to enable the GitHub fallback |
+| `MODEL_D_CRON_URL` | GitHub repository variable | GitHub fallback | Model D endpoint URL |
+| `BREAKOUT_CRON_URL` | GitHub repository variable | GitHub fallback | Breakout endpoint URL |
+| `GEMINI_API_KEY` | Vercel | Optional | AI thesis generation; deterministic fallback otherwise |
 
 ---
 
-## 4. Вариант 2: Бесплатная настройка через cron-job.org (2 минуты в браузере)
+## 8. Verification checklist
 
-Если у вас нет под рукой токена Upstash, настройте вызовы через [cron-job.org](https://cron-job.org):
+```bash
+# 1. Unauthorized request must be rejected
+curl -i https://<domain>/api/cron/model-d
 
-1. Зарегистрируйтесь на [cron-job.org](https://cron-job.org) (бесплатно, без кредитных карт).
-2. Перейдите в **Cronjobs** -> **Create Cronjob**.
-3. **Создайте Задачу 1 (Breakout Paper Trading):**
-   - **Title:** `CryptoPilot Breakout Paper`
-   - **URL:** `https://crypto-pilot-ai-beta.vercel.app/api/cron/breakout`
-   - **Schedule:** Every 10 minutes (`*/10 * * * *`)
-   - **Request method:** `GET`
-   - **Headers:** Добавьте заголовок:
-     - Name: `Authorization`
-     - Value: `Bearer <ВАШ_CRON_SECRET>`
-   - Нажмите **Create**.
-4. **Создайте Задачу 2 (Model D Paper Trading):**
-   - **Title:** `CryptoPilot Model D Paper`
-   - **URL:** `https://crypto-pilot-ai-beta.vercel.app/api/cron/model-d`
-   - **Schedule:** Every 10 minutes (`*/10 * * * *`)
-   - **Request method:** `GET`
-   - **Headers:** Добавьте заголовок:
-     - Name: `Authorization`
-     - Value: `Bearer <ВАШ_CRON_SECRET>`
-   - Нажмите **Create**.
+# 2. Authorized request must return 200 (or 409 while another cycle runs)
+curl -i -H "Authorization: Bearer $CRON_SECRET" https://<domain>/api/cron/model-d
 
----
+# 3. Dashboard preview must not trade (GET without execute=true)
+curl -s "https://<domain>/api/signal-model-d?symbol=BTCUSDT" | jq '.executed'
+# expected: false
 
-## 5. Защита от дублирования и параллельного запуска (Debounce Guard)
+# 4. QStash schedule audit
+npm run qstash:setup -- --action=list
+```
 
-В кодовую базу CryptoPilot AI встроен **двухуровневый механизм защиты**:
-1. **Распределенный Redis Lock:** Исключает одновременное выполнение двух циклов. Если два запроса пришли в одну секунду, один захватывает блокировку, второй безопасно ожидает либо возвращает статус занятости.
-2. **Debounce Guard (60 секунд):** Если цикл уже выполнился менее 60 секунд назад, повторный вызов мгновенно возвращает:
-   ```json
-   {
-     "success": true,
-     "skipped": true,
-     "skipReason": "Cycle skipped: already executed 15s ago (debounce threshold is 60s)"
-   }
-   ```
-   Это полностью предотвращает спам в Binance API, дублирующие транзакции и лишние снапшоты даже в случае, если активны сразу GitHub Actions и внешний планировщик.
+The `/api/signal-model-d` endpoint is read-only by default. Passing `execute=true` (or the legacy
+`autoTrade=true`) runs the same cycle as the cron endpoint and is used only by the explicit
+"Run cycle" button in the Paper Trading tab.
 
----
+## Cross20 forward test
 
-## 6. Отключение расписания GitHub Actions (для экономии минут)
+The existing authenticated Model D job passes the same BTC, ETH and SOL 4h feeds to a separate paper wallet. The Redis key is `cryptopilot:shadow:cross20:v1` with its own lease. No additional scheduler or exchange keys are needed. Entries use a completed EMA20/50 upward crossover, a 20-minute entry window, 0.4% risk before costs, at most two positions, and a 20-bar trailing low. Cross20 only buys. Its balance is independent of Model D and V2-AD.
 
-После того как вы активировали QStash или cron-job.org, расписание GitHub Actions можно отключить одним из двух способов:
+Read `/api/paper/cross20` to see the last update, signals, positions, completed trades and the 90-day review date. The endpoint returns HTTP 503 before initialization, during storage failures or when the latest update is over 25 minutes old. UTC daily observations record the first equity for each strategy, number of successful updates and maximum gap in rounded minutes. Retries may raise the count. Compare returns relative to each strategy's first observation. Check for missing dates and delayed jobs before interpreting performance. A quiet account may simply be waiting for a crossover.
 
-**Способ A (через репозиторную переменную):**
-- Перейдите в GitHub -> **Settings** -> **Secrets and variables** -> **Actions** -> вкладка **Variables**.
-- Добавьте переменную `ENABLE_GITHUB_ACTIONS_CRON` со значением `false`.
-- Расписание перестанет запускаться, но ручной запуск (**Run workflow**) останется доступен.
-
-**Способ B (в интерфейсе GitHub Actions):**
-- Перейдите в GitHub -> **Actions** -> **Model D Scheduler** -> `...` -> **Disable workflow**.
-- Перейдите в GitHub -> **Actions** -> **Breakout Paper Scheduler** -> `...` -> **Disable workflow**.
-
----
-
-## 7. Справочник переменных окружения
-
-| Переменная | Где настраивается | Обязательность | Назначение |
-| :--- | :--- | :--- | :--- |
-| `CRON_SECRET` | **Vercel** (Production) & **GitHub Secrets** | **Обязательно** | Секретный токен для авторизации запросов к `/api/cron/breakout` и `/api/cron/model-d`. |
-| `UPSTASH_REDIS_REST_URL` | **Vercel** (Production) | **Обязательно** | URL базы данных Upstash Redis для сохранения сделок и распределённых блокировок. |
-| `UPSTASH_REDIS_REST_TOKEN` | **Vercel** (Production) | **Обязательно** | Токен доступа к Upstash Redis REST API. |
-| `QSTASH_TOKEN` | **Локальный терминал** при запуске скрипта | **Только при настройке QStash** | Токен API Upstash QStash для создания расписаний через `npm run qstash:setup`. В Vercel не требуется. |
-| `QSTASH_CURRENT_SIGNING_KEY` | **Vercel** (Production) | Опционально | Публичный ключ для проверки криптографических подписей QStash HMAC-SHA256. |
-| `QSTASH_NEXT_SIGNING_KEY` | **Vercel** (Production) | Опционально | Ключ ротации для бесшовной смены ключей QStash. |
-| `GEMINI_API_KEY` | **Vercel** (Production) | Опционально | Ключ Gemini API для ИИ-анализа рынка (при отсутствии используется детерминированный движок). |
-| `ENABLE_GITHUB_ACTIONS_CRON` | **GitHub Repo Variables** | Опционально (`true`/`false`) | Флаг включения/отключения запусков по расписанию в GitHub Actions (по умолчанию включён как резервный). |
-| `BREAKOUT_CRON_URL` | **GitHub Repo Variables** | Для GitHub Actions | URL целевого эндпоинта (`https://crypto-pilot-ai-beta.vercel.app/api/cron/breakout`). |
-| `MODEL_D_CRON_URL` | **GitHub Repo Variables** | Для GitHub Actions | URL целевого эндпоинта (`https://crypto-pilot-ai-beta.vercel.app/api/cron/model-d`). |
+Run `python3 scripts/history.py` and then `node_modules/.bin/vite-node scripts/compare.ts` with and without `--extra` to rebuild the historical portfolio reports. Run `node_modules/.bin/vite-node scripts/replay-breakout.ts` separately. The V2-AD replay substitutes in-memory storage and public historical bars for all external calls. Use a disposable project copy for the integration test suite because it manipulates local paper ledgers. Historical runner tests expect separate CSV files named like `BTCUSDT_4h_2021_present.csv` with a header. The six-column spot files are compatible once a timestamp,open,high,low,close,volume header is prepended.

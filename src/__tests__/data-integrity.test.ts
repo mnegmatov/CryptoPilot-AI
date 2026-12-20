@@ -111,18 +111,20 @@ describe("Phase 0: Data Integrity Cleanup", () => {
       keyResistance: 70000,
       swingHigh: 69000,
       swingLow: 64000,
+      structureState: "HIGHER_HIGHS",
     };
 
     const mockIndicators: TechnicalIndicators = {
       currentPrice: 66000,
       rsi14: 55,
-      rsiState: "NORMAL",
+      rsiState: "NEUTRAL",
       ema20: 65500,
       ema50: 64500,
       ema200: 62000,
       adx14: 28,
       plusDI: 26,
       minusDI: 14,
+      macd: { macdLine: 120, signalLine: 90, histogram: 30, trend: "BULLISH" },
       atr14: 1200,
       bollingerBands: { upper: 68000, middle: 66000, lower: 64000, bandwidth: 6.0 },
       volumeRatio20: 1.5,
@@ -222,18 +224,20 @@ describe("Phase 0: Data Integrity Cleanup", () => {
       keyResistance: 70000,
       swingHigh: 69000,
       swingLow: 64000,
+      structureState: "HIGHER_HIGHS",
     };
 
     const mockIndicators: TechnicalIndicators = {
       currentPrice: 66000,
       rsi14: 55,
-      rsiState: "NORMAL",
+      rsiState: "NEUTRAL",
       ema20: 65500,
       ema50: 64500,
       ema200: 62000,
       adx14: 28,
       plusDI: 26,
       minusDI: 14,
+      macd: { macdLine: 120, signalLine: 90, histogram: 30, trend: "BULLISH" },
       atr14: 1200,
       bollingerBands: { upper: 68000, middle: 66000, lower: 64000, bandwidth: 6.0 },
       volumeRatio20: 1.5,

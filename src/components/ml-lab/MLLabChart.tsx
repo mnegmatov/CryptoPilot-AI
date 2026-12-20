@@ -65,13 +65,13 @@ export const MLLabChart: React.FC<MLLabChartProps> = ({
   if (visible.length < 2) {
     return (
       <div className="h-[260px] flex items-center justify-center text-xs text-[#7B849B] font-mono">
-        Недостаточно данных для графика
+        Not enough data to draw this chart
       </div>
     );
   }
 
   const height = 260;
-  const pad = { top: 18, right: 64, bottom: 28, left: 16 };
+  const pad = { top: 18, right: 64, bottom: 42, left: 46 };
   const plotW = Math.max(width - pad.left - pad.right, 120);
   const plotH = height - pad.top - pad.bottom;
 
@@ -109,21 +109,21 @@ export const MLLabChart: React.FC<MLLabChartProps> = ({
         <div className="flex items-center space-x-4">
           <span className="flex items-center space-x-1.5 text-white">
             <span className="inline-block w-3 h-0.5 bg-white" />
-            <span>Факт ({symbol})</span>
+            <span>Actual ({symbol})</span>
           </span>
           <span className="flex items-center space-x-1.5" style={{ color: MODEL_COLOR_MAP[selectedModel] }}>
             <span
               className="inline-block w-3 h-0.5"
               style={{ backgroundColor: MODEL_COLOR_MAP[selectedModel] }}
             />
-            <span>Прогноз ({selectedModel})</span>
+            <span>Predicted ({selectedModel})</span>
           </span>
         </div>
         <div className="text-[#94A3B8] flex items-center space-x-3">
           <span>{activePoint.target_timestamp_utc.replace("T", " ").replace("Z", " UTC")}</span>
-          <span className="text-white">Факт: ${activePoint.actual_close.toLocaleString()}</span>
+          <span className="text-white">Actual: ${activePoint.actual_close.toLocaleString()}</span>
           <span style={{ color: MODEL_COLOR_MAP[selectedModel] }}>
-            Прогноз: ${activePred.toLocaleString()}
+            Predicted: ${activePred.toLocaleString()}
           </span>
           <span className={activeErr >= 0 ? "text-emerald-400" : "text-rose-400"}>
             Δ {activeErr >= 0 ? "+" : ""}
@@ -136,6 +136,8 @@ export const MLLabChart: React.FC<MLLabChartProps> = ({
         width={width}
         height={height}
         className="w-full h-[260px] bg-[#0B0E14] rounded-lg border border-[#1E2638]"
+        role="img"
+        aria-label={`Actual versus predicted ${symbol} close price for the selected test period, model ${selectedModel}`}
         onMouseMove={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();
           const relX = e.clientX - rect.left - pad.left;
@@ -189,12 +191,33 @@ export const MLLabChart: React.FC<MLLabChartProps> = ({
           />
         )}
 
-        <text x={pad.left} y={height - 8} fill="#64748B" fontSize="10" fontFamily="monospace">
+        <text
+          x={16}
+          y={pad.top + plotH / 2}
+          fill="#64748B"
+          fontSize="10"
+          fontFamily="monospace"
+          textAnchor="middle"
+          transform={`rotate(-90 16 ${pad.top + plotH / 2})`}
+        >
+          Price (USD)
+        </text>
+        <text
+          x={pad.left + plotW / 2}
+          y={height - 4}
+          fill="#64748B"
+          fontSize="10"
+          fontFamily="monospace"
+          textAnchor="middle"
+        >
+          Time (UTC)
+        </text>
+        <text x={pad.left} y={height - 20} fill="#64748B" fontSize="10" fontFamily="monospace">
           {visible[0].target_timestamp_utc.slice(0, 16).replace("T", " ")}
         </text>
         <text
           x={width - pad.right - 95}
-          y={height - 8}
+          y={height - 20}
           fill="#64748B"
           fontSize="10"
           fontFamily="monospace"

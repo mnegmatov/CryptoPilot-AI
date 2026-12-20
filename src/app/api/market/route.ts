@@ -17,11 +17,12 @@ export async function GET() {
       context,
       timestamp: Date.now(),
     });
-  } catch (error: any) {
-    const isTimeout = error.message?.toLowerCase().includes("timeout");
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to fetch market data";
+    const isTimeout = message.toLowerCase().includes("timeout");
     const errorPayload: ApiErrorResponse = {
       success: false,
-      error: error.message || "Failed to fetch market data",
+      error: message || "Failed to fetch market data",
       code: isTimeout ? "UPSTREAM_TIMEOUT" : "UPSTREAM_UNAVAILABLE",
       timestamp: Date.now(),
     };

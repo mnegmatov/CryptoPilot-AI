@@ -5,12 +5,28 @@ import { extractTechnicalIndicators } from "@/core/quant/indicators";
 import { analyzeMarketStructure } from "@/core/quant/structure";
 import { generateTradingSignal } from "@/core/signals/generator";
 import { ApiErrorResponse } from "@/core/types";
+import { rateLimit } from "@/core/http/rate-limit";
 
 export const dynamic = "force-dynamic";
 
+const SYMBOL_PATTERN = /^[A-Z0-9]{5,20}$/;
+
 export async function GET(request: NextRequest) {
+  const limited = rateLimit(request, "signal", 60, 60_000);
+  if (limited) return limited;
+
   const { searchParams } = new URL(request.url);
-  const symbol = searchParams.get("symbol") || "BTCUSDT";
+  const symbol = (searchParams.get("symbol") || "BTCUSDT").toUpperCase();
+
+  if (!SYMBOL_PATTERN.test(symbol)) {
+    const payload: ApiErrorResponse = {
+      success: false,
+      error: "Invalid symbol format",
+      code: "INVALID_PARAMETER",
+      timestamp: Date.now(),
+    };
+    return NextResponse.json(payload, { status: 400 });
+  }
 
   try {
     const [candles1h, candles4h, context] = await Promise.all([
@@ -34,12 +50,13 @@ export async function GET(request: NextRequest) {
       signal,
       timestamp: Date.now(),
     });
-  } catch (error: any) {
-    console.error(`Error generating signal for ${symbol}:`, error);
-    const isTimeout = error.message?.toLowerCase().includes("timeout");
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to generate signal";
+    const isTimeout = message.toLowerCase().includes("timeout");
+    console.error(`Error generating signal for ${symbol}:`, message);
     const errorPayload: ApiErrorResponse = {
       success: false,
-      error: error.message || "Failed to generate signal",
+      error: message || "Failed to generate signal",
       code: isTimeout ? "UPSTREAM_TIMEOUT" : "UPSTREAM_UNAVAILABLE",
       timestamp: Date.now(),
     };

@@ -58,7 +58,7 @@ describe("Model D — 4H Dynamic Trend-Following Paper Trading Engine", () => {
       expect(signal.stance).toBe("BUY");
       expect(signal.type).toBe("LONG");
       expect(signal.strategyVersion).toBe("MODEL_D");
-      expect(signal.recommendedRiskPercent).toBe(1.0);
+      expect(signal.recommendedRiskPercent).toBe(0.5);
     });
 
     it("generates SHORT when 4H Close < EMA200, EMA20 < EMA50, and bounce-rejection occurs (High >= EMA20 and Close < EMA20)", () => {
@@ -100,7 +100,7 @@ describe("Model D — 4H Dynamic Trend-Following Paper Trading Engine", () => {
       expect(signal.stance).toBe("SHORT");
       expect(signal.type).toBe("SHORT");
       expect(signal.strategyVersion).toBe("MODEL_D");
-      expect(signal.recommendedRiskPercent).toBe(1.0);
+      expect(signal.recommendedRiskPercent).toBe(0.5);
     });
 
     it("remains WAIT if 4H price has not pulled back to EMA20", () => {

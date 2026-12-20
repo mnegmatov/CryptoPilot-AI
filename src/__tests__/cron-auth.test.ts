@@ -17,7 +17,7 @@ describe("Cron Authentication & Multi-Provider Verification Suite", () => {
 
   it("1. Rejects request when CRON_SECRET is configured but no auth headers/params are provided", async () => {
     process.env.CRON_SECRET = "test-secret-123";
-    process.env.NODE_ENV = "production";
+    Object.defineProperty(process.env, "NODE_ENV", { value: "production", configurable: true, writable: true, enumerable: true });
 
     const req = new NextRequest("https://example.com/api/cron/breakout");
     const result = await verifyCronAuthorization(req);
@@ -28,7 +28,7 @@ describe("Cron Authentication & Multi-Provider Verification Suite", () => {
 
   it("2. Rejects request when incorrect Bearer token is provided", async () => {
     process.env.CRON_SECRET = "test-secret-123";
-    process.env.NODE_ENV = "production";
+    Object.defineProperty(process.env, "NODE_ENV", { value: "production", configurable: true, writable: true, enumerable: true });
 
     const req = new NextRequest("https://example.com/api/cron/breakout", {
       headers: {
@@ -42,7 +42,7 @@ describe("Cron Authentication & Multi-Provider Verification Suite", () => {
 
   it("3. Authorizes standard 'Authorization: Bearer <CRON_SECRET>' header", async () => {
     process.env.CRON_SECRET = "test-secret-123";
-    process.env.NODE_ENV = "production";
+    Object.defineProperty(process.env, "NODE_ENV", { value: "production", configurable: true, writable: true, enumerable: true });
 
     const req = new NextRequest("https://example.com/api/cron/breakout", {
       headers: {
@@ -57,7 +57,7 @@ describe("Cron Authentication & Multi-Provider Verification Suite", () => {
 
   it("4. Authorizes Upstash QStash 'Upstash-Forward-Authorization' header", async () => {
     process.env.CRON_SECRET = "test-secret-123";
-    process.env.NODE_ENV = "production";
+    Object.defineProperty(process.env, "NODE_ENV", { value: "production", configurable: true, writable: true, enumerable: true });
 
     const req = new NextRequest("https://example.com/api/cron/breakout", {
       headers: {
@@ -72,7 +72,7 @@ describe("Cron Authentication & Multi-Provider Verification Suite", () => {
 
   it("5. Strictly REJECTS query parameter '?key=<CRON_SECRET>' in production to prevent log leakage", async () => {
     process.env.CRON_SECRET = "test-secret-123";
-    process.env.NODE_ENV = "production";
+    Object.defineProperty(process.env, "NODE_ENV", { value: "production", configurable: true, writable: true, enumerable: true });
 
     const req = new NextRequest("https://example.com/api/cron/breakout?key=test-secret-123");
     const result = await verifyCronAuthorization(req);
@@ -84,7 +84,7 @@ describe("Cron Authentication & Multi-Provider Verification Suite", () => {
   it("6. Allows query parameter '?key=<CRON_SECRET>' in development environment for convenience", async () => {
     process.env.CRON_SECRET = "test-secret-123";
     delete process.env.VERCEL;
-    process.env.NODE_ENV = "development";
+    Object.defineProperty(process.env, "NODE_ENV", { value: "development", configurable: true, writable: true, enumerable: true });
 
     const req = new NextRequest("http://localhost:3000/api/cron/breakout?key=test-secret-123");
     const result = await verifyCronAuthorization(req);
@@ -97,7 +97,7 @@ describe("Cron Authentication & Multi-Provider Verification Suite", () => {
     delete process.env.CRON_SECRET;
     delete process.env.QSTASH_CURRENT_SIGNING_KEY;
     delete process.env.VERCEL;
-    process.env.NODE_ENV = "development";
+    Object.defineProperty(process.env, "NODE_ENV", { value: "development", configurable: true, writable: true, enumerable: true });
 
     const req = new NextRequest("http://localhost:3000/api/cron/breakout");
     const result = await verifyCronAuthorization(req);
@@ -109,7 +109,7 @@ describe("Cron Authentication & Multi-Provider Verification Suite", () => {
   it("8. In production environment with no secret configured, strictly rejects", async () => {
     delete process.env.CRON_SECRET;
     delete process.env.QSTASH_CURRENT_SIGNING_KEY;
-    process.env.NODE_ENV = "production";
+    Object.defineProperty(process.env, "NODE_ENV", { value: "production", configurable: true, writable: true, enumerable: true });
 
     const req = new NextRequest("https://example.com/api/cron/breakout");
     const result = await verifyCronAuthorization(req);

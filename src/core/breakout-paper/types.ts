@@ -13,6 +13,7 @@ export interface BreakoutSignal {
 }
 
 export interface BreakoutPosition {
+  entryBar?: { timestamp: number; low: number; high: number };
   id: string;
   asset: string;
   direction: "LONG" | "SHORT";

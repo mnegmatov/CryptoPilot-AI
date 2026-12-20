@@ -133,14 +133,14 @@ export const MLLabView: React.FC = () => {
       const res = await fetch(`/api/ml-lab/results?symbol=${sym}`, { cache: "no-store" });
       const data = await res.json();
       if (!data.success) {
-        throw new Error(data.error || "Не удалось загрузить результаты ML-лаборатории");
+        throw new Error(data.error || "Failed to load ML lab results");
       }
       setSummary(data.summary);
       setExperiments(data.experiments || []);
       setRecentPredictions(data.recentPredictions || []);
       setAvailablePlots(data.availablePlots || []);
     } catch (err: any) {
-      setResultsError(err.message || "Ошибка загрузки данных ML-исследования");
+      setResultsError(err.message || "Failed to load ML research data");
     } finally {
       setLoadingResults(false);
     }
@@ -155,10 +155,10 @@ export const MLLabView: React.FC = () => {
       if (data.success) {
         setLiveForecast(data);
       } else {
-        setLiveError(data.error || "Не удалось получить прогноз t+1");
+        setLiveError(data.error || "Failed to fetch the t+1 forecast");
       }
     } catch (err: any) {
-      setLiveError(err?.message || "Ошибка подключения к сервису прогноза");
+      setLiveError(err?.message || "Failed to connect to the prediction service");
     } finally {
       setLoadingLive(false);
     }
@@ -201,6 +201,14 @@ export const MLLabView: React.FC = () => {
   }, [experiments, optFilter]);
 
   const selectedLivePrediction = liveForecast?.predictions?.[selectedModel];
+  const isSnapshotForecast = liveForecast?.inferenceMode === "saved_snapshot";
+  const inferenceBadge = isSnapshotForecast
+    ? "Saved Test Snapshot"
+    : liveForecast?.inferenceMode === "local_python_api"
+    ? "Live Python API"
+    : liveForecast?.inferenceMode === "local_python_cli"
+    ? "Live Python CLI"
+    : "Unknown Source";
 
   return (
     <div className="flex-1 bg-[#080B10] overflow-y-auto w-full max-w-full min-w-0">
@@ -219,11 +227,11 @@ export const MLLabView: React.FC = () => {
                 </span>
               </div>
               <p className="text-xs text-[#94A3B8] leading-relaxed">
-                Исследовательский модуль сравнения моделей прогнозирования цены закрытия следующего часа (t+1):
+                Research module comparing four models that forecast the next-hour (t+1) closing price:
                 <strong className="text-white"> Naive Persistence</strong>,{" "}
                 <strong className="text-sky-400">Linear Regression</strong>,{" "}
-                <strong className="text-emerald-400">Random Forest</strong> и{" "}
-                <strong className="text-amber-400">PyTorch LSTM</strong>. Прогнозы изолированы от торговых стратегий (Model D / V1–V3) и не являются финансовой рекомендацией.
+                <strong className="text-emerald-400">Random Forest</strong> and{" "}
+                <strong className="text-amber-400">PyTorch LSTM</strong>. Forecasts are isolated from the trading strategies (Model D / V1–V3) and are not financial advice.
               </p>
             </div>
           </div>
@@ -234,14 +242,14 @@ export const MLLabView: React.FC = () => {
             className="min-h-[40px] px-3.5 py-2 rounded-lg bg-[#141A29] hover:bg-[#1E2638] border border-[#263046] text-xs font-mono text-sky-300 flex items-center justify-center space-x-2 shrink-0 disabled:opacity-60"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loadingLive ? "animate-spin" : ""}`} />
-            <span>Обновить прогноз t+1</span>
+            <span>Refresh t+1 forecast</span>
           </button>
         </div>
 
         {/* Selectors Row */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div className="bg-[#0E131F] border border-[#1E2638] rounded-xl p-3 flex items-center justify-between">
-            <span className="text-xs font-mono text-[#7B849B]">Актив (1H таймфрейм)</span>
+            <span className="text-xs font-mono text-[#7B849B]">Asset (1H timeframe)</span>
             <div className="flex bg-[#141A29] p-0.5 rounded-lg border border-[#1E2638]">
               {(["BTCUSDT", "ETHUSDT"] as const).map((sym) => (
                 <button
@@ -261,7 +269,7 @@ export const MLLabView: React.FC = () => {
           </div>
 
           <div className="bg-[#0E131F] border border-[#1E2638] rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-mono text-[#7B849B]">Модель</span>
+            <span className="text-xs font-mono text-[#7B849B]">Model</span>
             <div className="flex flex-wrap bg-[#141A29] p-0.5 rounded-lg border border-[#1E2638] gap-1">
               {MODELS.map((m) => (
                 <button
@@ -295,20 +303,20 @@ export const MLLabView: React.FC = () => {
               </div>
             </div>
             <div className="bg-[#0E131F] border border-[#1E2638] rounded-xl p-8 text-center text-xs font-mono text-[#7B849B]">
-              Загрузка результатов ML-исследования и сохранённых экспериментов...
+              Loading ML research results and saved experiments...
             </div>
           </div>
         ) : resultsError || !symbolReport ? (
           <div className="bg-[#0E131F] border border-rose-500/40 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="text-xs font-mono text-rose-300">
-              {resultsError || "Данные по выбранному символу не найдены."}
+              {resultsError || "No data found for the selected symbol."}
             </div>
             <button
               type="button"
               onClick={() => loadLabData(symbol)}
               className="px-3 py-1.5 rounded-lg bg-[#141A29] hover:bg-[#1E2638] border border-rose-500/30 text-xs font-mono text-white shrink-0"
             >
-              Повторить загрузку
+              Retry
             </button>
           </div>
         ) : (
@@ -319,21 +327,19 @@ export const MLLabView: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-mono text-[#7B849B] flex items-center space-x-1.5">
                     <Brain className="h-4 w-4 text-sky-400" />
-                    <span>Прогноз следующей 1H свечи</span>
+                    <span>{isSnapshotForecast ? "Saved test-set forecast sample" : "Next 1H candle forecast"}</span>
                   </span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#141A29] border border-[#263046] text-[#94A3B8]">
-                    {liveForecast?.inferenceMode === "saved_snapshot"
-                      ? "Saved Snapshot"
-                      : "Live Python Inference"}
+                    {inferenceBadge}
                   </span>
                 </div>
 
                 {liveForecast && selectedLivePrediction ? (
                   <>
-                    <div className="grid grid-cols-2 gap-3 pt-1">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                       <div className="bg-[#141A29] rounded-lg p-3 border border-[#1E2638]">
                         <div className="text-[10px] font-mono text-[#7B849B]">
-                          Факт. цена закрытия
+                          {isSnapshotForecast ? "Price at snapshot close" : "Last closed price"}
                         </div>
                         <div className="text-lg font-bold font-mono text-white mt-0.5">
                           ${liveForecast.latest_close.toLocaleString()}
@@ -345,7 +351,7 @@ export const MLLabView: React.FC = () => {
 
                       <div className="bg-[#141A29] rounded-lg p-3 border border-sky-500/30">
                         <div className="text-[10px] font-mono text-sky-300">
-                          Прогноз ({selectedModel})
+                          Forecast ({selectedModel})
                         </div>
                         <div className="text-lg font-bold font-mono text-sky-400 mt-0.5">
                           ${selectedLivePrediction.predicted_close.toLocaleString()}
@@ -373,10 +379,17 @@ export const MLLabView: React.FC = () => {
                         </div>
                       </div>
                     </div>
-                    <div className="text-[10px] font-mono text-[#64748B] flex items-center justify-between pt-1">
-                      <span>Горизонт: {liveForecast.target_candle_utc.slice(5, 16).replace("T", " ")} UTC</span>
-                      <span>Источник: Binance 1H</span>
+                    <div className="text-[10px] font-mono text-[#64748B] flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-1">
+                      <span>Target: {liveForecast.target_candle_utc.slice(5, 16).replace("T", " ")} UTC</span>
+                      <span>Source: Binance 1H</span>
                     </div>
+                    {isSnapshotForecast && (
+                      <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-2.5 py-2 text-[10px] font-mono text-amber-200 leading-relaxed">
+                        Historical snapshot from the untouched test set — this is NOT a live forecast.
+                        The local Python inference service was unavailable, so the last saved evaluation row
+                        is shown for demonstration only.
+                      </div>
+                    )}
                   </>
                 ) : liveError ? (
                   <div className="text-xs text-rose-300 font-mono py-4">
@@ -384,7 +397,7 @@ export const MLLabView: React.FC = () => {
                   </div>
                 ) : (
                   <div className="text-xs text-[#7B849B] font-mono py-4">
-                    Загрузка прогноза...
+                    Loading forecast...
                   </div>
                 )}
               </div>
@@ -407,7 +420,7 @@ export const MLLabView: React.FC = () => {
                     ${selectedModelReport?.test_metrics.rmse.toLocaleString()}
                   </div>
                   <div className="text-[10px] font-mono text-[#64748B]">
-                    Тест: {selectedModelReport?.test_metrics.n_samples} свечей
+                    Test: {selectedModelReport?.test_metrics.n_samples} candles
                   </div>
                 </div>
 
@@ -420,7 +433,7 @@ export const MLLabView: React.FC = () => {
                       : "N/A (ΔP = 0)"}
                   </div>
                   <div className="text-[10px] font-mono text-[#64748B]">
-                    Валидация:{" "}
+                    Validation:{" "}
                     {selectedModelReport?.val_metrics.directional_accuracy_pct !== null &&
                     selectedModelReport?.val_metrics.directional_accuracy_pct !== undefined
                       ? `${selectedModelReport.val_metrics.directional_accuracy_pct.toFixed(2)}%`
@@ -429,12 +442,12 @@ export const MLLabView: React.FC = () => {
                 </div>
 
                 <div className="bg-[#0E131F] border border-[#1E2638] rounded-xl p-4 flex flex-col justify-between">
-                  <div className="text-[11px] font-mono text-[#7B849B]">Обучение / Инференс</div>
+                  <div className="text-[11px] font-mono text-[#7B849B]">Training / Inference</div>
                   <div className="text-xl font-bold font-mono text-sky-400">
                     {selectedModelReport?.test_metrics.training_time_sec.toFixed(3)}s
                   </div>
                   <div className="text-[10px] font-mono text-[#64748B]">
-                    Инференс: {(((selectedModelReport?.test_metrics.inference_time_sec ?? 0) * 1000)).toFixed(2)}ms · {selectedModelReport?.hardware}
+                    Inference: {(((selectedModelReport?.test_metrics.inference_time_sec ?? 0) * 1000)).toFixed(2)}ms · {selectedModelReport?.hardware}
                   </div>
                 </div>
               </div>
@@ -445,10 +458,10 @@ export const MLLabView: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-xs sm:text-sm font-bold text-white flex items-center space-x-2">
                   <Activity className="h-4 w-4 text-sky-400" />
-                  <span>Факт vs Прогноз на нетронутой тестовой выборке ({symbol})</span>
+                  <span>Actual vs predicted on the untouched test set ({symbol})</span>
                 </h2>
                 <span className="text-[11px] font-mono text-[#7B849B]">
-                  Последнее обучение: {symbolReport.trained_at_utc.replace("T", " ").replace("Z", " UTC")}
+                  Last trained: {symbolReport.trained_at_utc.replace("T", " ").replace("Z", " UTC")}
                 </span>
               </div>
               <MLLabChart points={recentPredictions} selectedModel={selectedModel} symbol={symbol} />
@@ -459,19 +472,22 @@ export const MLLabView: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-xs sm:text-sm font-bold text-white flex items-center space-x-2">
                   <Layers className="h-4 w-4 text-indigo-400" />
-                  <span>Сравнение всех 4 моделей на тестовой выборке ({symbolReport.split.test_size} ч.)</span>
+                  <span>All four models on the test set ({symbolReport.split.test_size} hours)</span>
                 </h2>
                 <span className="text-[11px] font-mono text-[#7B849B]">
-                  Единый период: {symbolReport.split.test_range_utc[0].slice(0, 10)} →{" "}
+                  Common period: {symbolReport.split.test_range_utc[0].slice(0, 10)} →{" "}
                   {symbolReport.split.test_range_utc[1].slice(0, 10)}
                 </span>
               </div>
 
+              <p className="text-[10px] font-mono text-[#64748B] sm:hidden">
+                Swipe the table sideways to see all columns.
+              </p>
               <div className="overflow-x-auto">
                 <table className="w-full text-left font-mono text-xs">
                   <thead>
                     <tr className="border-b border-[#1E2638] text-[#7B849B]">
-                      <th className="py-2 pr-3">Модель</th>
+                      <th className="py-2 pr-3">Model</th>
                       <th className="py-2 px-3">MAE (USD)</th>
                       <th className="py-2 px-3">RMSE (USD)</th>
                       <th className="py-2 px-3">MAPE (%)</th>
@@ -540,19 +556,19 @@ export const MLLabView: React.FC = () => {
               <div className="bg-[#0E131F] border border-[#1E2638] rounded-xl p-4 space-y-2.5">
                 <h3 className="text-xs font-bold text-white flex items-center space-x-2">
                   <Database className="h-4 w-4 text-emerald-400" />
-                  <span>Данные и хронологическое разбиение (Zero Leakage)</span>
+                  <span>Data and chronological split (zero leakage)</span>
                 </h3>
                 <div className="text-xs font-mono space-y-1.5 text-[#94A3B8]">
                   <div className="flex justify-between">
-                    <span>Источник:</span>
+                    <span>Source:</span>
                     <span className="text-white">{symbolReport.dataset.source}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>Сырые закрытые свечи (1h):</span>
+                    <span>Raw closed 1h candles:</span>
                     <span className="text-white">{symbolReport.dataset.final_observations}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>После расчёта 39 признаков:</span>
+                    <span>After 39-feature engineering:</span>
                     <span className="text-white">{symbolReport.dataset.processed_observations}</span>
                   </div>
                   <div className="flex justify-between">
@@ -582,7 +598,7 @@ export const MLLabView: React.FC = () => {
               <div className="bg-[#0E131F] border border-[#1E2638] rounded-xl p-4 space-y-2.5">
                 <h3 className="text-xs font-bold text-white flex items-center space-x-2">
                   <Cpu className="h-4 w-4 text-sky-400" />
-                  <span>Конфигурация выбранной модели ({selectedModel})</span>
+                  <span>Selected model configuration ({selectedModel})</span>
                 </h3>
                 <pre className="text-[11px] font-mono bg-[#0B0E14] border border-[#1E2638] rounded-lg p-3 overflow-x-auto text-sky-200 max-h-48">
                   {JSON.stringify(selectedModelReport?.config || {}, null, 2)}
@@ -595,7 +611,7 @@ export const MLLabView: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs sm:text-sm font-bold text-white flex items-center space-x-2">
                   <SlidersHorizontal className="h-4 w-4 text-amber-400" />
-                  <span>Журнал экспериментов оптимизации гиперпараметров ({experiments.length})</span>
+                  <span>Hyperparameter optimization experiment log ({experiments.length})</span>
                 </h3>
                 <div className="flex flex-wrap gap-1">
                   {["ALL", "Linear Regression", "Random Forest", "LSTM"].map((f) => (
@@ -615,25 +631,28 @@ export const MLLabView: React.FC = () => {
                 </div>
               </div>
 
+              <p className="text-[10px] font-mono text-[#64748B] sm:hidden">
+                Swipe the table sideways to see all columns.
+              </p>
               <div className="overflow-x-auto max-h-72 overflow-y-auto">
                 <table className="w-full text-left font-mono text-[11px]">
                   <thead className="sticky top-0 bg-[#0E131F]">
                     <tr className="border-b border-[#1E2638] text-[#7B849B]">
                       <th className="py-2 pr-3">ID</th>
-                      <th className="py-2 px-2">Модель</th>
+                      <th className="py-2 px-2">Model</th>
                       <th className="py-2 px-2">Val MAE</th>
                       <th className="py-2 px-2">Val RMSE</th>
                       <th className="py-2 px-2">Val DirAcc</th>
-                      <th className="py-2 px-2">Время</th>
-                      <th className="py-2 px-2">Гиперпараметры</th>
-                      <th className="py-2 pl-2">Статус</th>
+                      <th className="py-2 px-2">Time</th>
+                      <th className="py-2 px-2">Hyperparameters</th>
+                      <th className="py-2 pl-2">Status</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredExperiments.length === 0 ? (
                       <tr>
                         <td colSpan={8} className="py-6 text-center text-[#7B849B]">
-                          Нет экспериментов для выбранного фильтра ({optFilter}).
+                          No experiments match the selected filter ({optFilter}).
                         </td>
                       </tr>
                     ) : (
@@ -680,7 +699,7 @@ export const MLLabView: React.FC = () => {
               <div className="bg-[#0E131F] border border-[#1E2638] rounded-xl p-4 space-y-3">
                 <h3 className="text-xs sm:text-sm font-bold text-white flex items-center space-x-2">
                   <FlaskConical className="h-4 w-4 text-sky-400" />
-                  <span>Графики научного отчёта (Matplotlib)</span>
+                  <span>Research report plots (Matplotlib)</span>
                 </h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {availablePlots.map((plotFile) => (

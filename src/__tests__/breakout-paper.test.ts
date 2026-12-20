@@ -100,7 +100,7 @@ describe("Model Breakout V2-AD — Paper Trading Test Suite", () => {
   });
 
   // 3. T+1 entry execution
-  it("3. T+1 entry: enters strictly at T+1 OPEN price with slippage applied", async () => {
+  it("3. T+1 entry: enters at observed T+1 price with slippage applied", async () => {
     const baseTime = 1700000000000;
     const candles = generateCandles(30, 100, baseTime);
     candles[28].high = 120; // Completed candle T breakout
@@ -137,9 +137,10 @@ describe("Model Breakout V2-AD — Paper Trading Test Suite", () => {
 
     expect(btcPos).toBeDefined();
     expect(btcPos?.direction).toBe("LONG");
-    // Entry price must be formingCandle.open * (1 + 0.0005)
-    expect(btcPos?.entryPrice).toBeCloseTo(110 * 1.0005, 4);
-    expect(btcPos?.entryTimestamp).toBe(formingCandle.timestamp);
+    expect(btcPos?.riskDollar).toBeCloseTo(50, 6);
+    // Entry price must be live quote * (1 + 0.0005)
+    expect(btcPos?.entryPrice).toBeCloseTo(111 * 1.0005, 4);
+    expect(btcPos?.entryTimestamp).toBe(currentTime);
   });
 
   // 4. No T+2/T+3 entry
@@ -197,18 +198,18 @@ describe("Model Breakout V2-AD — Paper Trading Test Suite", () => {
     expect(stopDistance).toBeCloseTo(2.0 * levels.atr14, 4);
   });
 
-  // 7. 1% risk sizing
-  it("7. 1% risk sizing: risk dollar equals 1% of current paper equity", async () => {
+  // 7. 0.5% risk sizing
+  it("7. 0.5% risk sizing: risk dollar equals 0.5% of current paper equity", async () => {
     const account = createInitialBreakoutAccount(); // equity = 10000
     const equity = account.equity;
-    const riskDollarExpected = equity * 0.01; // $100
+    const riskDollarExpected = equity * V2_AD_CONFIG.riskPerTradePercent / 100;
 
     const atr14 = 2.5;
     const stopDist = 2.0 * atr14; // 5.0
-    const units = riskDollarExpected / stopDist; // 20 units
+    const units = riskDollarExpected / stopDist; // 10 units
 
-    expect(riskDollarExpected).toBe(100);
-    expect(units).toBe(20);
+    expect(riskDollarExpected).toBe(50);
+    expect(units).toBe(10);
   });
 
   // 8. Cooldown
@@ -345,8 +346,8 @@ describe("Model Breakout V2-AD — Paper Trading Test Suite", () => {
 
     // Opening must reserve the position notional instead of leaving cash unchanged.
     expect(opened.account.cash).toBeCloseTo(10000 - entryNotional - entryFee, 8);
-    // With no price movement, equity is initial capital minus entry fee.
-    expect(entryEquity).toBeCloseTo(10000 - entryFee, 8);
+    // With no price movement, the initial mark includes the entry fee and slippage.
+    expect(entryEquity).toBeCloseTo(10000 - entryFee - position!.slippagePaid, 8);
 
     // Move into T+2 so the channel exit can be triggered and close at a known price.
     const closeCandle: Candle = {
@@ -466,7 +467,7 @@ describe("Model Breakout V2-AD — Paper Trading Test Suite", () => {
   // 16. Storage Error Handling: Production Redis strictness vs Development fallback (A-F)
   it("16-A. Production + missing Redis config throws explicit Error", async () => {
     const origEnv = process.env.NODE_ENV;
-    process.env.NODE_ENV = "production";
+    Object.defineProperty(process.env, "NODE_ENV", { value: "production", configurable: true, writable: true, enumerable: true });
     delete process.env.UPSTASH_REDIS_REST_URL;
     delete process.env.UPSTASH_REDIS_REST_TOKEN;
     setCustomBreakoutRedisClient(null);
@@ -482,13 +483,13 @@ describe("Model Breakout V2-AD — Paper Trading Test Suite", () => {
         /Production Configuration Error/
       );
     } finally {
-      process.env.NODE_ENV = origEnv;
+      Object.defineProperty(process.env, "NODE_ENV", { value: origEnv, configurable: true, writable: true, enumerable: true });
     }
   });
 
   it("16-B. Production + Redis get failure throws explicit error without resetting account", async () => {
     const origEnv = process.env.NODE_ENV;
-    process.env.NODE_ENV = "production";
+    Object.defineProperty(process.env, "NODE_ENV", { value: "production", configurable: true, writable: true, enumerable: true });
     const failingRedis = {
       get: vi.fn().mockRejectedValue(new Error("Connection timeout to Upstash")),
       set: vi.fn(),
@@ -500,13 +501,13 @@ describe("Model Breakout V2-AD — Paper Trading Test Suite", () => {
         /Upstash Redis error reading Breakout paper account: Connection timeout to Upstash/
       );
     } finally {
-      process.env.NODE_ENV = origEnv;
+      Object.defineProperty(process.env, "NODE_ENV", { value: origEnv, configurable: true, writable: true, enumerable: true });
     }
   });
 
   it("16-C. Production + Redis set failure throws explicit error", async () => {
     const origEnv = process.env.NODE_ENV;
-    process.env.NODE_ENV = "production";
+    Object.defineProperty(process.env, "NODE_ENV", { value: "production", configurable: true, writable: true, enumerable: true });
     const failingRedis = {
       get: vi.fn().mockResolvedValue(null),
       set: vi.fn().mockRejectedValue(new Error("Redis quota exceeded")),
@@ -518,13 +519,13 @@ describe("Model Breakout V2-AD — Paper Trading Test Suite", () => {
         /Upstash Redis error saving Breakout paper account: Redis quota exceeded/
       );
     } finally {
-      process.env.NODE_ENV = origEnv;
+      Object.defineProperty(process.env, "NODE_ENV", { value: origEnv, configurable: true, writable: true, enumerable: true });
     }
   });
 
   it("16-D. Production + lock failure throws explicit error", async () => {
     const origEnv = process.env.NODE_ENV;
-    process.env.NODE_ENV = "production";
+    Object.defineProperty(process.env, "NODE_ENV", { value: "production", configurable: true, writable: true, enumerable: true });
     const failingRedis = {
       set: vi.fn().mockRejectedValue(new Error("Redis lock network failure")),
       get: vi.fn(),
@@ -536,14 +537,14 @@ describe("Model Breakout V2-AD — Paper Trading Test Suite", () => {
         /Upstash Redis error acquiring Breakout lock: Redis lock network failure/
       );
     } finally {
-      process.env.NODE_ENV = origEnv;
+      Object.defineProperty(process.env, "NODE_ENV", { value: origEnv, configurable: true, writable: true, enumerable: true });
     }
   });
 
   it("16-E. Development + no Redis allows local file fallback", async () => {
     const origEnv = process.env.NODE_ENV;
     const origVercel = process.env.VERCEL;
-    process.env.NODE_ENV = "test";
+    Object.defineProperty(process.env, "NODE_ENV", { value: "test", configurable: true, writable: true, enumerable: true });
     delete process.env.VERCEL;
     setCustomBreakoutRedisClient(null);
 
@@ -556,14 +557,14 @@ describe("Model Breakout V2-AD — Paper Trading Test Suite", () => {
       expect(typeof unlock).toBe("function");
       await unlock();
     } finally {
-      process.env.NODE_ENV = origEnv;
+      Object.defineProperty(process.env, "NODE_ENV", { value: origEnv, configurable: true, writable: true, enumerable: true });
       if (origVercel) process.env.VERCEL = origVercel;
     }
   });
 
   it("16-F. Normal Redis production path works cleanly", async () => {
     const origEnv = process.env.NODE_ENV;
-    process.env.NODE_ENV = "production";
+    Object.defineProperty(process.env, "NODE_ENV", { value: "production", configurable: true, writable: true, enumerable: true });
     const mockStorage = new Map<string, any>();
     const workingRedis = {
       get: vi.fn().mockImplementation(async (key: string) => mockStorage.get(key) || null),
@@ -586,7 +587,7 @@ describe("Model Breakout V2-AD — Paper Trading Test Suite", () => {
       expect(workingRedis.set).toHaveBeenCalledWith(
         "cryptopilot:paper:breakout:lock",
         expect.any(String),
-        expect.objectContaining({ nx: true, ex: 10 })
+        expect.objectContaining({ nx: true, px: 30000 })
       );
 
       const account = await BreakoutStorageService.loadAccount();
@@ -601,7 +602,7 @@ describe("Model Breakout V2-AD — Paper Trading Test Suite", () => {
 
       await unlock();
     } finally {
-      process.env.NODE_ENV = origEnv;
+      Object.defineProperty(process.env, "NODE_ENV", { value: origEnv, configurable: true, writable: true, enumerable: true });
     }
   });
 
