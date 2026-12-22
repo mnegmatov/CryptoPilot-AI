@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Play, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
+import { TradeArchive, TradeDates, tradeDate } from "../paper/TradeArchive";
 import { AutoClock, distance, fmtPrice } from "../paper/AutoClock";
 import {
   BreakoutAccount,
@@ -84,7 +85,7 @@ export const BreakoutPaperView: React.FC = () => {
   };
 
   const handleResetAccount = async () => {
-    if (!window.confirm("Сбросить демо-счёт Пробой V2 до исходных $10,000 и очистить позиции?")) {
+    if (!window.confirm("Сбросить демо-счёт Пробой V2 до исходных $10,000 и прервать позиции? Сделки сохранятся в архиве.")) {
       return;
     }
     setResetting(true);
@@ -302,7 +303,7 @@ export const BreakoutPaperView: React.FC = () => {
                   >
                     <div className="flex items-center justify-between border-b border-[#24272E] pb-2.5">
                       <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-[#F3F4F6]">{pos.asset}</span>
+                        <span className="text-sm font-semibold text-[#F3F4F6]">{pos.asset}<span className="block text-[11px] font-normal text-[#AEB6C3]">Вход · {tradeDate(pos.entryTimestamp)}</span></span>
                         <span
                           className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold ${
                             pos.direction === "LONG"
@@ -384,7 +385,7 @@ export const BreakoutPaperView: React.FC = () => {
                 <tbody className="divide-y divide-[#24272E]/70 font-mono tabular-nums text-[#F3F4F6]">
                   {account.positions.map((pos) => (
                     <tr key={pos.id} className="hover:bg-[#1A1D22]/60 transition-colors">
-                      <td className="py-2.5 font-sans font-semibold">{pos.asset}</td>
+                      <td className="py-2.5 font-sans font-semibold">{pos.asset}<span className="block text-[11px] font-normal text-[#AEB6C3]">Вход · {tradeDate(pos.entryTimestamp)}</span></td>
                       <td className="py-2.5">
                         <span
                           className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
@@ -566,11 +567,12 @@ export const BreakoutPaperView: React.FC = () => {
       />
 
       {/* ========================================================================= */}
+      <TradeArchive cycles={account?.archive} />
       {/* 6. TRADE HISTORY */}
       {/* ========================================================================= */}
       <div className="bg-[#131518] border border-[#24272E] rounded-lg p-4 space-y-3 w-full max-w-full min-w-0">
         <h2 className="text-[13px] font-semibold text-[#F3F4F6]">
-          История сделок ({account?.tradeHistory.length || 0})
+          Текущий цикл · закрытые сделки ({account?.tradeHistory.length || 0})
         </h2>
 
         {account && account.tradeHistory.length > 0 ? (
@@ -609,6 +611,7 @@ export const BreakoutPaperView: React.FC = () => {
                         </div>
                       </div>
 
+                      <TradeDates start={t.entryTimestamp} end={t.exitTimestamp} />
                       <div className="flex items-center justify-between text-xs font-mono tabular-nums text-[#F3F4F6]">
                         <span>
                           ${t.entryPrice.toFixed(2)} → ${t.exitPrice.toFixed(2)}
@@ -662,12 +665,7 @@ export const BreakoutPaperView: React.FC = () => {
                     .map((t) => (
                       <tr key={t.id} className="hover:bg-[#1A1D22]/60 transition-colors">
                         <td className="py-2 text-[#8E95A2]">
-                          {new Date(t.exitTimestamp).toLocaleString([], {
-                            month: "short",
-                            day: "numeric",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
+                          <TradeDates start={t.entryTimestamp} end={t.exitTimestamp} />
                         </td>
                         <td className="py-2 font-sans font-semibold">{t.asset}</td>
                         <td className="py-2">

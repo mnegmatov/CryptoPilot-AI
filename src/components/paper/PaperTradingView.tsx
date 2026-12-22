@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { AlertCircle, RotateCcw, Zap } from "lucide-react";
 import { toast } from "sonner";
+import { TradeArchive, TradeDates, tradeDate } from "../paper/TradeArchive";
 import { AutoClock, distance, fmtPrice } from "./AutoClock";
 import { PaperAccount, TradingSignal } from "@/core/types";
 import { ModelDTelemetry } from "@/core/paper/model-d-tracker";
@@ -164,7 +165,7 @@ export const PaperTradingView: React.FC = () => {
   };
 
   const handleReset = async () => {
-    if (!confirm("Сбросить виртуальный портфель до $10,000?")) {
+    if (!confirm("Сбросить виртуальный портфель до $10,000? Сделки сохранятся в архиве. Открытые позиции будут прерваны.")) {
       return;
     }
     try {
@@ -528,7 +529,7 @@ export const PaperTradingView: React.FC = () => {
                   >
                     <div className="flex items-center justify-between border-b border-[#24272E] pb-2">
                       <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-[#F3F4F6]">{pos.asset}</span>
+                        <span className="text-sm font-semibold text-[#F3F4F6]">{pos.asset}<span className="block text-[11px] font-normal text-[#AEB6C3]">Вход · {tradeDate(pos.openedAt)}</span></span>
                         <span
                           className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold ${
                             pos.type === "LONG"
@@ -610,7 +611,7 @@ export const PaperTradingView: React.FC = () => {
                       pos.trailingStopType === "STRUCTURAL_SWING";
                     return (
                       <tr key={pos.id} className="hover:bg-[#1A1D22]/60 transition-colors">
-                        <td className="p-3 font-sans font-semibold">{pos.asset}</td>
+                        <td className="p-3 font-sans font-semibold">{pos.asset}<span className="block text-[11px] font-normal text-[#AEB6C3]">Вход · {tradeDate(pos.openedAt)}</span></td>
                         <td className="p-3 font-sans text-[#8E95A2]">
                           {isModelD ? "Model D" : "Терминал"}
                         </td>
@@ -659,11 +660,12 @@ export const PaperTradingView: React.FC = () => {
         )}
       </div>
 
+      <TradeArchive cycles={account?.archive} />
       {/* Closed History */}
       <div className="bg-[#131518] rounded-lg border border-[#24272E] overflow-hidden">
         <div className="px-4 py-3 border-b border-[#24272E] flex items-center justify-between">
           <h3 className="text-[13px] font-semibold text-[#F3F4F6]">
-            История закрытых сделок ({history.length})
+            Текущий цикл · закрытые сделки ({history.length})
           </h3>
         </div>
 
@@ -677,7 +679,7 @@ export const PaperTradingView: React.FC = () => {
               {history.map((h) => (
                 <div key={h.id} className="bg-[#0C0D0F] border border-[#24272E] rounded-lg p-3 space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-sm font-semibold text-[#F3F4F6]">{h.asset}</span>
+                    <span className="text-sm font-semibold text-[#F3F4F6]">{h.asset} · {h.type}</span>
                     <span
                       className={`font-mono tabular-nums font-semibold text-xs ${
                         h.realizedPnl >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"
@@ -686,6 +688,7 @@ export const PaperTradingView: React.FC = () => {
                       {h.realizedPnl >= 0 ? "+" : ""}${h.realizedPnl}
                     </span>
                   </div>
+                  <TradeDates start={h.openedAt} end={h.closedAt} />
                   <div className="flex items-center justify-between text-xs text-[#8E95A2]">
                     <span className="font-mono tabular-nums">
                       ${h.entryPrice.toLocaleString()} → ${(h.exitPrice ?? h.currentPrice).toLocaleString()}
@@ -739,7 +742,7 @@ export const PaperTradingView: React.FC = () => {
                         {h.realizedPnl >= 0 ? "+" : ""}${h.realizedPnl}
                       </td>
                       <td className="p-3 text-[#8E95A2] text-right">
-                        {h.closedAt ? new Date(h.closedAt).toLocaleTimeString() : "—"}
+                        <TradeDates start={h.openedAt} end={h.closedAt} />
                       </td>
                     </tr>
                   ))}

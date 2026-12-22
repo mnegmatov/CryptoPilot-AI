@@ -1,3 +1,4 @@
+import { archiveCycle } from "../paper/archive";
 import fs from "fs";
 import path from "path";
 import { Redis } from "@upstash/redis";
@@ -510,9 +511,14 @@ export class BreakoutStorageService {
   static async resetAccount(): Promise<BreakoutAccount> {
     const lease = await this.acquireLease();
     try {
-      const fresh = createInitialBreakoutAccount();
-      await this.saveAccount(fresh, lease);
+      const previous = await this.loadAccount();
       const redis = getBreakoutRedisClient();
+      if (redis && (previous.positions.length || previous.tradeHistory.length)) {
+        await redis.set(BREAKOUT_STORAGE_KEY + ":backup:" + previous.lastUpdated, JSON.stringify(previous), { nx: true });
+      }
+      const fresh = createInitialBreakoutAccount();
+      fresh.archive = archiveCycle(previous);
+      await this.saveAccount(fresh, lease);
       if (redis) {
         await redis.del(BREAKOUT_SNAPSHOTS_KEY);
       } else if (fs.existsSync(localSnapshotsPath)) {

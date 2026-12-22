@@ -223,6 +223,7 @@ export interface PaperPosition {
 }
 
 export interface PaperAccount {
+  archive?: import("./paper/archive").TradeCycle[];
   peakEquity?: number;
   balance: number;
   initialBalance: number;

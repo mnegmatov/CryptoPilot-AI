@@ -1,7 +1,8 @@
+import { archiveCycle } from "../paper/archive";
 import { Candle, MarketContextData, PaperPosition, TradingSignal } from "../types";
 import { generateModelDSignalFrom4hCandles } from "../signals/generator";
 import { computeModelDTelemetry, ModelDTelemetry } from "./model-d-tracker";
-import { getPaperAccount, mutatePaperAccount, PersistentPaperAccount } from "./storage";
+import { getRedisClient, PAPER_STORAGE_KEY, getPaperAccount, mutatePaperAccount, PersistentPaperAccount } from "./storage";
 import { PaperTradingWallet } from "./wallet";
 import { allowEntry } from "./risk";
 
@@ -118,7 +119,11 @@ export class PaperTradingService {
    * Resets the paper account - ONLY upon explicit user request.
    */
   public static async resetAccount(initialBalance: number = 10000): Promise<PersistentPaperAccount> {
-    const { account } = await mutatePaperAccount((acc) => {
+    const { account } = await mutatePaperAccount(async (acc) => {
+      if (acc.positions.length || acc.tradeHistory.length) {
+        await getRedisClient()?.set(PAPER_STORAGE_KEY + ":backup:" + acc.version, JSON.stringify(acc), { nx: true });
+      }
+      acc.archive = archiveCycle(acc);
       acc.balance = initialBalance;
       acc.initialBalance = initialBalance;
       acc.peakEquity = initialBalance;

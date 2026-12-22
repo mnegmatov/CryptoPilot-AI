@@ -1,3 +1,4 @@
+import { archiveCycle } from "../paper/archive";
 import { allowEntry } from "./risk";
 import { crossedStop } from "./observed-stop";
 import fs from "fs";
@@ -505,7 +506,9 @@ export class PaperTradingWallet {
    * Resets virtual paper trading account - ONLY called upon explicit user request
    */
   public resetAccount(balance: number = INITIAL_BALANCE) {
+    this.syncFromDisk();
     this.account = {
+      archive: archiveCycle(this.account),
       balance,
       initialBalance: balance,
       equity: balance,

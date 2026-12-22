@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, History, Radio, RefreshCw } from "lucide-react";
+import { TradeArchive } from "./TradeArchive";
 import { AutoClock, distance, fmtPrice } from "./AutoClock";
 import type { ShadowAccount } from "@/core/paper/shadow";
 import type { BreakoutAccount } from "@/core/breakout-paper/types";
@@ -32,7 +33,7 @@ const color = (v: number) =>
 const date = (v?: number) =>
   v
     ? new Date(v).toLocaleString("ru-RU", {
-        dateStyle: "short",
+        dateStyle: "medium",
         timeStyle: "medium",
       })
     : "—";
@@ -498,7 +499,7 @@ export function Cross20View({
                     {p.symbol} · {p.side}
                   </span>
                   <div className="text-[11px] text-[#5F6673] font-mono mt-0.5">
-                    {date(p.time)}
+                    Вход · {date(p.time)}
                   </div>
                 </div>
                 <div>
@@ -538,7 +539,7 @@ export function Cross20View({
 
             <h2 className="flex items-center gap-2 text-[13px] font-semibold text-[#F3F4F6] pt-4 border-t border-[#24272E]">
               <History size={15} className="text-[#F59E0B]" />
-              История сделок ({current.trades.length})
+              Текущий цикл · закрыто {current.trades.length}
             </h2>
             {!current.trades.length && (
               <p className="text-xs text-[#8E95A2]">
@@ -584,6 +585,7 @@ export function Cross20View({
                 </div>
               </div>
             ))}
+            <TradeArchive cycles={feeds[selected]?.account?.archive} />
           </section>
         )}
 

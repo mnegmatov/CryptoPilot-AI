@@ -5,6 +5,8 @@ import { NextRequest } from "next/server";
 import { verifyAdminAuthorization } from "@/core/security/admin-auth";
 import {
   BREAKOUT_SNAPSHOTS_KEY,
+  BREAKOUT_STORAGE_KEY,
+  createInitialBreakoutAccount,
   BreakoutStorageService,
   setCustomBreakoutRedisClient,
 } from "@/core/breakout-paper/storage";
@@ -156,6 +158,20 @@ describe("Bot audit fixes", () => {
 
     const breakoutGetRes = await getBreakout();
     expect(breakoutGetRes.status).toBe(200);
+  });
+
+  it("archives closed trades across resets and preserves entry/exit timestamps", async () => {
+    const fake = makeFakeRedis();
+    setCustomBreakoutRedisClient(fake as any);
+    const trade = {id:"t1",entryTimestamp:1700000000000,exitTimestamp:1700001000000,netPnl:10};
+    fake.store.set(BREAKOUT_STORAGE_KEY, JSON.stringify({...createInitialBreakoutAccount(),tradeHistory:[trade]}));
+    await BreakoutStorageService.resetAccount();
+    await BreakoutStorageService.resetAccount();
+    const account = await BreakoutStorageService.loadAccount();
+    expect(account.tradeHistory).toEqual([]);
+    expect(account.realizedPnl).toBe(0);
+    expect(account.archive).toHaveLength(1);
+    expect(account.archive?.[0].tradeHistory).toEqual([trade]);
   });
 
   it("BreakoutStorageService.resetAccount clears snapshots in both Redis and local file mode", async () => {

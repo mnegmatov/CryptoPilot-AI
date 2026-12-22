@@ -237,6 +237,10 @@ describe("Production Paper Trading Persistence & Vercel Readiness (Part 11)", ()
     const resetAcct = await PaperTradingService.resetAccount(10000);
     expect(resetAcct.positions.length).toBe(0);
     expect(resetAcct.balance).toBe(10000);
+    expect(resetAcct.archive?.[0].positions).toHaveLength(1);
+    expect(resetAcct.archive?.[0].source).toBe("reset");
+    const again = await PaperTradingService.resetAccount();
+    expect(again.archive).toEqual(resetAcct.archive);
   });
 
   // =========================================================================

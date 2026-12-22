@@ -78,6 +78,7 @@ export interface BreakoutAccountStats {
 }
 
 export interface BreakoutAccount {
+  archive?: import("../paper/archive").TradeCycle[];
   telemetries?: Record<string,BreakoutTelemetry>;
   initialBalance: number;
   cash: number;
