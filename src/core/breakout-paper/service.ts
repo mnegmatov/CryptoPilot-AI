@@ -46,7 +46,7 @@ export class BreakoutPaperService {
    */
   static async fetchRealCandles(symbol: string, limit: number = 60): Promise<Candle[]> {
     try {
-      const raw = await fetchBinanceKlines(symbol, "4h", limit);
+      const raw = await fetchBinanceKlines(symbol, "4h", limit, true);
       return validateCandles(raw);
     } catch (err: any) {
       console.error(`[BreakoutPaper] Binance public data fetch failed for ${symbol}:`, err);
@@ -137,12 +137,13 @@ export class BreakoutPaperService {
   static async executeCycle(
     config: StrategyConfig = PAPER_BREAKOUT,
     customCandlesMap?: Record<string, Candle[]>,
-    customPricesMap?: Record<string, number>
+    customPricesMap?: Record<string, number>,
+    isolated?: BreakoutAccount
   ): Promise<BreakoutCycleReport> {
-    const lease = await BreakoutStorageService.acquireLease();
+    const lease = isolated ? null : await BreakoutStorageService.acquireLease();
 
     try {
-      const account = await BreakoutStorageService.loadAccount();
+      const account = isolated ?? await BreakoutStorageService.loadAccount();
       const telemetries: Record<string, BreakoutTelemetry> = {};
       const closedTradesThisCycle: BreakoutClosedTrade[] = [];
       const openedPositionsThisCycle: BreakoutPosition[] = [];
@@ -306,7 +307,7 @@ export class BreakoutPaperService {
           }
         } else {
           // 6. No existing position: check for new breakout execution
-          if (techLevels.signal && techLevels.signal.status === "ACTIVE" && (!config.longOnly || techLevels.signal.direction === "LONG")) {
+          if (techLevels.signal && techLevels.signal.status === "ACTIVE" && (!config.shortOnly || techLevels.signal.direction === "SHORT") && (!config.longOnly || techLevels.signal.direction === "LONG")) {
             state = "BREAKOUT DETECTED";
 
             const sig = techLevels.signal;
@@ -459,7 +460,11 @@ export class BreakoutPaperService {
       // 10. Persist the authoritative account state first. The snapshot is
       // ancillary telemetry and must never block durable state persistence.
       account.telemetries = telemetries;
-      await BreakoutStorageService.saveAccount(account, lease);
+      if (lease) await BreakoutStorageService.saveAccount(account, lease);
+      else {
+        account.lastUpdated = now;
+        account.version++;
+      }
 
       const snapshot: BreakoutSnapshot = {
         timestamp: now,
@@ -474,7 +479,7 @@ export class BreakoutPaperService {
       };
 
       try {
-        await BreakoutStorageService.saveSnapshot(snapshot);
+        if (lease) await BreakoutStorageService.saveSnapshot(snapshot);
       } catch (snapshotError: any) {
         console.error(
           "[BreakoutPaper] Account saved, but snapshot persistence failed:",
@@ -491,7 +496,7 @@ export class BreakoutPaperService {
         openedPositionsThisCycle,
       };
     } finally {
-      await lease.release();
+      await lease?.release();
     }
   }
 }

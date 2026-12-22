@@ -246,8 +246,9 @@ export class PaperTradingWallet {
     const budget = Math.min(account.equity * Math.min(0.005, riskFraction), account.equity * 0.01 - risk);
     const free = account.balance - used;
     if (budget <= 0 || free <= 0 || account.positions.length >= 2) return;
-    const entry = Number((signal.currentPrice * (1 + SLIPPAGE_RATE)).toFixed(2));
-    const distance = entry - signal.stopLoss;
+    const side = signal.stance === "SHORT" ? -1 : 1;
+    const entry = Number((signal.currentPrice * (1 + side * SLIPPAGE_RATE)).toFixed(2));
+    const distance = side * (entry - signal.stopLoss);
     if (distance <= 0) return;
     const units = Math.floor(Math.min(budget / distance, free / (entry * (1 + TAKER_FEE_RATE))) * 10000) / 10000;
     if (!units) return;
@@ -256,8 +257,8 @@ export class PaperTradingWallet {
     pos.entryBar = { timestamp: bar.timestamp, low: bar.low, high: bar.high };
     pos.marginUsed = pos.notionalValue;
     pos.currentPrice = signal.currentPrice;
-    pos.unrealizedPnl = Number(((signal.currentPrice - entry) * units).toFixed(2));
-    pos.unrealizedPnlPercent = 100 * (signal.currentPrice - entry) / entry;
+    pos.unrealizedPnl = Number(((signal.currentPrice - entry) * side * units).toFixed(2));
+    pos.unrealizedPnlPercent = 100 * side * (signal.currentPrice - entry) / entry;
     this.recalculateEquity(false);
     this.saveState();
     return pos;
@@ -584,5 +585,3 @@ export function getGlobalPaperWallet(): PaperTradingWallet {
   }
   return globalForPaper.__globalPaperTradingWallet;
 }
-
-export const globalPaperWallet = getGlobalPaperWallet();

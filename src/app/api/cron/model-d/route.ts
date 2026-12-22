@@ -1,3 +1,4 @@
+import { updateShorts } from "@/core/paper/shorts";
 import { updateShadow } from "@/core/paper/shadow";
 import type { Candle } from "@/core/types";
 import { NextRequest, NextResponse } from "next/server";
@@ -41,7 +42,7 @@ async function handleModelDCron(request: NextRequest) {
       const symbolStartedAt = Date.now();
       try {
         const [candles4h, context] = await Promise.all([
-          getMarketCandles(symbol, "4h", 220),
+          getMarketCandles(symbol, "4h", 220, true),
           getMarketContext(symbol),
         ]);
 
@@ -121,12 +122,21 @@ async function handleModelDCron(request: NextRequest) {
         if (shadow === "updated" && Object.keys(validFeeds).length < MONITORED_SYMBOLS.length) {
           shadow = "partial";
         }
-      } catch {
+      } catch (err) {
         shadow = "failed";
-        logError("cron.cross20.failed", { requestId });
+        logError("cron.cross20.failed", { requestId, stale: err instanceof Error && err.message === "Invalid or stale feed" });
       }
     }
-    const status = hadLockContention ? 409 : Object.values(results).some(r => !r.success) || shadow === "failed" ? 503 : 200;
+    let shortStatus = "incomplete";
+    if (Object.keys(validFeeds).length === MONITORED_SYMBOLS.length) {
+      try {
+        shortStatus = await updateShorts(validFeeds);
+      } catch {
+        shortStatus = "failed";
+        logError("cron.shorts.failed", { requestId });
+      }
+    }
+    const status = hadLockContention ? 409 : Object.values(results).some(r => !r.success) || shadow === "failed" || shortStatus === "failed" || (process.env.VERCEL && shortStatus !== "updated") ? 503 : 200;
 
     logInfo("cron.model_d.completed", {
       requestId,
@@ -140,6 +150,7 @@ async function handleModelDCron(request: NextRequest) {
       {
         success: status === 200,
         shadow,
+        shortStatus,
         timestamp: Date.now(),
         mode: process.env.UPSTASH_REDIS_REST_URL ? "upstash_redis" : "local_file_dev",
         authMethod: auth.method,

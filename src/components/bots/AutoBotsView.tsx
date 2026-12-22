@@ -7,7 +7,7 @@ import { Cross20View } from "@/components/paper/Cross20View";
 import { PaperTradingView } from "@/components/paper/PaperTradingView";
 import type { WatchlistAsset } from "@/core/data/market-feed";
 
-export type BotStrategy = "cross20" | "breakout" | "model-d";
+export type BotStrategy = "shorts" | "cross20" | "breakout" | "model-d";
 
 interface AutoBotsViewProps {
   strategy: BotStrategy;
@@ -31,43 +31,48 @@ export const AutoBotsView: React.FC<AutoBotsViewProps> = ({
             <button
               type="button"
               onClick={() => onStrategyChange("cross20")}
-              className={`min-h-[40px] sm:min-h-[30px] px-3 py-1 rounded text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 active:scale-[0.98] ${
+              className={`min-h-[40px] sm:min-h-[30px] px-2 sm:px-3 py-1 rounded text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 active:scale-[0.98] ${
                 strategy === "cross20"
                   ? "bg-[#1A1D22] text-[#F59E0B] border border-[#F59E0B]/40"
                   : "text-[#8E95A2] hover:text-[#F3F4F6] border border-transparent"
               }`}
             >
-              <Layers className="h-3.5 w-3.5 shrink-0" />
+              <Layers className="hidden sm:block h-3.5 w-3.5 shrink-0" />
               <span>Cross20</span>
             </button>
             <button
               type="button"
               onClick={() => onStrategyChange("breakout")}
-              className={`min-h-[40px] sm:min-h-[30px] px-3 py-1 rounded text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 active:scale-[0.98] ${
+              className={`min-h-[40px] sm:min-h-[30px] px-2 sm:px-3 py-1 rounded text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 active:scale-[0.98] ${
                 strategy === "breakout"
                   ? "bg-[#1A1D22] text-[#F59E0B] border border-[#F59E0B]/40"
                   : "text-[#8E95A2] hover:text-[#F3F4F6] border border-transparent"
               }`}
             >
-              <Zap className="h-3.5 w-3.5 shrink-0" />
-              <span>Пробой V2 (4H)</span>
+              <Zap className="hidden sm:block h-3.5 w-3.5 shrink-0" />
+              <span>Пробой<span className="hidden sm:inline"> V2 (4H)</span></span>
             </button>
             <button
               type="button"
               onClick={() => onStrategyChange("model-d")}
-              className={`min-h-[40px] sm:min-h-[30px] px-3 py-1 rounded text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 active:scale-[0.98] ${
+              className={`min-h-[40px] sm:min-h-[30px] px-2 sm:px-3 py-1 rounded text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 active:scale-[0.98] ${
                 strategy === "model-d"
                   ? "bg-[#1A1D22] text-[#F59E0B] border border-[#F59E0B]/40"
                   : "text-[#8E95A2] hover:text-[#F3F4F6] border border-transparent"
               }`}
             >
-              <Activity className="h-3.5 w-3.5 shrink-0" />
-              <span>Model D (4H)</span>
+              <Activity className="hidden sm:block h-3.5 w-3.5 shrink-0" />
+              <span>Model D<span className="hidden sm:inline"> (4H)</span></span>
+            </button>
+            <button type="button" aria-pressed={strategy === "shorts"}
+              onClick={() => onStrategyChange("shorts")}
+              className="min-h-[40px] sm:min-h-[30px] px-2.5 rounded text-xs font-semibold text-rose-400 border border-transparent aria-pressed:border-rose-400/50 aria-pressed:bg-rose-400/10">
+              SHORT
             </button>
           </div>
 
           <p className="text-xs text-[#8E95A2] hidden lg:block truncate">
-            {strategy === "cross20"
+            {strategy === "shorts" ? "Три отдельных демосчёта на падение" : strategy === "cross20"
               ? "Сводка и сравнение всех 3 ботов в реальном времени"
               : strategy === "breakout"
                 ? "Пробой 20-свечного канала с фильтром объёма и стопом 2×ATR"
@@ -82,8 +87,8 @@ export const AutoBotsView: React.FC<AutoBotsViewProps> = ({
 
       {/* Active Strategy Content */}
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden w-full max-w-full min-w-0">
-        {strategy === "cross20" ? (
-          <Cross20View watchlist={watchlist} marketTime={marketTime} />
+        {strategy === "cross20" || strategy === "shorts" ? (
+          <Cross20View key={strategy} shortOnly={strategy === "shorts"} watchlist={watchlist} marketTime={marketTime} />
         ) : strategy === "breakout" ? (
           <BreakoutPaperView />
         ) : (

@@ -4,6 +4,7 @@ import { BreakoutPosition, BreakoutSignal } from "./types";
 
 export interface StrategyConfig {
   longOnly?: boolean;
+  shortOnly?: boolean;
   breakoutLookback: number;
   exitLookback: number;
   atrPeriod: number;
@@ -84,7 +85,7 @@ export function evaluateBreakoutLevels(
 
   // Rule: If an active position exists or cooldown is active, IGNORE/DISCARD breakout
   if (!hasActivePosition && cooldownRemainingBars <= 0) {
-    const isUp = latestCompleted.high > hh20;
+    const isUp = !config.shortOnly && latestCompleted.high > hh20;
     const isDown = !config.longOnly && latestCompleted.low < ll20;
 
     if ((isUp || isDown) && volRatio >= config.minVolumeRatio) {

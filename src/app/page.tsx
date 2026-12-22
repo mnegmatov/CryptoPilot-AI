@@ -25,9 +25,9 @@ export default function TerminalPage() {
     const tabParam = params.get("tab");
     if (tabParam === "terminal" || tabParam === "backtest" || tabParam === "ml-lab") {
       setActiveTab(tabParam);
-    } else if (tabParam === "bots" || tabParam === "cross20") {
+    } else if (tabParam === "bots" || tabParam === "cross20" || tabParam === "shorts") {
       setActiveTab("bots");
-      setActiveBotStrategy("cross20");
+      setActiveBotStrategy(tabParam === "shorts" ? "shorts" : "cross20");
     } else if (tabParam === "paper") {
       setActiveTab("bots");
       setActiveBotStrategy("model-d");

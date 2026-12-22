@@ -51,9 +51,11 @@ type Account = PersistentPaperAccount | BreakoutAccount | ShadowAccount;
 type Feed = { account?: Account; error?: string };
 
 export function Cross20View({
+  shortOnly = false,
   watchlist,
   marketTime,
 }: {
+  shortOnly?: boolean;
   watchlist: WatchlistAsset[];
   marketTime: number | null;
 }) {
@@ -75,7 +77,19 @@ export function Cross20View({
       if (stopped || running || document.hidden) return;
       running = true;
       setBusy(true);
-      await Promise.all(
+      if (shortOnly) {
+        try {
+          const res = await fetch("/api/paper/shorts", {
+            cache:"no-store", signal:AbortSignal.any([controller.signal,AbortSignal.timeout(12000)])
+          });
+          const data = await res.json();
+          if (!res.ok || (!data.pending && !bots.every((_,i)=>Number.isFinite(data.accounts?.[i]?.equity)))) throw Error();
+          if (!stopped) setFeeds(bots.map((_,i)=>data.pending
+            ? {error:"Ожидание первого запуска"} : {account:data.accounts[i]}));
+        } catch {
+          if (!stopped) setFeeds(old=>bots.map((_,i)=>({...old[i],error:"Нет связи со счётом"})));
+        }
+      } else await Promise.all(
         paths.map(async (path, i) => {
           let result: Feed;
           try {
@@ -128,7 +142,7 @@ export function Cross20View({
       clearInterval(clock);
       document.removeEventListener("visibilitychange", read);
     };
-  }, []);
+  }, [shortOnly]);
 
   useEffect(() => {
     let ws: WebSocket | undefined;
@@ -206,14 +220,14 @@ export function Cross20View({
           <div className="space-y-1">
             <div className="flex items-center gap-2.5 flex-wrap">
               <h1 className="text-lg font-semibold tracking-tight text-[#F3F4F6]">
-                Cross20 · Сравнение 3 ботов
+                {shortOnly ? "На падение" : "Cross20"} · Сравнение 3 ботов
               </h1>
               <span className="text-[11px] font-mono text-[#F59E0B] bg-[#F59E0B]/10 border border-[#F59E0B]/30 px-2 py-0.5 rounded">
-                4H · LONG
+                4H · {shortOnly ? "SHORT" : "LONG"}
               </span>
             </div>
             <p className="text-xs text-[#8E95A2]">
-              EMA 20/50 · Трейлинг по 20 свечам · Риск до 0,4% на вход
+              {shortOnly ? "Демо · Отдельные счета по 10 000 USDT · Без фандинга и ликвидаций" : "EMA 20/50 · Трейлинг по 20 свечам · Риск до 0,4% на вход"}
             </p>
           </div>
           <div className="flex items-center gap-3 self-start sm:self-auto">
@@ -236,7 +250,14 @@ export function Cross20View({
           </div>
         </div>
 
-        {/* Cross20 Signals */}
+        {shortOnly ? (
+          <section className="rounded-lg border border-[#24272E] bg-[#131518] p-4 text-xs">
+            <h2 className="font-semibold">Условия входа в SHORT</h2>
+            <AutoClock />
+            <p className="text-[#AEB6C3]">Сигнал проверяется по закрытой свече. При падении цены открытая позиция приносит прибыль, при росте — убыток.</p>
+            <p className="mt-2 text-[#AEB6C3]">Старт наблюдения · {date(cross?.startedAt)}</p>
+          </section>
+        ) : (
         <section className="rounded-lg border border-[#24272E] bg-[#131518] p-4">
           <div className="flex flex-wrap gap-2 justify-between items-center">
             <h2 className="text-[13px] font-semibold text-[#F3F4F6]">
@@ -250,7 +271,7 @@ export function Cross20View({
           <AutoClock />
           <p className="text-xs text-[#8E95A2] leading-relaxed">
             Только LONG · EMA20 должна пересечь EMA50 снизу вверх на закрытии
-            4ч. Вход возможен в первые 20 минут следующей свечи.
+            4ч. Вход возможен в первые 45 минут следующей свечи.
           </p>
           <div className="grid gap-3 md:grid-cols-3 mt-4 pt-4 border-t border-[#24272E]">
             {symbols.map((s) => {
@@ -346,7 +367,7 @@ export function Cross20View({
               );
             })}
           </div>
-        </section>
+        </section>)}
 
         {/* Bot Comparison Cards */}
         <section className="space-y-3">
@@ -380,7 +401,7 @@ export function Cross20View({
                   }`}
                 >
                   <span className="flex justify-between items-center text-sm font-semibold text-[#F3F4F6]">
-                    {name}
+                    {name} · {shortOnly ? "SHORT" : "LONG"}
                     <ArrowUpRight
                       size={16}
                       className={isSelected ? "text-[#F59E0B]" : "text-[#5F6673]"}
@@ -403,8 +424,8 @@ export function Cross20View({
                         {(
                           [
                             ["Итого", m.profit],
-                            ["Закрытые сделки", m.closed],
-                            ["Открытые позиции", m.open],
+                            ["Прибыль по закрытым", m.closed],
+                            ["По открытым (" + m.positions.length + ")", m.open],
                           ] as const
                         ).map(([label, v]) => (
                           <span className="flex justify-between gap-2" key={label}>
@@ -422,8 +443,25 @@ export function Cross20View({
                           </span>
                         </span>
                       </span>
-                      <span className="text-[11px] font-mono text-[#5F6673] block mt-3">
-                        {date(a?.lastUpdated)}
+                      <span className="block mt-3 text-xs leading-relaxed text-[#B9C1CD]">
+                        {!warning && !m.positions.length && <b>{m.trades.length ? "Вне рынка. " : "Сделок пока нет. "}</b>}
+                        {i===0 ? "Вход при пересечении EMA20 и EMA50 " + (shortOnly ? "сверху вниз" : "снизу вверх")
+                          : i===1 ? (shortOnly ? "Нисходящий тренд, возврат к EMA20 и закрытие ниже неё" : "Восходящий тренд, откат к EMA20 и закрытие выше неё")
+                          : "Пробой " + (shortOnly ? "минимума" : "максимума") + " 20 свечей при объёме от 1,2× среднего"}
+                      </span>
+                      {shortOnly && <span className="block text-xs text-[#AEB6C3] mt-2">
+                        {symbols.map(symbol=>{
+                          const t = (a as BreakoutAccount).telemetries?.[symbol];
+                          const signal = (a as ShadowAccount).signals?.[symbol];
+                          const open = m.positions.some(p=>p.symbol===symbol);
+                          const label = open ? "Открыт SHORT" : t?.cooldownRemainingBars ? "Пауза после выхода" :
+                            signal==="SKIPPED" || t?.pendingSignal ? "Сигнал без входа" :
+                            signal==="OPENED" ? "Позиция закрыта" : "Ожидание";
+                          return <span key={symbol} className="flex justify-between py-1"><span>{symbol.slice(0,3)}</span><span>{label}</span></span>;
+                        })}
+                      </span>}
+                      <span className="text-[11px] font-mono text-[#939BAC] block mt-3">
+                        Снимок · {date(a?.lastUpdated)}
                       </span>
                     </>
                   )}

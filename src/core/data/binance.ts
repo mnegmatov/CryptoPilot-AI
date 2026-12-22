@@ -76,14 +76,15 @@ export async function fetchBinanceWithFallback<T>(
 export async function fetchBinanceKlines(
   symbol: string,
   timeframe: Timeframe,
-  limit: number = 200
+  limit: number = 200,
+  fresh = false
 ): Promise<Candle[]> {
   const formattedSymbol = formatBinanceSymbol(symbol);
   const interval = TIMEFRAME_MAP[timeframe] || "1h";
   const path = `/api/v3/klines?symbol=${formattedSymbol}&interval=${interval}&limit=${Math.min(limit, 1000)}`;
 
   const data = await fetchBinanceWithFallback<any[]>(path, {
-    next: { revalidate: 30 } as any,
+    ...(fresh ? {cache: "no-store" as const} : {next: { revalidate: 30 }}),
   });
 
   if (!Array.isArray(data)) {

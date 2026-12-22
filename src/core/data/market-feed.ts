@@ -75,10 +75,11 @@ export function validateCandles(candles: Candle[]): Candle[] {
 export async function getMarketCandles(
   symbol: string,
   timeframe: Timeframe,
-  limit: number = 200
+  limit: number = 200,
+  fresh = false
 ): Promise<Candle[]> {
   try {
-    const raw = await fetchBinanceKlines(symbol, timeframe, limit);
+    const raw = await fetchBinanceKlines(symbol, timeframe, limit, fresh);
     return validateCandles(raw);
   } catch (error) {
     console.error(`Error fetching candles for ${symbol}:`, error);

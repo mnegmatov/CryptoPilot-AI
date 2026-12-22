@@ -14,7 +14,7 @@ export interface ShadowAccount extends PersistentPaperAccount {
   averages?: Record<string,{fast:number;slow:number}>;
 }
 
-export function replayCross(account: ShadowAccount, feeds: Record<string,Candle[]>, now: number) {
+export function replayCross(account: ShadowAccount, feeds: Record<string,Candle[]>, now: number, mode: "long" | "short" | "model-short" = "long") {
   const wallet = new PaperTradingWallet(account, false);
   const processed = account.lastProcessedCandles ??= {};
   for (const [asset,bars] of Object.entries(feeds)) {
@@ -30,17 +30,23 @@ export function replayCross(account: ShadowAccount, feeds: Record<string,Candle[
     const { closedPositions } = wallet.observeModelD(asset,bars,atr);
     if (processed[asset] >= current.timestamp) continue;
     processed[asset] = current.timestamp;
-    const cross = fast.at(-2)! <= slow.at(-2)! && fast.at(-1)! > slow.at(-1)!;
+    const short = mode !== "long";
+    const model = mode === "model-short";
+    const signal = generateModelDSignalFrom4hCandles(asset,bars,undefined,{enableShorts:short});
+    const cross = model ? signal.stance === "SHORT" : short ?
+      fast.at(-2)! >= slow.at(-2)! && fast.at(-1)! < slow.at(-1)! :
+      fast.at(-2)! <= slow.at(-2)! && fast.at(-1)! > slow.at(-1)!;
     account.signals[asset] = cross ? "SKIPPED" : "WAIT";
     if (!cross || closedPositions.length || account.positions.some(p=>p.asset === asset) ||
         now-current.timestamp > 45*60000) continue;
-    const signal = generateModelDSignalFrom4hCandles(asset,bars);
-    const price = current.close * 1.0005;
-    const pos = wallet.openModelD({...signal, asset, stance:"BUY", type:"LONG",
-      id:"Cross20-"+asset+"-"+current.timestamp, currentPrice:current.close,
-      stopLoss:Number(Math.max(price-2.5*atr,price*.94).toFixed(2))}, current,20,0.004);
+    const price = current.close * (short ? 0.9995 : 1.0005);
+    const stop = short ? Math.min(price+2.5*atr,price*1.06) : Math.max(price-2.5*atr,price*.94);
+    const pos = model ? wallet.openModelD(signal,current,5,0.005) :
+      wallet.openModelD({...signal, asset, stance:short?"SHORT":"BUY", type:short?"SHORT":"LONG",
+        id:"Cross20-"+mode+"-"+asset+"-"+current.timestamp, currentPrice:current.close,
+        stopLoss:Number(stop.toFixed(2))}, current,20,0.004);
     if (pos) {
-      pos.strategyVersion = "Cross20";
+      if (!model) pos.strategyVersion = "Cross20";
       account.signals[asset] = "OPENED";
     }
   }
