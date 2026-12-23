@@ -367,7 +367,17 @@ export class BreakoutStorageService {
       const data = await redis.get<BreakoutAccount | string>(BREAKOUT_STORAGE_KEY);
       if (!data) {
         const initial = createInitialBreakoutAccount();
-        await redis.set(BREAKOUT_STORAGE_KEY, JSON.stringify(initial));
+        const setRes = await redis.set(BREAKOUT_STORAGE_KEY, JSON.stringify(initial), { nx: true });
+        if (setRes !== "OK") {
+          const existing = await redis.get<BreakoutAccount | string>(BREAKOUT_STORAGE_KEY);
+          if (existing) {
+            const parsedExisting: BreakoutAccount = typeof existing === "string" ? JSON.parse(existing) : existing;
+            if (!parsedExisting.lastProcessedCandles) parsedExisting.lastProcessedCandles = {};
+            if (!parsedExisting.lastExitTimestamps) parsedExisting.lastExitTimestamps = {};
+            if (!parsedExisting.stats) parsedExisting.stats = createInitialBreakoutAccount().stats;
+            return parsedExisting;
+          }
+        }
         return initial;
       }
       const account: BreakoutAccount = typeof data === "string" ? JSON.parse(data) : data;

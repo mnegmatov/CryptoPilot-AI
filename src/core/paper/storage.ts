@@ -155,9 +155,17 @@ export async function getPaperAccount(): Promise<PersistentPaperAccount> {
         return account;
       }
 
-      // Initialize once if empty in Redis
+      // Initialize once if empty in Redis (nx prevents cold-start race overwrite)
       const initial = createInitialAccount();
-      await redis.set(PAPER_STORAGE_KEY, JSON.stringify(initial));
+      const setRes = await redis.set(PAPER_STORAGE_KEY, JSON.stringify(initial), { nx: true });
+      if (setRes !== "OK") {
+        const existing = await redis.get<PersistentPaperAccount | string>(PAPER_STORAGE_KEY);
+        if (existing) {
+          const account: PersistentPaperAccount = typeof existing === "string" ? JSON.parse(existing) : existing;
+          if (!account.lastProcessedCandles) account.lastProcessedCandles = {};
+          return account;
+        }
+      }
       return initial;
     } catch (error: any) {
       // Never fall back to a blank $10k account on error: throw explicit error!

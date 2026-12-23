@@ -139,7 +139,8 @@ export function detectFailedBreakouts(
  */
 export function analyzeMarketStructure(
   candles: Candle[],
-  candlesHTF?: Candle[]
+  candlesHTF?: Candle[],
+  asOfTimestamp?: number
 ): MarketStructure {
   const pivots = identifyPivots(candles, 4);
   const currentPrice = candles[candles.length - 1].close;
@@ -185,7 +186,7 @@ export function analyzeMarketStructure(
     // only use completed bars; fall back to the raw array if timestamps are
     // synthetic or unavailable.
     const fourHoursMs = 4 * 3600 * 1000;
-    const now = Date.now();
+    const now = asOfTimestamp ?? Date.now();
     const completedHTF = candlesHTF.filter((c) => c.timestamp + fourHoursMs <= now);
     const usableHTF = completedHTF.length >= 10 ? completedHTF : candlesHTF;
 

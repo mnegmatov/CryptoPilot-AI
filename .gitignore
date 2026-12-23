@@ -23,9 +23,11 @@ Thumbs.db
 data/paper_trading_state.json
 data/*_paper_trading_state.json
 data/breakout_paper_trading_state.json
+data/ai_pilot_state.json
 
 # Historical market data & generated distributions
 data/historical/*.csv
+research/ai_pilot/results/meta_candidates_summary.csv
 research/reports/equity_curves.json
 research/reports/monte_carlo_distributions.json
 research_output.json
@@ -51,3 +53,4 @@ tsconfig.tsbuildinfo
 
 # Local browser tooling artifacts
 .multitool/
+catboost_info/

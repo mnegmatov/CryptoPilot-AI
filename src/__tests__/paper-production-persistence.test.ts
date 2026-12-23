@@ -113,7 +113,7 @@ describe("Production Paper Trading Persistence & Vercel Readiness (Part 11)", ()
     expect(initial.balance).toBe(10000);
     expect(initial.equity).toBe(10000);
     expect(initial.version).toBe(1);
-    expect(mockRedis.set).toHaveBeenCalledWith(PAPER_STORAGE_KEY, expect.any(String));
+    expect(mockRedis.set).toHaveBeenCalledWith(PAPER_STORAGE_KEY, expect.any(String), { nx: true });
 
     // Verify subsequent read returns the saved account without recreating
     const secondRead = await getPaperAccount();

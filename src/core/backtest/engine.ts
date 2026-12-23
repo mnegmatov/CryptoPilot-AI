@@ -173,7 +173,8 @@ export function runBacktest(
         const trendInversion = isV3 && currentBar.close < indicators.ema50;
 
         if (hitSL) {
-          exitPrice = activeTrade.stopLoss * (1 - currentSlippage);
+          // Gap-aware fill: if bar opens past stop, fill at worse open price
+          exitPrice = Math.min(currentBar.open, activeTrade.stopLoss) * (1 - currentSlippage);
           exitReason = activeTrade.hasTrailed ? "TRAILING_STOP" : "STOP_LOSS";
           closed = true;
         } else if (trendInversion) {
@@ -204,6 +205,7 @@ export function runBacktest(
             activeTrade.breakevenMoved = true;
           }
 
+          const heldHours = (currentBar.timestamp - activeTrade.entryTimestamp) / 3600000;
           if (options.trailingStopType === "CHANDELIER_ATR" || isV3) {
             // Chandelier ATR Trailing Stop:
             // Update highest high reached since entry
@@ -211,15 +213,15 @@ export function runBacktest(
             const multiplier = options.chandelierMultiplier ?? (isV1 ? 2.5 : 3.5);
             const chandelierStop = activeTrade.highestHighSinceEntry - multiplier * currentATR;
 
-            // Must never move upward and must never widen beyond initial stop loss
+            // Must never widen beyond initial stop loss
             if (chandelierStop > activeTrade.stopLoss) {
               activeTrade.stopLoss = chandelierStop;
               activeTrade.hasTrailed = true;
             }
 
-            if (i - activeTrade.entryBarIndex > maxHold) {
-              // Timed out (stale trade beyond maxHold)
-              exitPrice = currentBar.close;
+            if (heldHours > maxHold) {
+              // Timed out (stale trade beyond maxHold hours)
+              exitPrice = currentBar.close * (1 - currentSlippage);
               exitReason = "TIMED_OUT";
               closed = true;
             }
@@ -229,14 +231,14 @@ export function runBacktest(
               // Breakeven Ratchet: Once TP1 is hit, move stop loss to entry price
               activeTrade.stopLoss = activeTrade.entryPrice;
               activeTrade.breakevenMoved = true;
-            } else if (hitTP1 && i - activeTrade.entryBarIndex > 16 && isV1) {
+            } else if (hitTP1 && heldHours > 16 && isV1) {
               // Take profit 1 exit if trade is aging
               exitPrice = activeTrade.tp1 * (1 - currentSlippage);
               exitReason = "TP1";
               closed = true;
-            } else if (i - activeTrade.entryBarIndex > maxHold) {
-              // Timed out (stale trade beyond maxHold)
-              exitPrice = currentBar.close;
+            } else if (heldHours > maxHold) {
+              // Timed out (stale trade beyond maxHold hours)
+              exitPrice = currentBar.close * (1 - currentSlippage);
               exitReason = "TIMED_OUT";
               closed = true;
             }
@@ -249,7 +251,8 @@ export function runBacktest(
         const trendInversion = isV3 && currentBar.close > indicators.ema50;
 
         if (hitSL) {
-          exitPrice = activeTrade.stopLoss * (1 + currentSlippage);
+          // Gap-aware fill: if bar opens past stop, fill at worse open price
+          exitPrice = Math.max(currentBar.open, activeTrade.stopLoss) * (1 + currentSlippage);
           exitReason = activeTrade.hasTrailed ? "TRAILING_STOP" : "STOP_LOSS";
           closed = true;
         } else if (trendInversion) {
@@ -280,6 +283,7 @@ export function runBacktest(
             activeTrade.breakevenMoved = true;
           }
 
+          const heldHours = (currentBar.timestamp - activeTrade.entryTimestamp) / 3600000;
           if (options.trailingStopType === "CHANDELIER_ATR" || isV3) {
             // Chandelier ATR Trailing Stop:
             // Update lowest low reached since entry
@@ -287,15 +291,15 @@ export function runBacktest(
             const multiplier = options.chandelierMultiplier ?? (isV1 ? 2.5 : 3.5);
             const chandelierStop = activeTrade.lowestLowSinceEntry + multiplier * currentATR;
 
-            // Must never move upward and must never widen beyond initial stop loss
+            // Must never widen beyond initial stop loss
             if (chandelierStop < activeTrade.stopLoss) {
               activeTrade.stopLoss = chandelierStop;
               activeTrade.hasTrailed = true;
             }
 
-            if (i - activeTrade.entryBarIndex > maxHold) {
-              // Timed out (stale trade beyond maxHold)
-              exitPrice = currentBar.close;
+            if (heldHours > maxHold) {
+              // Timed out (stale trade beyond maxHold hours)
+              exitPrice = currentBar.close * (1 + currentSlippage);
               exitReason = "TIMED_OUT";
               closed = true;
             }
@@ -305,14 +309,14 @@ export function runBacktest(
               // Breakeven Ratchet: Once TP1 is hit, move stop loss to entry price
               activeTrade.stopLoss = activeTrade.entryPrice;
               activeTrade.breakevenMoved = true;
-            } else if (hitTP1 && i - activeTrade.entryBarIndex > 16 && isV1) {
+            } else if (hitTP1 && heldHours > 16 && isV1) {
               // Take profit 1 exit if trade is aging
               exitPrice = activeTrade.tp1 * (1 + currentSlippage);
               exitReason = "TP1";
               closed = true;
-            } else if (i - activeTrade.entryBarIndex > maxHold) {
-              // Timed out (stale trade beyond maxHold)
-              exitPrice = currentBar.close;
+            } else if (heldHours > maxHold) {
+              // Timed out (stale trade beyond maxHold hours)
+              exitPrice = currentBar.close * (1 + currentSlippage);
               exitReason = "TIMED_OUT";
               closed = true;
             }
@@ -373,7 +377,11 @@ export function runBacktest(
     if (!activeTrade) {
       try {
         const htfCandles = getHistorical4hCandles(historicalSlice, currentBar.timestamp, options.candlesHTF);
-        const structure = analyzeMarketStructure(historicalSlice, htfCandles.length >= 10 ? htfCandles : undefined);
+        const structure = analyzeMarketStructure(
+          historicalSlice,
+          htfCandles.length >= 10 ? htfCandles : undefined,
+          currentBar.timestamp
+        );
         const contextMock = {
           fearGreedIndex: 52,
           fearGreedSentiment: "Neutral",
@@ -419,31 +427,66 @@ export function runBacktest(
 
             if (stopDist > 0 && actualEntryPrice > stopLoss) {
               const riskDollar = balance * tradeRiskPercent;
-              const units = riskDollar / stopDist;
+              const rawUnits = riskDollar / stopDist;
+              // Cap at 1x notional exposure (zero leverage, matching live paper bots)
+              const units = Math.min(rawUnits, balance / (actualEntryPrice * (1 + baseFeeRate)));
               const positionSizeDollar = units * actualEntryPrice;
 
-              if (positionSizeDollar <= balance * 3.0) {
-                activeTrade = {
-                  id: `bt_${asset}_L_${i}`,
-                  type: "LONG",
-                  entryBarIndex: i,
-                  entryTimestamp: currentBar.timestamp,
-                  entryPrice: actualEntryPrice,
-                  stopLoss,
-                  initialStopLoss: stopLoss,
-                  highestHighSinceEntry: actualEntryPrice,
-                  lowestLowSinceEntry: actualEntryPrice,
-                  hasTrailed: false,
-                  tp1: signal.takeProfitTargets[0]?.price ?? actualEntryPrice * 1.04,
-                  tp2: signal.takeProfitTargets[1]?.price ?? actualEntryPrice * 1.08,
-                  tp3: signal.takeProfitTargets[2]?.price ?? actualEntryPrice * 1.15,
-                  units,
-                  initialUnits: units,
-                  positionSizeDollar,
-                  riskDollar,
-                  partialClosed: false,
-                  realizedPartialPnl: 0,
-                };
+              if (units > 0 && positionSizeDollar <= balance) {
+                // Conservative same-bar stop check on entry bar
+                if (currentBar.low <= stopLoss) {
+                  const exitPrice = Math.min(currentBar.open, stopLoss) * (1 - currentSlippage);
+                  const grossPnl = (exitPrice - actualEntryPrice) * units;
+                  const fees = (positionSizeDollar + units * exitPrice) * baseFeeRate;
+                  const netPnl = grossPnl - fees;
+                  balance += netPnl;
+                  if (balance > peakBalance) peakBalance = balance;
+                  const ddPct = ((peakBalance - balance) / peakBalance) * 100;
+                  if (ddPct > maxDrawdownPercent) {
+                    maxDrawdownPercent = ddPct;
+                    maxDrawdownDollar = peakBalance - balance;
+                  }
+                  trades.push({
+                    id: `bt_${asset}_L_${i}`,
+                    asset,
+                    entryTimestamp: currentBar.timestamp,
+                    exitTimestamp: currentBar.timestamp,
+                    type: "LONG",
+                    entryPrice: actualEntryPrice,
+                    exitPrice,
+                    stopLoss,
+                    takeProfit: signal.takeProfitTargets[1]?.price ?? actualEntryPrice * 1.08,
+                    result: netPnl > 0 ? "WIN" : "LOSS",
+                    pnlDollar: Number(netPnl.toFixed(2)),
+                    pnlPercent: Number(((netPnl / positionSizeDollar) * 100).toFixed(2)),
+                    rMultiple: Number((riskDollar > 0 ? netPnl / riskDollar : 0).toFixed(2)),
+                    exitReason: "STOP_LOSS",
+                    durationHours: 0,
+                  });
+                  equityCurve.push({ timestamp: currentBar.timestamp, equity: Number(balance.toFixed(2)) });
+                } else {
+                  activeTrade = {
+                    id: `bt_${asset}_L_${i}`,
+                    type: "LONG",
+                    entryBarIndex: i,
+                    entryTimestamp: currentBar.timestamp,
+                    entryPrice: actualEntryPrice,
+                    stopLoss,
+                    initialStopLoss: stopLoss,
+                    highestHighSinceEntry: actualEntryPrice,
+                    lowestLowSinceEntry: actualEntryPrice,
+                    hasTrailed: false,
+                    tp1: signal.takeProfitTargets[0]?.price ?? actualEntryPrice * 1.04,
+                    tp2: signal.takeProfitTargets[1]?.price ?? actualEntryPrice * 1.08,
+                    tp3: signal.takeProfitTargets[2]?.price ?? actualEntryPrice * 1.15,
+                    units,
+                    initialUnits: units,
+                    positionSizeDollar,
+                    riskDollar,
+                    partialClosed: false,
+                    realizedPartialPnl: 0,
+                  };
+                }
               }
             }
           }
@@ -461,31 +504,66 @@ export function runBacktest(
 
             if (stopDist > 0 && stopLoss > actualEntryPrice) {
               const riskDollar = balance * tradeRiskPercent;
-              const units = riskDollar / stopDist;
+              const rawUnits = riskDollar / stopDist;
+              // Cap at 1x notional exposure (zero leverage, matching live paper bots)
+              const units = Math.min(rawUnits, balance / (actualEntryPrice * (1 + baseFeeRate)));
               const positionSizeDollar = units * actualEntryPrice;
 
-              if (positionSizeDollar <= balance * 3.0) {
-                activeTrade = {
-                  id: `bt_${asset}_S_${i}`,
-                  type: "SHORT",
-                  entryBarIndex: i,
-                  entryTimestamp: currentBar.timestamp,
-                  entryPrice: actualEntryPrice,
-                  stopLoss,
-                  initialStopLoss: stopLoss,
-                  highestHighSinceEntry: actualEntryPrice,
-                  lowestLowSinceEntry: actualEntryPrice,
-                  hasTrailed: false,
-                  tp1: signal.takeProfitTargets[0]?.price ?? actualEntryPrice * 0.96,
-                  tp2: signal.takeProfitTargets[1]?.price ?? actualEntryPrice * 0.92,
-                  tp3: signal.takeProfitTargets[2]?.price ?? actualEntryPrice * 0.85,
-                  units,
-                  initialUnits: units,
-                  positionSizeDollar,
-                  riskDollar,
-                  partialClosed: false,
-                  realizedPartialPnl: 0,
-                };
+              if (units > 0 && positionSizeDollar <= balance) {
+                // Conservative same-bar stop check on entry bar
+                if (currentBar.high >= stopLoss) {
+                  const exitPrice = Math.max(currentBar.open, stopLoss) * (1 + currentSlippage);
+                  const grossPnl = (actualEntryPrice - exitPrice) * units;
+                  const fees = (positionSizeDollar + units * exitPrice) * baseFeeRate;
+                  const netPnl = grossPnl - fees;
+                  balance += netPnl;
+                  if (balance > peakBalance) peakBalance = balance;
+                  const ddPct = ((peakBalance - balance) / peakBalance) * 100;
+                  if (ddPct > maxDrawdownPercent) {
+                    maxDrawdownPercent = ddPct;
+                    maxDrawdownDollar = peakBalance - balance;
+                  }
+                  trades.push({
+                    id: `bt_${asset}_S_${i}`,
+                    asset,
+                    entryTimestamp: currentBar.timestamp,
+                    exitTimestamp: currentBar.timestamp,
+                    type: "SHORT",
+                    entryPrice: actualEntryPrice,
+                    exitPrice,
+                    stopLoss,
+                    takeProfit: signal.takeProfitTargets[1]?.price ?? actualEntryPrice * 0.92,
+                    result: netPnl > 0 ? "WIN" : "LOSS",
+                    pnlDollar: Number(netPnl.toFixed(2)),
+                    pnlPercent: Number(((netPnl / positionSizeDollar) * 100).toFixed(2)),
+                    rMultiple: Number((riskDollar > 0 ? netPnl / riskDollar : 0).toFixed(2)),
+                    exitReason: "STOP_LOSS",
+                    durationHours: 0,
+                  });
+                  equityCurve.push({ timestamp: currentBar.timestamp, equity: Number(balance.toFixed(2)) });
+                } else {
+                  activeTrade = {
+                    id: `bt_${asset}_S_${i}`,
+                    type: "SHORT",
+                    entryBarIndex: i,
+                    entryTimestamp: currentBar.timestamp,
+                    entryPrice: actualEntryPrice,
+                    stopLoss,
+                    initialStopLoss: stopLoss,
+                    highestHighSinceEntry: actualEntryPrice,
+                    lowestLowSinceEntry: actualEntryPrice,
+                    hasTrailed: false,
+                    tp1: signal.takeProfitTargets[0]?.price ?? actualEntryPrice * 0.96,
+                    tp2: signal.takeProfitTargets[1]?.price ?? actualEntryPrice * 0.92,
+                    tp3: signal.takeProfitTargets[2]?.price ?? actualEntryPrice * 0.85,
+                    units,
+                    initialUnits: units,
+                    positionSizeDollar,
+                    riskDollar,
+                    partialClosed: false,
+                    realizedPartialPnl: 0,
+                  };
+                }
               }
             }
           }
@@ -541,16 +619,21 @@ export function runBacktest(
   const expectancyDollar = Number((winProbability * averageWinDollar - lossProbability * averageLossDollar).toFixed(2));
   const expectancyR = Number((averageRMultiple).toFixed(2));
 
-  // Annualized Sharpe Ratio
+  // Annualized Sharpe & Sortino using actual observed trade frequency (NOT fixed sqrt(365))
+  const elapsedMs = Math.max(86400000, candles[candles.length - 1].timestamp - candles[warmup].timestamp);
+  const elapsedYears = Math.max(elapsedMs / (365.25 * 86400000), 1 / 365.25);
+  const tradesPerYear = trades.length > 0 ? Math.min(365, trades.length / elapsedYears) : 0;
+  const annualFactor = tradesPerYear > 0 ? Math.sqrt(tradesPerYear) : 0;
+
   const returns = trades.map((t) => t.pnlPercent);
   const meanReturn = returns.length > 0
     ? returns.reduce((a, b) => a + b, 0) / returns.length
     : 0;
   const variance = returns.length > 1
     ? returns.reduce((acc, r) => acc + Math.pow(r - meanReturn, 2), 0) / (returns.length - 1)
-    : 1;
+    : 0;
   const stdDev = Math.sqrt(variance);
-  const sharpeRatio = stdDev > 0 ? Number(((meanReturn / stdDev) * Math.sqrt(365)).toFixed(2)) : 0;
+  const sharpeRatio = stdDev > 0 && annualFactor > 0 ? Number(((meanReturn / stdDev) * annualFactor).toFixed(2)) : 0;
 
   // Annualized Sortino Ratio (Downside deviation penalization only)
   const negativeReturns = returns.filter((r) => r < 0);
@@ -558,9 +641,9 @@ export function runBacktest(
     ? negativeReturns.reduce((acc, r) => acc + Math.pow(r, 2), 0) / returns.length
     : 0;
   const downsideDeviation = Math.sqrt(downsideVariance);
-  const sortinoRatio = downsideDeviation > 0
-    ? Number(((meanReturn / downsideDeviation) * Math.sqrt(365)).toFixed(2))
-    : meanReturn > 0 ? 99.9 : 0;
+  const sortinoRatio = downsideDeviation > 0 && annualFactor > 0
+    ? Number(((meanReturn / downsideDeviation) * annualFactor).toFixed(2))
+    : 0;
 
   // Consecutive wins & losses
   let currentWins = 0;

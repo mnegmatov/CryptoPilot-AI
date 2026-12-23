@@ -74,8 +74,12 @@ export function calculateRSI(values: number[], period: number = 14): number[] {
     result.push(NaN);
   }
 
-  const initialRS = avgLoss === 0 ? 100 : avgGain / avgLoss;
-  result.push(100 - 100 / (1 + initialRS));
+  if (avgLoss === 0) {
+    result.push(avgGain === 0 ? 50 : 100);
+  } else {
+    const initialRS = avgGain / avgLoss;
+    result.push(100 - 100 / (1 + initialRS));
+  }
 
   for (let i = period; i < changes.length; i++) {
     const change = changes[i];
@@ -86,7 +90,7 @@ export function calculateRSI(values: number[], period: number = 14): number[] {
     avgLoss = (avgLoss * (period - 1) + loss) / period;
 
     if (avgLoss === 0) {
-      result.push(100);
+      result.push(avgGain === 0 ? 50 : 100);
     } else {
       const rs = avgGain / avgLoss;
       result.push(100 - 100 / (1 + rs));
@@ -325,7 +329,8 @@ export function calculateADX(
   let smoothPlusDM = 0;
   let smoothMinusDM = 0;
 
-  for (let i = 0; i < period; i++) {
+  // Wilder initial sum covers indices [1..period] (first `period` true ranges/DM with prev close)
+  for (let i = 1; i <= period; i++) {
     smoothTR += tr[i];
     smoothPlusDM += plusDM[i];
     smoothMinusDM += minusDM[i];
