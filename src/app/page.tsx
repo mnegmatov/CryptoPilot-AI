@@ -4,6 +4,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner";
 import { BacktestView } from "@/components/backtest/BacktestView";
 import { AutoBotsView, BotStrategy } from "@/components/bots/AutoBotsView";
+import { AiPilotView } from "@/components/ai-pilot/AiPilotView";
+import { ComparisonView } from "@/components/comparison/ComparisonView";
+import { LearnView } from "@/components/learn/LearnView";
 import { Header, NavTab } from "@/components/layout/Header";
 import { MLLabView } from "@/components/ml-lab/MLLabView";
 import { CommandPalette } from "@/components/terminal/CommandPalette";
@@ -23,7 +26,14 @@ export default function TerminalPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const tabParam = params.get("tab");
-    if (tabParam === "terminal" || tabParam === "backtest" || tabParam === "ml-lab") {
+    if (
+      tabParam === "terminal" ||
+      tabParam === "ai-pilot" ||
+      tabParam === "comparison" ||
+      tabParam === "learn" ||
+      tabParam === "backtest" ||
+      tabParam === "ml-lab"
+    ) {
       setActiveTab(tabParam);
     } else if (tabParam === "bots" || tabParam === "cross20" || tabParam === "shorts") {
       setActiveTab("bots");
@@ -472,6 +482,8 @@ export default function TerminalPage() {
           </div>
         )}
 
+        {activeTab === "ai-pilot" && <AiPilotView />}
+
         {activeTab === "bots" && (
           <AutoBotsView
             strategy={activeBotStrategy}
@@ -481,9 +493,13 @@ export default function TerminalPage() {
           />
         )}
 
+        {activeTab === "comparison" && <ComparisonView />}
+
         {activeTab === "backtest" && <BacktestView initialSymbol={selectedSymbol} />}
 
         {activeTab === "ml-lab" && <MLLabView />}
+
+        {activeTab === "learn" && <LearnView />}
       </main>
 
       {/* ⌘K Command Palette */}

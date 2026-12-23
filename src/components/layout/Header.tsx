@@ -1,10 +1,10 @@
 "use client";
 
 import React from "react";
-import { BarChart3, Brain, Compass, Search, Terminal, Zap } from "lucide-react";
+import { BarChart2, BarChart3, BookOpen, Brain, Compass, Search, Sparkles, Terminal, Zap } from "lucide-react";
 import { MarketContextData } from "@/core/types";
 
-export type NavTab = "terminal" | "bots" | "backtest" | "ml-lab";
+export type NavTab = "terminal" | "ai-pilot" | "bots" | "comparison" | "backtest" | "ml-lab" | "learn";
 
 interface HeaderProps {
   activeTab: NavTab;
@@ -26,9 +26,12 @@ const NAV_ITEMS: Array<{
   Icon: React.FC<{ className?: string }>;
 }> = [
   { id: "terminal", label: "Терминал", Icon: Terminal },
+  { id: "ai-pilot", label: "AI Pilot", Icon: Sparkles },
   { id: "bots", label: "Авто-боты", Icon: Zap },
+  { id: "comparison", label: "Сравнение", Icon: BarChart2 },
   { id: "backtest", label: "Бэктест", Icon: BarChart3 },
   { id: "ml-lab", label: "ML Lab", Icon: Brain },
+  { id: "learn", label: "Как это работает", Icon: BookOpen },
 ];
 
 export const Header: React.FC<HeaderProps> = ({
@@ -180,7 +183,7 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               aria-current={isActive ? "page" : undefined}
               onClick={() => setActiveTab(id)}
-              className={`min-h-[44px] min-w-[44px] px-0.5 py-2 rounded-md text-[11px] min-[360px]:text-xs flex items-center justify-center gap-1 flex-1 whitespace-nowrap transition-colors active:scale-[0.98] ${
+              className={`min-h-[44px] px-3 py-2 rounded-md text-xs flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap transition-colors active:scale-[0.98] ${
                 isActive
                   ? "bg-[#F59E0B] text-[#0C0D0F] font-semibold"
                   : "bg-[#131518] text-[#8E95A2] hover:text-[#F3F4F6] border border-[#24272E] font-medium"

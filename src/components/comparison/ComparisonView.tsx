@@ -1,0 +1,293 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import { AlertTriangle, BarChart2, RefreshCw } from "lucide-react";
+import { MetricTooltip } from "@/components/ui/MetricTooltip";
+import type { BotComparisonRow } from "@/app/api/comparison/route";
+
+interface ComparisonPayload {
+  success: boolean;
+  generatedAt: number;
+  bots: BotComparisonRow[];
+  differentStartDatesWarning: boolean;
+  startSpreadDays: number;
+  buyHold24h: Array<{ symbol: string; price: number; change24hPct: number }>;
+  independentAccountsNotice: string;
+}
+
+const fmtMoney = (v: number | null) =>
+  v === null ? "Недостаточно данных" : `$${v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+const fmtPct = (v: number | null) =>
+  v === null ? "—" : `${v >= 0 ? "+" : ""}${v.toFixed(2)}%`;
+
+const fmtDate = (v: number | null) =>
+  v ? new Date(v).toLocaleDateString("ru-RU") : "—";
+
+type SortKey = "return" | "drawdown" | "stability";
+type PeriodKey = "24h" | "7d" | "30d" | "90d" | "1y" | "all";
+
+export function ComparisonView() {
+  const [data, setData] = useState<ComparisonPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [sortBy, setSortBy] = useState<SortKey>("return");
+  const [period, setPeriod] = useState<PeriodKey>("all");
+  const [viewMode, setViewMode] = useState<"current" | "archive">("current");
+
+  const load = async () => {
+    try {
+      const res = await fetch("/api/comparison", { cache: "no-store" });
+      const json = (await res.json()) as ComparisonPayload;
+      if (!res.ok || !json.success) throw new Error("Ошибка загрузки сравнения");
+      setData(json);
+      setError(null);
+    } catch (e: any) {
+      setError(e?.message || "Нет связи с сервером");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void load();
+    const timer = setInterval(() => {
+      if (!document.hidden) void load();
+    }, 20000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const sortedBots = useMemo(() => {
+    const list = [...(data?.bots ?? [])];
+    list.sort((a, b) => {
+      if (sortBy === "return") return (b.returnPct ?? -999) - (a.returnPct ?? -999);
+      if (sortBy === "drawdown") return (a.maxDrawdownPct ?? 999) - (b.maxDrawdownPct ?? 999);
+      return (b.profitFactor ?? -1) - (a.profitFactor ?? -1);
+    });
+    return list;
+  }, [data, sortBy]);
+
+  const maxAbsRet = Math.max(...sortedBots.map((b) => Math.abs(b.returnPct ?? 0)), 1);
+
+  return (
+    <div className="flex-1 overflow-y-auto terminal-panel-scroll bg-[#0C0D0F] min-h-0 w-full max-w-full min-w-0">
+      <div className="mx-auto max-w-7xl p-3.5 sm:p-5 lg:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-5 text-[#F3F4F6]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#24272E] pb-4">
+          <div className="space-y-1">
+            <h1 className="text-lg font-semibold flex items-center gap-2">
+              <BarChart2 className="h-5 w-5 text-[#F59E0B]" />
+              Сравнение всех 7 ботов
+            </h1>
+            <p className="text-xs text-[#8E95A2]">{data?.independentAccountsNotice ?? "Каждый бот использует отдельный виртуальный счёт на 10 000 USDT."}</p>
+          </div>
+          <button
+            type="button"
+            onClick={load}
+            className="min-h-[38px] px-3 flex items-center gap-1.5 rounded-md bg-[#131518] border border-[#24272E] text-xs text-[#CBD5E1] hover:border-[#F59E0B] self-start"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Обновить
+          </button>
+        </div>
+
+        {error && (
+          <div className="rounded-md border border-[#F43F5E]/40 bg-[#F43F5E]/10 p-3 text-xs text-[#F43F5E]">{error}</div>
+        )}
+
+        {data?.differentStartDatesWarning && (
+          <div className="rounded-md border border-[#F59E0B]/40 bg-[#F59E0B]/10 p-3 text-xs text-[#F59E0B] flex items-start gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+            <span>
+              Внимание: боты запущены в разные даты (разница {data.startSpreadDays} дн.). Сравнивать их итоговую доходность без учёта длительности наблюдения некорректно.
+            </span>
+          </div>
+        )}
+
+        {/* Controls */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex overflow-x-auto no-scrollbar gap-1 bg-[#131518] p-1 rounded-md border border-[#24272E]">
+            {(
+              [
+                ["24h", "24ч"],
+                ["7d", "7д"],
+                ["30d", "30д"],
+                ["90d", "90д"],
+                ["1y", "1г"],
+                ["all", "Всё время"],
+              ] as const
+            ).map(([k, lbl]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setPeriod(k)}
+                className={`px-2.5 py-1 rounded whitespace-nowrap ${period === k ? "bg-[#1A1D22] text-[#F59E0B]" : "text-[#8E95A2] hover:text-[#F3F4F6]"}`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex gap-1 bg-[#131518] p-1 rounded-md border border-[#24272E]">
+              <button
+                type="button"
+                onClick={() => setViewMode("current")}
+                className={`px-2.5 py-1 rounded ${viewMode === "current" ? "bg-[#1A1D22] text-[#F59E0B]" : "text-[#8E95A2]"}`}
+              >
+                Текущий цикл
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("archive")}
+                className={`px-2.5 py-1 rounded ${viewMode === "archive" ? "bg-[#1A1D22] text-[#F59E0B]" : "text-[#8E95A2]"}`}
+              >
+                Архивы
+              </button>
+            </div>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortKey)}
+              className="bg-[#131518] border border-[#24272E] rounded-md px-2.5 py-1.5 text-xs"
+            >
+              <option value="return">Сортировка: доходность</option>
+              <option value="drawdown">Сортировка: мин. просадка</option>
+              <option value="stability">Сортировка: Profit Factor</option>
+            </select>
+          </div>
+        </div>
+
+        {period !== "all" && (
+          <p className="text-[11px] text-[#8E95A2]">
+            Примечание: фильтр «{period}» показывает данные при наличии наблюдений за этот период. Если бот работает меньше выбранного окна, отображаются накопленные данные текущего цикла.
+          </p>
+        )}
+
+        {/* Interactive Return Bar Chart */}
+        <div className="rounded-lg border border-[#24272E] bg-[#131518] p-4 space-y-2.5">
+          <h2 className="text-[13px] font-semibold">Сравнение доходности (% от стартового счёта 10 000 USDT)</h2>
+          {loading ? (
+            <p className="text-xs text-[#8E95A2]">Загрузка…</p>
+          ) : (
+            <div className="space-y-2">
+              {sortedBots.map((b) => {
+                const ret = b.returnPct ?? 0;
+                const width = Math.min(100, (Math.abs(ret) / maxAbsRet) * 100);
+                return (
+                  <div key={b.id} className="grid grid-cols-[135px_1fr_72px] sm:grid-cols-[170px_1fr_90px] items-center gap-2 text-xs">
+                    <span className="truncate font-medium">
+                      {b.name}
+                      {b.experimental && <span className="ml-1 text-[9px] font-mono text-[#F59E0B]">EXP</span>}
+                    </span>
+                    <div className="h-2 bg-[#1A1D22] rounded overflow-hidden">
+                      {b.returnPct !== null && (
+                        <div
+                          className={`h-full ${ret >= 0 ? "bg-[#10B981]" : "bg-[#F43F5E]"}`}
+                          style={{ width: `${Math.max(width, ret !== 0 ? 2 : 0)}%` }}
+                        />
+                      )}
+                    </div>
+                    <span className={`text-right font-mono tabular-nums ${b.returnPct === null ? "text-[#8E95A2]" : ret >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"}`}>
+                      {fmtPct(b.returnPct)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Comparison Table */}
+        <div className="rounded-lg border border-[#24272E] bg-[#131518] overflow-x-auto">
+          <table className="w-full text-xs text-left min-w-[900px]">
+            <thead className="border-b border-[#24272E] text-[11px] text-[#8E95A2]">
+              <tr>
+                <th className="p-3">Бот</th>
+                <th className="p-3">Режим</th>
+                <th className="p-3">Статус</th>
+                {viewMode === "current" ? (
+                  <>
+                    <th className="p-3">Капитал</th>
+                    <th className="p-3">Доходность</th>
+                    <th className="p-3">
+                      Макс. просадка
+                      <MetricTooltip title="Максимальная просадка" text="Наибольшее падение виртуального счёта от локального максимума в процентах." />
+                    </th>
+                    <th className="p-3">Сделки (откр/закр)</th>
+                    <th className="p-3">Винрейт / PF</th>
+                  </>
+                ) : (
+                  <>
+                    <th className="p-3">Архивных циклов</th>
+                    <th className="p-3">Сделок в архиве</th>
+                  </>
+                )}
+                <th className="p-3">Старт</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#24272E]/70">
+              {sortedBots.map((b) => (
+                <tr key={b.id} className="hover:bg-[#1A1D22]/40">
+                  <td className="p-3 font-semibold">
+                    {b.name}
+                    {b.experimental && (
+                      <span className="ml-1.5 text-[9px] font-mono px-1 py-0.5 rounded border border-[#F59E0B]/40 text-[#F59E0B]">
+                        EXP
+                      </span>
+                    )}
+                  </td>
+                  <td className="p-3 font-mono text-[11px] text-[#8E95A2]">{b.side}</td>
+                  <td className="p-3 whitespace-nowrap">
+                    <span className={`inline-block text-[10px] font-mono px-1.5 py-0.5 rounded border whitespace-nowrap ${b.fresh ? "border-[#10B981]/40 text-[#10B981]" : "border-[#F59E0B]/40 text-[#F59E0B]"}`}>
+                      {b.status}
+                    </span>
+                  </td>
+                  {viewMode === "current" ? (
+                    <>
+                      <td className="p-3 font-mono tabular-nums">{fmtMoney(b.equity)}</td>
+                      <td className={`p-3 font-mono tabular-nums font-semibold ${(b.returnPct ?? 0) >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"}`}>
+                        {fmtPct(b.returnPct)}
+                      </td>
+                      <td className="p-3 font-mono tabular-nums">
+                        {b.maxDrawdownPct === null ? "—" : `${b.maxDrawdownPct.toFixed(2)}%`}
+                      </td>
+                      <td className="p-3 font-mono tabular-nums">{b.openPositions} / {b.closedTrades}</td>
+                      <td className="p-3 font-mono tabular-nums">
+                        {b.winRatePct === null ? "—" : `${b.winRatePct.toFixed(1)}%`} / {b.profitFactor === null ? "—" : b.profitFactor.toFixed(2)}
+                      </td>
+                    </>
+                  ) : (
+                    <>
+                      <td className="p-3 font-mono tabular-nums">{b.archivedCycles}</td>
+                      <td className="p-3 font-mono tabular-nums">{b.archivedTrades}</td>
+                    </>
+                  )}
+                  <td className="p-3 font-mono text-[#8E95A2]">{fmtDate(b.startedAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Buy & Hold 24h context */}
+        {data?.buyHold24h && data.buyHold24h.length > 0 && (
+          <div className="rounded-lg border border-[#24272E] bg-[#131518] p-4 space-y-2">
+            <h2 className="text-[13px] font-semibold">Ориентир Buy & Hold (24ч, спотовый рынок Binance)</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              {data.buyHold24h.map((t) => (
+                <div key={t.symbol} className="rounded border border-[#24272E] bg-[#0C0D0F] p-3 flex items-center justify-between">
+                  <span className="font-semibold">{t.symbol.replace("USDT", "")}</span>
+                  <span className="font-mono tabular-nums">
+                    ${t.price.toLocaleString("ru-RU", { maximumFractionDigits: 2 })}{" "}
+                    <span className={t.change24hPct >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"}>
+                      {t.change24hPct >= 0 ? "+" : ""}{t.change24hPct.toFixed(2)}%
+                    </span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

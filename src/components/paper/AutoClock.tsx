@@ -16,7 +16,7 @@ export const distance = (price: number, target: number) =>
         .replace(".", ",") + "%"
     : "—";
 
-export function AutoClock() {
+export function AutoClock({ lastUpdated }: { lastUpdated?: number | null }) {
   const [now, setNow] = useState(0);
   useEffect(() => {
     setNow(Date.now());
@@ -26,11 +26,18 @@ export function AutoClock() {
   if (!now) return null;
   const seconds = 600 - (Math.floor(now / 1000) % 600);
   const nextClose = (Math.floor(now / 14400000) + 1) * 14400000;
+  const stale = typeof lastUpdated === "number" && lastUpdated > 0 && now - lastUpdated > 25 * 60_000;
+  const statusColor = stale ? "text-[#F59E0B]" : lastUpdated === 0 ? "text-[#8E95A2]" : "text-[#10B981]";
+  const statusText = stale
+    ? "Задержка проверок (>25 мин)"
+    : lastUpdated === 0
+      ? "Ожидание первого цикла"
+      : "Расписание · каждые 10 минут";
   return (
     <div className="flex flex-wrap gap-x-4 gap-y-1.5 items-center text-xs text-[#8E95A2] my-2.5">
-      <span className="inline-flex items-center gap-1.5 text-[#10B981] font-medium">
+      <span className={`inline-flex items-center gap-1.5 ${statusColor} font-medium`}>
         <Clock size={13} className="shrink-0" />
-        Расписание · каждые 10 минут
+        {statusText}
       </span>
       <span>
         Плановая проверка через{" "}
