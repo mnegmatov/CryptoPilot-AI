@@ -1,0 +1,237 @@
+{
+  "TRAIN": {
+    "BTC_BuyHold": {
+      "strategy": "BTC_BuyHold",
+      "total_return_pct": 23.43,
+      "cagr_pct": 4.3,
+      "max_drawdown_pct": 81.42,
+      "sharpe": 0.439,
+      "final_equity": 12343.34,
+      "net_profit": 2343.34
+    },
+    "ETH_BuyHold": {
+      "strategy": "ETH_BuyHold",
+      "total_return_pct": 62.62,
+      "cagr_pct": 10.22,
+      "max_drawdown_pct": 94.08,
+      "sharpe": 0.593,
+      "final_equity": 16261.67,
+      "net_profit": 6261.67
+    },
+    "EW3_BuyHold": {
+      "strategy": "EW3_BuyHold",
+      "total_return_pct": 106.45,
+      "cagr_pct": 15.61,
+      "max_drawdown_pct": 94.07,
+      "sharpe": 0.591,
+      "final_equity": 20644.6,
+      "net_profit": 10644.6
+    },
+    "EW13_BuyHold": {
+      "strategy": "EW13_BuyHold",
+      "total_return_pct": 491.91,
+      "cagr_pct": 42.74,
+      "max_drawdown_pct": 83.72,
+      "sharpe": 0.851,
+      "final_equity": 59191.36,
+      "net_profit": 49191.36
+    },
+    "USDT_Cash": {
+      "strategy": "USDT_Cash",
+      "total_return_pct": 0.0,
+      "cagr_pct": 0.0,
+      "max_drawdown_pct": 0.0,
+      "sharpe": 0.0,
+      "final_equity": 10000.0,
+      "net_profit": 0.0
+    }
+  },
+  "VAL": {
+    "BTC_BuyHold": {
+      "strategy": "BTC_BuyHold",
+      "total_return_pct": 268.34,
+      "cagr_pct": 139.22,
+      "max_drawdown_pct": 22.45,
+      "sharpe": 2.054,
+      "final_equity": 36834.31,
+      "net_profit": 26834.31
+    },
+    "ETH_BuyHold": {
+      "strategy": "ETH_BuyHold",
+      "total_return_pct": 182.34,
+      "cagr_pct": 100.24,
+      "max_drawdown_pct": 29.4,
+      "sharpe": 1.569,
+      "final_equity": 28234.23,
+      "net_profit": 18234.23
+    },
+    "EW3_BuyHold": {
+      "strategy": "EW3_BuyHold",
+      "total_return_pct": 579.28,
+      "cagr_pct": 260.25,
+      "max_drawdown_pct": 35.83,
+      "sharpe": 2.232,
+      "final_equity": 67928.23,
+      "net_profit": 57928.23
+    },
+    "EW13_BuyHold": {
+      "strategy": "EW13_BuyHold",
+      "total_return_pct": 203.15,
+      "cagr_pct": 110.0,
+      "max_drawdown_pct": 38.43,
+      "sharpe": 1.515,
+      "final_equity": 30315.21,
+      "net_profit": 20315.21
+    },
+    "USDT_Cash": {
+      "strategy": "USDT_Cash",
+      "total_return_pct": 0.0,
+      "cagr_pct": 0.0,
+      "max_drawdown_pct": 0.0,
+      "sharpe": 0.0,
+      "final_equity": 10000.0,
+      "net_profit": 0.0
+    }
+  },
+  "OOS": {
+    "BTC_BuyHold": {
+      "strategy": "BTC_BuyHold",
+      "total_return_pct": 27.9,
+      "cagr_pct": 11.73,
+      "max_drawdown_pct": 53.45,
+      "sharpe": 0.479,
+      "final_equity": 12789.87,
+      "net_profit": 2789.87
+    },
+    "ETH_BuyHold": {
+      "strategy": "ETH_BuyHold",
+      "total_return_pct": -25.1,
+      "cagr_pct": -12.22,
+      "max_drawdown_pct": 68.03,
+      "sharpe": 0.167,
+      "final_equity": 7490.02,
+      "net_profit": -2509.98
+    },
+    "EW3_BuyHold": {
+      "strategy": "EW3_BuyHold",
+      "total_return_pct": -6.83,
+      "cagr_pct": -3.14,
+      "max_drawdown_pct": 63.07,
+      "sharpe": 0.24,
+      "final_equity": 9317.38,
+      "net_profit": -682.62
+    },
+    "EW13_BuyHold": {
+      "strategy": "EW13_BuyHold",
+      "total_return_pct": -6.54,
+      "cagr_pct": -3.0,
+      "max_drawdown_pct": 73.25,
+      "sharpe": 0.307,
+      "final_equity": 9346.16,
+      "net_profit": -653.84
+    },
+    "USDT_Cash": {
+      "strategy": "USDT_Cash",
+      "total_return_pct": 0.0,
+      "cagr_pct": 0.0,
+      "max_drawdown_pct": 0.0,
+      "sharpe": 0.0,
+      "final_equity": 10000.0,
+      "net_profit": 0.0
+    }
+  },
+  "FRESH_HOLDOUT": {
+    "BTC_BuyHold": {
+      "strategy": "BTC_BuyHold",
+      "total_return_pct": -40.32,
+      "cagr_pct": -86.59,
+      "max_drawdown_pct": 51.25,
+      "sharpe": -3.216,
+      "final_equity": 5967.94,
+      "net_profit": -4032.06
+    },
+    "ETH_BuyHold": {
+      "strategy": "ETH_BuyHold",
+      "total_return_pct": -40.23,
+      "cagr_pct": -86.51,
+      "max_drawdown_pct": 53.6,
+      "sharpe": -3.196,
+      "final_equity": 5976.71,
+      "net_profit": -4023.29
+    },
+    "EW3_BuyHold": {
+      "strategy": "EW3_BuyHold",
+      "total_return_pct": -41.69,
+      "cagr_pct": -87.75,
+      "max_drawdown_pct": 53.28,
+      "sharpe": -3.454,
+      "final_equity": 5830.82,
+      "net_profit": -4169.18
+    },
+    "EW13_BuyHold": {
+      "strategy": "EW13_BuyHold",
+      "total_return_pct": -38.72,
+      "cagr_pct": -85.13,
+      "max_drawdown_pct": 54.5,
+      "sharpe": -2.985,
+      "final_equity": 6128.25,
+      "net_profit": -3871.75
+    },
+    "USDT_Cash": {
+      "strategy": "USDT_Cash",
+      "total_return_pct": 0.0,
+      "cagr_pct": 0.0,
+      "max_drawdown_pct": 0.0,
+      "sharpe": 0.0,
+      "final_equity": 10000.0,
+      "net_profit": 0.0
+    }
+  },
+  "FULL": {
+    "BTC_BuyHold": {
+      "strategy": "BTC_BuyHold",
+      "total_return_pct": 258.19,
+      "cagr_pct": 15.28,
+      "max_drawdown_pct": 81.42,
+      "sharpe": 0.548,
+      "final_equity": 35819.29,
+      "net_profit": 25819.29
+    },
+    "ETH_BuyHold": {
+      "strategy": "ETH_BuyHold",
+      "total_return_pct": 110.59,
+      "cagr_pct": 8.65,
+      "max_drawdown_pct": 94.08,
+      "sharpe": 0.522,
+      "final_equity": 21059.09,
+      "net_profit": 11059.09
+    },
+    "EW3_BuyHold": {
+      "strategy": "EW3_BuyHold",
+      "total_return_pct": 778.64,
+      "cagr_pct": 27.4,
+      "max_drawdown_pct": 94.07,
+      "sharpe": 0.703,
+      "final_equity": 87864.01,
+      "net_profit": 77864.01
+    },
+    "EW13_BuyHold": {
+      "strategy": "EW13_BuyHold",
+      "total_return_pct": 794.94,
+      "cagr_pct": 27.66,
+      "max_drawdown_pct": 83.97,
+      "sharpe": 0.704,
+      "final_equity": 89494.07,
+      "net_profit": 79494.07
+    },
+    "USDT_Cash": {
+      "strategy": "USDT_Cash",
+      "total_return_pct": 0.0,
+      "cagr_pct": 0.0,
+      "max_drawdown_pct": 0.0,
+      "sharpe": 0.0,
+      "final_equity": 10000.0,
+      "net_profit": 0.0
+    }
+  }
+}

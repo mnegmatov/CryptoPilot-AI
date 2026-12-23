@@ -1,0 +1,152 @@
+[
+  {
+    "feature": "rsi14",
+    "logreg_coef": 0.16701,
+    "abs_importance": 0.16701
+  },
+  {
+    "feature": "ema50_200_spread",
+    "logreg_coef": -0.10586,
+    "abs_importance": 0.10586
+  },
+  {
+    "feature": "ema20_slope5",
+    "logreg_coef": 0.0981,
+    "abs_importance": 0.0981
+  },
+  {
+    "feature": "dist_vwap48",
+    "logreg_coef": -0.0969,
+    "abs_importance": 0.0969
+  },
+  {
+    "feature": "dist_ema200",
+    "logreg_coef": 0.09006,
+    "abs_importance": 0.09006
+  },
+  {
+    "feature": "macd_hist",
+    "logreg_coef": -0.07232,
+    "abs_importance": 0.07232
+  },
+  {
+    "feature": "btc_corr_60",
+    "logreg_coef": -0.0716,
+    "abs_importance": 0.0716
+  },
+  {
+    "feature": "dist_ema50",
+    "logreg_coef": -0.06993,
+    "abs_importance": 0.06993
+  },
+  {
+    "feature": "dd_90",
+    "logreg_coef": 0.0698,
+    "abs_importance": 0.0698
+  },
+  {
+    "feature": "ema200_slope5",
+    "logreg_coef": 0.06882,
+    "abs_importance": 0.06882
+  },
+  {
+    "feature": "body_ratio",
+    "logreg_coef": 0.06687,
+    "abs_importance": 0.06687
+  },
+  {
+    "feature": "vol_ratio20_prev",
+    "logreg_coef": 0.06613,
+    "abs_importance": 0.06613
+  },
+  {
+    "feature": "hh_hl_score",
+    "logreg_coef": 0.05845,
+    "abs_importance": 0.05845
+  },
+  {
+    "feature": "direction_num",
+    "logreg_coef": -0.05479,
+    "abs_importance": 0.05479
+  },
+  {
+    "feature": "adx14",
+    "logreg_coef": -0.05159,
+    "abs_importance": 0.05159
+  },
+  {
+    "feature": "ret_1",
+    "logreg_coef": -0.05092,
+    "abs_importance": 0.05092
+  },
+  {
+    "feature": "rel_strength_18",
+    "logreg_coef": -0.04506,
+    "abs_importance": 0.04506
+  },
+  {
+    "feature": "rvol_ratio",
+    "logreg_coef": 0.03749,
+    "abs_importance": 0.03749
+  },
+  {
+    "feature": "range_pos60",
+    "logreg_coef": -0.03063,
+    "abs_importance": 0.03063
+  },
+  {
+    "feature": "natr_pct_rank",
+    "logreg_coef": -0.02737,
+    "abs_importance": 0.02737
+  },
+  {
+    "feature": "ema20_50_spread",
+    "logreg_coef": -0.02647,
+    "abs_importance": 0.02647
+  },
+  {
+    "feature": "bb_width",
+    "logreg_coef": -0.02499,
+    "abs_importance": 0.02499
+  },
+  {
+    "feature": "bb_z",
+    "logreg_coef": -0.0166,
+    "abs_importance": 0.0166
+  },
+  {
+    "feature": "dist_ema20",
+    "logreg_coef": 0.0165,
+    "abs_importance": 0.0165
+  },
+  {
+    "feature": "natr14",
+    "logreg_coef": -0.01542,
+    "abs_importance": 0.01542
+  },
+  {
+    "feature": "ema50_slope5",
+    "logreg_coef": -0.01409,
+    "abs_importance": 0.01409
+  },
+  {
+    "feature": "bb_width_pct_rank",
+    "logreg_coef": -0.00558,
+    "abs_importance": 0.00558
+  },
+  {
+    "feature": "ret_6",
+    "logreg_coef": 0.00312,
+    "abs_importance": 0.00312
+  },
+  {
+    "feature": "ret_18",
+    "logreg_coef": -0.00296,
+    "abs_importance": 0.00296
+  },
+  {
+    "feature": "di_diff",
+    "logreg_coef": 0.00149,
+    "abs_importance": 0.00149
+  }
+]

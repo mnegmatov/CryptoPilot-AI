@@ -1,0 +1,482 @@
+{
+  "downloadedAt": "2026-12-23T10:18:16.782384+00:00",
+  "elapsedSec": 113.1,
+  "results": [
+    {
+      "job": "spot:BTCUSDT:4h",
+      "ok": true,
+      "rows": 19652,
+      "file": "BTCUSDT_4h_spot.csv",
+      "sha256": "5432264cbb15bd7c6656835c3b9ccaebe508f779435b86d3fbb34dabe79827b6"
+    },
+    {
+      "job": "spot:BTCUSDT:1d",
+      "ok": true,
+      "rows": 3278,
+      "file": "BTCUSDT_1d_spot.csv",
+      "sha256": "e429e21d917a1ac4de3087499f84838b03d4568f60cc88f2eacef02f525d427f"
+    },
+    {
+      "job": "spot:BTCUSDT:1h",
+      "ok": true,
+      "rows": 61120,
+      "file": "BTCUSDT_1h_spot.csv",
+      "sha256": "689740edd736347c3c2eed092d2a4963140238f47e6ce928ac733637e42872de"
+    },
+    {
+      "job": "futures:BTCUSDT:4h",
+      "ok": true,
+      "rows": 15288,
+      "file": "BTCUSDT_4h_perp.csv",
+      "sha256": "9e67b705a0dbcde72c55a2b039bc4027086ddf2cc2f9a8ff420018f72fcabccc"
+    },
+    {
+      "job": "funding:BTCUSDT:8h",
+      "ok": true,
+      "rows": 7644,
+      "file": "BTCUSDT_funding.csv",
+      "sha256": "30c0e142cf53236849cbf42ed26d4fc0f22606335a9a8fb61537616f7e93e172"
+    },
+    {
+      "job": "spot:ETHUSDT:4h",
+      "ok": true,
+      "rows": 19652,
+      "file": "ETHUSDT_4h_spot.csv",
+      "sha256": "1f7d3f1b3594ab15c8aa32dc3b975485867ec2d1446246c71f6b81b511de5d45"
+    },
+    {
+      "job": "spot:ETHUSDT:1d",
+      "ok": true,
+      "rows": 3278,
+      "file": "ETHUSDT_1d_spot.csv",
+      "sha256": "1982b9942555324d818ebcc580288f938e511a734972d0ec5dd1e34f82644874"
+    },
+    {
+      "job": "spot:ETHUSDT:1h",
+      "ok": true,
+      "rows": 61120,
+      "file": "ETHUSDT_1h_spot.csv",
+      "sha256": "99e706c880e167ab126fd90385f3076fc031cc7d84ccabc2f9e286ea49cab2c0"
+    },
+    {
+      "job": "futures:ETHUSDT:4h",
+      "ok": true,
+      "rows": 15288,
+      "file": "ETHUSDT_4h_perp.csv",
+      "sha256": "839b5f80c27536cdb6a2f0593cbae9d71a9a03fecaa0d833d6773e614b508642"
+    },
+    {
+      "job": "funding:ETHUSDT:8h",
+      "ok": true,
+      "rows": 7644,
+      "file": "ETHUSDT_funding.csv",
+      "sha256": "17d2d2cab3b5af18a07c5704372e17421ea766b269c59b659cd9e7f8d89a11bd"
+    },
+    {
+      "job": "spot:SOLUSDT:4h",
+      "ok": true,
+      "rows": 13949,
+      "file": "SOLUSDT_4h_spot.csv",
+      "sha256": "eb693164d24b83a0dfcb670b507ce8e77c04f60042fb0ca14ea4b41aa093169c"
+    },
+    {
+      "job": "spot:SOLUSDT:1d",
+      "ok": true,
+      "rows": 2325,
+      "file": "SOLUSDT_1d_spot.csv",
+      "sha256": "20d8b843546d4f3753ce9e800211eed0d3c0f470309423457ba5525d6d51d92e"
+    },
+    {
+      "job": "spot:SOLUSDT:1h",
+      "ok": true,
+      "rows": 52354,
+      "file": "SOLUSDT_1h_spot.csv",
+      "sha256": "33e570969e8bca00401eac601f95560e695f6f0d09c6bb9df1bf642ba8ecb63f"
+    },
+    {
+      "job": "futures:SOLUSDT:4h",
+      "ok": true,
+      "rows": 13745,
+      "file": "SOLUSDT_4h_perp.csv",
+      "sha256": "835e6d24a3bb9d89df0abc2be9a4512770331567bf8ca919c1354e424e5b58b5"
+    },
+    {
+      "job": "funding:SOLUSDT:8h",
+      "ok": true,
+      "rows": 6949,
+      "file": "SOLUSDT_funding.csv",
+      "sha256": "eb1a870dacca28001e156d9c0ae24da392528959a6b295c0da44eaa4c14805cc"
+    },
+    {
+      "job": "spot:BNBUSDT:4h",
+      "ok": true,
+      "rows": 19652,
+      "file": "BNBUSDT_4h_spot.csv",
+      "sha256": "859aebd653ac22f03a3599f2fe3e507f349eb013ae836b68e8a9e3eeecd3d1e6"
+    },
+    {
+      "job": "spot:BNBUSDT:1d",
+      "ok": true,
+      "rows": 3278,
+      "file": "BNBUSDT_1d_spot.csv",
+      "sha256": "c437ebf3735874e63c66038a5c319305f62d568918ab073e7b9628278ef95dd0"
+    },
+    {
+      "job": "spot:BNBUSDT:1h",
+      "ok": true,
+      "rows": 61120,
+      "file": "BNBUSDT_1h_spot.csv",
+      "sha256": "d52060bdd56a1735de9c85ef05eaa0caa4eeb56d44c8c4aed05306f4d16eeb2c"
+    },
+    {
+      "job": "futures:BNBUSDT:4h",
+      "ok": true,
+      "rows": 15046,
+      "file": "BNBUSDT_4h_perp.csv",
+      "sha256": "cffb24266599899ba22c5f0d835fdd23780d8e3b571b5b2e3a261bb1d7a26b82"
+    },
+    {
+      "job": "funding:BNBUSDT:8h",
+      "ok": true,
+      "rows": 7523,
+      "file": "BNBUSDT_funding.csv",
+      "sha256": "a869ffba647e8eae11ec2a134af716ee2bd54065fb084b49ebc7e8fbd3aaf19e"
+    },
+    {
+      "job": "spot:XRPUSDT:4h",
+      "ok": true,
+      "rows": 18919,
+      "file": "XRPUSDT_4h_spot.csv",
+      "sha256": "5a4bcc0552d98951852560b55809a197facd958b6399dd2e8dbe680292386c2b"
+    },
+    {
+      "job": "spot:XRPUSDT:1d",
+      "ok": true,
+      "rows": 3155,
+      "file": "XRPUSDT_1d_spot.csv",
+      "sha256": "1b7cfec5fcc0c2e8f5b80e3f5cf8d4f54253a86186b86f36397198f65ea1099c"
+    },
+    {
+      "job": "spot:XRPUSDT:1h",
+      "ok": true,
+      "rows": 61120,
+      "file": "XRPUSDT_1h_spot.csv",
+      "sha256": "bd4233598f8aeff163b4df792559d83b61fc8e2382643c6a0b40e1c632b2be51"
+    },
+    {
+      "job": "futures:XRPUSDT:4h",
+      "ok": true,
+      "rows": 15256,
+      "file": "XRPUSDT_4h_perp.csv",
+      "sha256": "28126b96dcf25d2e87b4fe61d01cc2a366356f5bd6c547b7bb39f414b15201a2"
+    },
+    {
+      "job": "funding:XRPUSDT:8h",
+      "ok": true,
+      "rows": 7628,
+      "file": "XRPUSDT_funding.csv",
+      "sha256": "8058323a1f0550cf62c57c7e84b13e8d4c428dabf13a472c51302f2d43ed1ee0"
+    },
+    {
+      "job": "spot:ADAUSDT:4h",
+      "ok": true,
+      "rows": 19022,
+      "file": "ADAUSDT_4h_spot.csv",
+      "sha256": "a766186698827cb43f35321bb5b8a660a39f70c7154b0c34509880e388f9ad8e"
+    },
+    {
+      "job": "spot:ADAUSDT:1d",
+      "ok": true,
+      "rows": 3172,
+      "file": "ADAUSDT_1d_spot.csv",
+      "sha256": "12693b1d7233a559bdfe92678b4f45b19cd836567b3dfa8326c2375bdadba817"
+    },
+    {
+      "job": "spot:ADAUSDT:1h",
+      "ok": true,
+      "rows": 61120,
+      "file": "ADAUSDT_1h_spot.csv",
+      "sha256": "98a1309ef8b8990377423b0c077451f0e5c08ad52e8f20252fa114d4307646dc"
+    },
+    {
+      "job": "futures:ADAUSDT:4h",
+      "ok": true,
+      "rows": 15106,
+      "file": "ADAUSDT_4h_perp.csv",
+      "sha256": "5433f7f3165543427a4d978bb7ff4fdb95969bb2d104cf5bd7077a081537b706"
+    },
+    {
+      "job": "funding:ADAUSDT:8h",
+      "ok": true,
+      "rows": 7588,
+      "file": "ADAUSDT_funding.csv",
+      "sha256": "5e81207fd5bc58737a264b59887992f1975b8d5175e1a86007e476c0cf7ed218"
+    },
+    {
+      "job": "spot:AVAXUSDT:4h",
+      "ok": true,
+      "rows": 13697,
+      "file": "AVAXUSDT_4h_spot.csv",
+      "sha256": "d4abcd59e344b825c7533707ecf6ee2f63e45c220983b2c9436ad77d75336f9c"
+    },
+    {
+      "job": "spot:AVAXUSDT:1d",
+      "ok": true,
+      "rows": 2283,
+      "file": "AVAXUSDT_1d_spot.csv",
+      "sha256": "a5b6b63ce0b8e3adc8d3a953846de7ceb18ba0cdb8916dab48b277737da51196"
+    },
+    {
+      "job": "spot:AVAXUSDT:1h",
+      "ok": true,
+      "rows": 52354,
+      "file": "AVAXUSDT_1h_spot.csv",
+      "sha256": "474aad2ca3a2efdf6a2ce2e95c43061fd42ce200db36d57f12b583a105b97e56"
+    },
+    {
+      "job": "futures:AVAXUSDT:4h",
+      "ok": true,
+      "rows": 13691,
+      "file": "AVAXUSDT_4h_perp.csv",
+      "sha256": "a097fb7a17c8cc35436dc9a03d6b8425c77853b0344b90cc2fbfb989df4cf2be"
+    },
+    {
+      "job": "funding:AVAXUSDT:8h",
+      "ok": true,
+      "rows": 6847,
+      "file": "AVAXUSDT_funding.csv",
+      "sha256": "be1d4758578e94f3f07b2ce3d197b933f94904d5e16e0621a55ed5534ddc2493"
+    },
+    {
+      "job": "spot:LINKUSDT:4h",
+      "ok": true,
+      "rows": 17381,
+      "file": "LINKUSDT_4h_spot.csv",
+      "sha256": "eaa6f62f0792ed313c0845bd138ce245b42dec9a2485a1eff6223bcf610e6b8f"
+    },
+    {
+      "job": "spot:LINKUSDT:1d",
+      "ok": true,
+      "rows": 2898,
+      "file": "LINKUSDT_1d_spot.csv",
+      "sha256": "7bdf73ed6f3e4a6c533a190642be15933510532ec022301c704bc843060dd9b0"
+    },
+    {
+      "job": "spot:LINKUSDT:1h",
+      "ok": true,
+      "rows": 52354,
+      "file": "LINKUSDT_1h_spot.csv",
+      "sha256": "14d6252abaaf71eb21c912880c34dd170f393d8ff8a25481456807c6be29812b"
+    },
+    {
+      "job": "futures:LINKUSDT:4h",
+      "ok": true,
+      "rows": 15190,
+      "file": "LINKUSDT_4h_perp.csv",
+      "sha256": "04b28cc0ed74b691e30638788f918d7f6cacaf4370f68936d9dbaf6eb463b24d"
+    },
+    {
+      "job": "funding:LINKUSDT:8h",
+      "ok": true,
+      "rows": 7595,
+      "file": "LINKUSDT_funding.csv",
+      "sha256": "a4906ef7a5ee602db370ddc223ac79b08d7654d6c08dff454ea7e74e8bc911d3"
+    },
+    {
+      "job": "spot:DOGEUSDT:4h",
+      "ok": true,
+      "rows": 16363,
+      "file": "DOGEUSDT_4h_spot.csv",
+      "sha256": "6b788f548b94bc8fb9a3239ae6a4068d1278d18cb451ecb8422ca7cbc5a36337"
+    },
+    {
+      "job": "spot:DOGEUSDT:1d",
+      "ok": true,
+      "rows": 2728,
+      "file": "DOGEUSDT_1d_spot.csv",
+      "sha256": "48ff8db241c7860e22fcf28a40106179f8758fc31562d6bf356f5ca252162009"
+    },
+    {
+      "job": "spot:DOGEUSDT:1h",
+      "ok": true,
+      "rows": 52354,
+      "file": "DOGEUSDT_1h_spot.csv",
+      "sha256": "8e6bf59bcff3b48549a6f5b75b93d88d19df6ef74513e1b1049bf25da510753d"
+    },
+    {
+      "job": "futures:DOGEUSDT:4h",
+      "ok": true,
+      "rows": 14140,
+      "file": "DOGEUSDT_4h_perp.csv",
+      "sha256": "71e1b5eb33866094dcdc6dce389e8e7dbeb0f7dc4ab5febf6f4b63e24a89efe4"
+    },
+    {
+      "job": "funding:DOGEUSDT:8h",
+      "ok": true,
+      "rows": 7070,
+      "file": "DOGEUSDT_funding.csv",
+      "sha256": "d00bd9d2dfdc7f2298c055d5a7f537a358dfed939f7e9e308a7c96d85392932d"
+    },
+    {
+      "job": "spot:LTCUSDT:4h",
+      "ok": true,
+      "rows": 19652,
+      "file": "LTCUSDT_4h_spot.csv",
+      "sha256": "b67d0f955efcaff09b829a46daae037837a6d07b796824bc2b2c5abc5d129ee2"
+    },
+    {
+      "job": "spot:LTCUSDT:1d",
+      "ok": true,
+      "rows": 3278,
+      "file": "LTCUSDT_1d_spot.csv",
+      "sha256": "81fbe70f3fe5488057a726ce55c2813299aef64d70fafc47a174ae62ea78ad4e"
+    },
+    {
+      "job": "spot:LTCUSDT:1h",
+      "ok": true,
+      "rows": 61120,
+      "file": "LTCUSDT_1h_spot.csv",
+      "sha256": "f0ff79a281568f63eba8fa271b35cab02472c299f66ff12b760b80c73abf02af"
+    },
+    {
+      "job": "futures:LTCUSDT:4h",
+      "ok": true,
+      "rows": 15238,
+      "file": "LTCUSDT_4h_perp.csv",
+      "sha256": "0571d642534c986cb184d7f8e50b478d64234fa4dd91cd70371a8e70a5c931ea"
+    },
+    {
+      "job": "funding:LTCUSDT:8h",
+      "ok": true,
+      "rows": 7619,
+      "file": "LTCUSDT_funding.csv",
+      "sha256": "e596e742ac898cf0ce3fead7fe89e1fcc6c35e05ef84a144e8a4ba9a8bcfe05d"
+    },
+    {
+      "job": "spot:DOTUSDT:4h",
+      "ok": true,
+      "rows": 13903,
+      "file": "DOTUSDT_4h_spot.csv",
+      "sha256": "df7e1a8f6258a60afcf516d1546b65f9561b1d883bd22f59f4282e6b8f18e270"
+    },
+    {
+      "job": "spot:DOTUSDT:1d",
+      "ok": true,
+      "rows": 2318,
+      "file": "DOTUSDT_1d_spot.csv",
+      "sha256": "c46802d477784a794894039cd730d0ab29f6faf0719970e7a8499cf9f23be6de"
+    },
+    {
+      "job": "spot:DOTUSDT:1h",
+      "ok": true,
+      "rows": 52354,
+      "file": "DOTUSDT_1h_spot.csv",
+      "sha256": "4ee17e4569bf40fccc6d17884e14586ff03a75254546a6c443087f0ee629729f"
+    },
+    {
+      "job": "futures:DOTUSDT:4h",
+      "ok": true,
+      "rows": 13883,
+      "file": "DOTUSDT_4h_perp.csv",
+      "sha256": "7902803fb8093624b13c83cd4d165e2344b555bf84984419d87a8c7d1374c917"
+    },
+    {
+      "job": "funding:DOTUSDT:8h",
+      "ok": true,
+      "rows": 6947,
+      "file": "DOTUSDT_funding.csv",
+      "sha256": "d455ace4bdd417c0b6afd8527249cf32c077070b633211d13f21733bf2177ac5"
+    },
+    {
+      "job": "spot:NEARUSDT:4h",
+      "ok": true,
+      "rows": 13565,
+      "file": "NEARUSDT_4h_spot.csv",
+      "sha256": "f87d554e3eb41cd96a7ad7f488b7e406e1d175dcfba7b84a442c1cdb1e362c3c"
+    },
+    {
+      "job": "spot:NEARUSDT:1d",
+      "ok": true,
+      "rows": 2261,
+      "file": "NEARUSDT_1d_spot.csv",
+      "sha256": "34a08bc3286dcb657e046f0254e0d6f22b611c316a4369e40dcf09eee887ef8b"
+    },
+    {
+      "job": "spot:NEARUSDT:1h",
+      "ok": true,
+      "rows": 52354,
+      "file": "NEARUSDT_1h_spot.csv",
+      "sha256": "ca27430704892f7ce570d962bbbc6ff1ab85259792d489cd9b513feb64793bce"
+    },
+    {
+      "job": "futures:NEARUSDT:4h",
+      "ok": true,
+      "rows": 13558,
+      "file": "NEARUSDT_4h_perp.csv",
+      "sha256": "757177fbbebe57536b7bc6efd38dbee99c7dc1b5cf39f542e82ec609352dd2ed"
+    },
+    {
+      "job": "funding:NEARUSDT:8h",
+      "ok": true,
+      "rows": 6781,
+      "file": "NEARUSDT_funding.csv",
+      "sha256": "772035403a5da7fb9ab7bc9f250a782387f9663e1fea5da037dcac53a5ec190f"
+    },
+    {
+      "job": "spot:SUIUSDT:4h",
+      "ok": true,
+      "rows": 7977,
+      "file": "SUIUSDT_4h_spot.csv",
+      "sha256": "e6ebdd2fe35a89ff07a1a0e64e29d0ab64571869f7c42938fe52c57fbd5d4337"
+    },
+    {
+      "job": "spot:SUIUSDT:1d",
+      "ok": true,
+      "rows": 1330,
+      "file": "SUIUSDT_1d_spot.csv",
+      "sha256": "91eea7403e2d5543499a5b34282c94a0a9c8ad4a37300db4832ae543d2711475"
+    },
+    {
+      "job": "spot:SUIUSDT:1h",
+      "ok": true,
+      "rows": 31908,
+      "file": "SUIUSDT_1h_spot.csv",
+      "sha256": "96a8e2f2df12e9f77cc86cd2d4eaae60f486d6ed83390dc897b78169d7afa0c8"
+    },
+    {
+      "job": "futures:SUIUSDT:4h",
+      "ok": true,
+      "rows": 7976,
+      "file": "SUIUSDT_4h_perp.csv",
+      "sha256": "6bfcdd78279050bf36104baa74f2dce0495858f90a3b78809fed1ffdb7750a04"
+    },
+    {
+      "job": "funding:SUIUSDT:8h",
+      "ok": true,
+      "rows": 3988,
+      "file": "SUIUSDT_funding.csv",
+      "sha256": "556ef8e41940c5a63e0d040f15db02ea278d5e7d0c4d16a79a4acc8a7bef6988"
+    },
+    {
+      "job": "spot:BTCUSDT:15m",
+      "ok": true,
+      "rows": 86880,
+      "file": "BTCUSDT_15m_spot.csv",
+      "sha256": "ee639ceb3c02fcc238a348b5dfa1d8ce3668f107dc0e18b54aa841fbed952a0a"
+    },
+    {
+      "job": "spot:ETHUSDT:15m",
+      "ok": true,
+      "rows": 86880,
+      "file": "ETHUSDT_15m_spot.csv",
+      "sha256": "c2285c54c50874eed0dc3eb3ef6c9d8bbd4388739c927f0e22078103a229004e"
+    },
+    {
+      "job": "spot:SOLUSDT:15m",
+      "ok": true,
+      "rows": 86880,
+      "file": "SOLUSDT_15m_spot.csv",
+      "sha256": "bd8fd85cb27a555548e903057b402eb1d804f3d3c287cf8dd8527d92b86df928"
+    }
+  ]
+}
