@@ -60,6 +60,7 @@ export default function TerminalPage() {
   const [isWatchlistStale, setIsWatchlistStale] = useState(false);
   const [lastMarketUpdate, setLastMarketUpdate] = useState<number | null>(null);
 
+  const [loadedSeries, setLoadedSeries] = useState("");
   const [candles, setCandles] = useState<Candle[]>([]);
   const [loadingCandles, setLoadingCandles] = useState(true);
   const [candlesError, setCandlesError] = useState<string | null>(null);
@@ -198,6 +199,7 @@ export default function TerminalPage() {
       const data = await res.json();
       if (id !== candleRequest.current) return;
       if (data.success && Array.isArray(data.candles) && data.candles.length > 0) {
+        setLoadedSeries(symbol + tf);
         setCandles(data.candles);
         setCandlesError(null);
       } else {
@@ -214,7 +216,7 @@ export default function TerminalPage() {
 
   // Real-time Binance WebSocket streaming for live chart candle, header price, and watchlist row
   useEffect(() => {
-    if (activeTab !== "terminal") return;
+    if (!navigationReady || activeTab !== "terminal") return;
     let ws: WebSocket | null = null;
     let isMounted = true;
 
@@ -266,7 +268,7 @@ export default function TerminalPage() {
       isMounted = false;
       if (ws) ws.close();
     };
-  }, [activeTab, selectedSymbol, timeframe]);
+  }, [navigationReady, activeTab, selectedSymbol, timeframe]);
 
   // 3. Fetch Signal & AI Thesis
   const fetchSignal = useCallback(async (symbol: string) => {
@@ -295,7 +297,7 @@ export default function TerminalPage() {
   }, []);
 
   useEffect(() => {
-    if (activeTab !== "terminal") return;
+    if (!navigationReady || activeTab !== "terminal") return;
     fetchCandles(selectedSymbol, timeframe);
     const timer = setInterval(() => {
       if (!document.hidden && Date.now() - lastWatchlistTickRef.current > 15000) {
@@ -304,14 +306,14 @@ export default function TerminalPage() {
     }, 30000);
     const requests = candleRequest;
     return () => { clearInterval(timer); requests.current++; };
-  }, [activeTab, selectedSymbol, timeframe, fetchCandles]);
+  }, [navigationReady, activeTab, selectedSymbol, timeframe, fetchCandles]);
 
   useEffect(() => {
-    if (activeTab !== "terminal") return;
+    if (!navigationReady || activeTab !== "terminal") return;
     void fetchSignal(selectedSymbol);
     const requests = signalRequest;
     return () => { requests.current++; };
-  }, [activeTab, selectedSymbol, fetchSignal]);
+  }, [navigationReady, activeTab, selectedSymbol, fetchSignal]);
 
   const handleSelectSymbol = (symbol: string) => {
     setSelectedSymbol(symbol);
@@ -322,6 +324,11 @@ export default function TerminalPage() {
     () => watchlist.find((a) => a.symbol === selectedSymbol),
     [watchlist, selectedSymbol]
   );
+
+  const chartCandles = loadedSeries === selectedSymbol + timeframe ? candles : [];
+  const chartTick = liveTick?.symbol === selectedSymbol && liveTick.timeframe === timeframe &&
+    liveTick.time >= (chartCandles.at(-1)?.timestamp ?? 0) / 1000 ? liveTick : null;
+  const chartPrice = chartTick?.close ?? chartCandles.at(-1)?.close;
 
   // Handle Deploying Paper Trade
   const handleDeployPaperTrade = async (riskPct: number, orderType: "MARKET" | "LIMIT") => {
@@ -404,11 +411,11 @@ export default function TerminalPage() {
               <div
                 className={`h-full min-h-0 ${
                   mobileSection === "watchlist" ? "flex flex-col flex-1" : "hidden"
-                } ${isChartExpanded ? "lg:hidden" : "lg:flex lg:w-[248px]"} shrink-0`}
+                } ${isChartExpanded ? "lg:hidden" : "lg:flex lg:flex-none lg:w-[248px]"} shrink-0`}
               >
                 <Watchlist
-                  assets={liveTick?.symbol === selectedSymbol ? watchlist.map(asset =>
-                    asset.symbol === selectedSymbol ? {...asset, lastPrice:liveTick.close} : asset
+                  assets={chartPrice && !candlesError ? watchlist.map(asset =>
+                    asset.symbol === selectedSymbol ? {...asset, lastPrice:chartPrice} : asset
                   ) : watchlist}
                   selectedSymbol={selectedSymbol}
                   onSelectSymbol={handleSelectSymbol}
@@ -432,11 +439,11 @@ export default function TerminalPage() {
                   symbol={selectedSymbol}
                   timeframe={timeframe}
                   onTimeframeChange={setTimeframe}
-                  candles={candles}
-                  liveTick={liveTick}
+                  candles={chartCandles}
+                  liveTick={chartTick}
                   signal={signal?.asset.replace("/", "") === selectedSymbol ? signal : null}
                   change24h={selectedAsset?.lastPrice ? selectedAsset.change24h : undefined}
-                  loading={loadingCandles}
+                  loading={loadingCandles || (!candlesError && !chartCandles.length)}
                   error={candlesError}
                   onRetry={() => fetchCandles(selectedSymbol, timeframe)}
                   isExpanded={isChartExpanded}
@@ -448,7 +455,7 @@ export default function TerminalPage() {
               <div
                 className={`h-full min-h-0 ${
                   mobileSection === "signal" ? "flex flex-col flex-1" : "hidden"
-                } ${isChartExpanded ? "lg:hidden" : "lg:flex lg:w-[340px]"} shrink-0`}
+                } ${isChartExpanded ? "lg:hidden" : "lg:flex lg:flex-none lg:w-[340px]"} shrink-0`}
               >
                 <SignalDossier
                   key={selectedSymbol}
