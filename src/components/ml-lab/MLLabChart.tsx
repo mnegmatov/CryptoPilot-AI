@@ -100,14 +100,14 @@ export const MLLabChart: React.FC<MLLabChartProps> = ({
     .join(" ");
 
   const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => yMin + t * (yMax - yMin));
-  const activePoint = hoverIdx !== null ? visible[hoverIdx] : visible[visible.length - 1];
+  const activePoint = (hoverIdx !== null ? visible[hoverIdx] : null) ?? visible[visible.length - 1];
   const activePred = Number(activePoint[predField]);
   const activeErr = activePred - activePoint.actual_close;
 
   return (
     <div ref={containerRef} className="w-full relative select-none">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5 text-xs">
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="flex items-center gap-1.5 text-[#F3F4F6]">
             <span className="inline-block w-3 h-0.5 bg-[#F3F4F6]" />
             <span>Факт ({symbol})</span>
@@ -142,13 +142,13 @@ export const MLLabChart: React.FC<MLLabChartProps> = ({
         width={width}
         height={height}
         className="w-full h-[260px] bg-[#0C0D0F] rounded-md border border-[#24272E]"
-        onMouseMove={(e) => {
+        onPointerMove={(e) => {
           const rect = e.currentTarget.getBoundingClientRect();
           const relX = e.clientX - rect.left - pad.left;
           const idx = Math.round((relX / plotW) * (visible.length - 1));
           if (idx >= 0 && idx < visible.length) setHoverIdx(idx);
         }}
-        onMouseLeave={() => setHoverIdx(null)}
+        onPointerLeave={() => setHoverIdx(null)}
       >
         {yTicks.map((tick, idx) => {
           const y = toY(tick);
@@ -202,16 +202,16 @@ export const MLLabChart: React.FC<MLLabChartProps> = ({
           fontSize="10"
           fontFamily="var(--font-jetbrains-mono), monospace"
         >
-          {visible[0].target_timestamp_utc.slice(0, 16).replace("T", " ")}
+          {visible[0].target_timestamp_utc.slice(width < 320 ? 5 : 0, 16).replace("T", " ")}
         </text>
         <text
-          x={width - pad.right - 98}
+          x={width - pad.right} textAnchor="end"
           y={height - 8}
           fill="#5F6673"
           fontSize="10"
           fontFamily="var(--font-jetbrains-mono), monospace"
         >
-          {visible[visible.length - 1].target_timestamp_utc.slice(0, 16).replace("T", " ")}
+          {visible[visible.length - 1].target_timestamp_utc.slice(width < 320 ? 5 : 0, 16).replace("T", " ")}
         </text>
       </svg>
     </div>

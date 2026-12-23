@@ -30,10 +30,10 @@ export function AutoClock() {
     <div className="flex flex-wrap gap-x-4 gap-y-1.5 items-center text-xs text-[#8E95A2] my-2.5">
       <span className="inline-flex items-center gap-1.5 text-[#10B981] font-medium">
         <Clock size={13} className="shrink-0" />
-        Автоматически · 24/7
+        Расписание · каждые 10 минут
       </span>
       <span>
-        Следующая проверка через{" "}
+        Плановая проверка через{" "}
         <b className="font-mono tabular-nums text-[#F3F4F6] font-medium">
           {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
         </b>

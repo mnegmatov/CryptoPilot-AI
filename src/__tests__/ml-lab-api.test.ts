@@ -40,6 +40,12 @@ describe("ML Prediction Lab API Integration", () => {
     expect(body.success).toBe(true);
     expect(body.symbol).toBe("BTCUSDT");
     expect(["local_python_api", "local_python_cli", "saved_snapshot"]).toContain(body.inferenceMode);
+    expect(body.isLive).toBe(body.inferenceMode !== "saved_snapshot");
+    if (body.inferenceMode === "saved_snapshot") {
+      expect(body.isHistoricalSnapshot).toBe(true);
+      expect(body.actual_close).toBeGreaterThan(0);
+      expect(Date.parse(body.target_candle_utc)).toBeGreaterThan(0);
+    }
     expect(body.predictions["Naive Persistence"]).toBeDefined();
     expect(body.predictions["Linear Regression"]).toBeDefined();
     expect(body.predictions["Random Forest"]).toBeDefined();

@@ -20,6 +20,7 @@ export const BreakoutPaperView: React.FC = () => {
   const [account, setAccount] = useState<BreakoutAccount | null>(null);
   const [snapshots, setSnapshots] = useState<BreakoutSnapshot[]>([]);
   const [telemetries, setTelemetries] = useState<Record<string, BreakoutTelemetry>>({});
+  const [offline, setOffline] = useState(false);
   const [loading, setLoading] = useState(true);
   const [triggeringCycle, setTriggeringCycle] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -33,12 +34,14 @@ export const BreakoutPaperView: React.FC = () => {
       const data = await res.json();
       if (data.success && data.account) {
         setAccount(data.account);
+        setOffline(false);
+        setTelemetries(data.account.telemetries ?? {});
         if (Array.isArray(data.snapshots)) {
           setSnapshots(data.snapshots);
         }
-      }
-    } catch (err) {
-      console.error("Failed to fetch Breakout Paper state:", err);
+      } else setOffline(true);
+    } catch {
+      setOffline(true);
     } finally {
       setLoading(false);
     }
@@ -54,8 +57,9 @@ export const BreakoutPaperView: React.FC = () => {
       });
       const data = await res.json();
       if (data.success && data.report) {
+        setOffline(false);
         setAccount(data.report.account);
-        setTelemetries(data.report.telemetries);
+        setTelemetries(data.report.account.telemetries ?? data.report.telemetries);
         if (data.snapshots) setSnapshots(data.snapshots);
 
         if (data.report.openedPositionsThisCycle?.length > 0) {
@@ -117,6 +121,8 @@ export const BreakoutPaperView: React.FC = () => {
     return () => clearInterval(interval);
   }, []);
 
+  if (!account) return <div role="status" className="p-5 text-sm text-[#CBD5E1]">{loading ? "Загрузка счёта…" : "Нет связи со счётом Breakout. Повторяем запрос…"}</div>;
+  const netOpen = account.unrealizedPnl - account.positions.reduce((sum,p)=>sum+p.feesPaid,0);
   const totalReturnDollar = account ? account.equity - account.initialBalance : 0;
   const totalReturnPercent = account ? (totalReturnDollar / account.initialBalance) * 100 : 0;
 
@@ -152,6 +158,12 @@ export const BreakoutPaperView: React.FC = () => {
 
   return (
     <div className="flex-1 overflow-y-auto terminal-panel-scroll bg-[#0C0D0F] p-3.5 sm:p-5 lg:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-5 w-full max-w-full min-w-0">
+      <div className="text-xs text-[#AEB6C3] leading-relaxed">
+        Снимок счёта · {tradeDate(account.lastUpdated)} · LONG
+        <p>В итогах учтены комиссии входа. В сравнении цены обновляются чаще.</p>
+        {(offline || Date.now()-account.lastUpdated > 1500000) &&
+          <p role="alert" className="text-amber-400">Данные устарели. Показан последний снимок.</p>}
+      </div>
       {/* ========================================================================= */}
       {/* 1. TOP BANNER / SYSTEM CONTROLS (HEADER) */}
       {/* ========================================================================= */}
@@ -206,7 +218,7 @@ export const BreakoutPaperView: React.FC = () => {
       <div className="space-y-3">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <div className="bg-[#131518] border border-[#24272E] p-3.5 rounded-lg flex flex-col justify-between min-h-[96px]">
-            <span className="text-xs text-[#8E95A2] truncate">Эквити (Equity)</span>
+            <span className="text-xs text-[#8E95A2] break-words">Эквити (Equity)</span>
             <div className="text-lg sm:text-xl font-semibold font-mono tabular-nums text-[#F3F4F6] truncate my-1">
               ${account ? account.equity.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "10,000.00"}
             </div>
@@ -216,17 +228,17 @@ export const BreakoutPaperView: React.FC = () => {
           </div>
 
           <div className="bg-[#131518] border border-[#24272E] p-3.5 rounded-lg flex flex-col justify-between min-h-[96px]">
-            <span className="text-xs text-[#8E95A2] truncate">Доступный кэш</span>
+            <span className="text-xs text-[#8E95A2] break-words">Доступный кэш</span>
             <div className="text-lg sm:text-xl font-semibold font-mono tabular-nums text-[#F3F4F6] truncate my-1">
               ${account ? account.cash.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "10,000.00"}
             </div>
             <div className="text-[11px] font-mono tabular-nums text-[#5F6673] truncate">
-              Старт: $10,000.00
+              Старт · ${account.initialBalance.toLocaleString()}
             </div>
           </div>
 
           <div className="bg-[#131518] border border-[#24272E] p-3.5 rounded-lg flex flex-col justify-between min-h-[96px]">
-            <span className="text-xs text-[#8E95A2] truncate">Реализованный PnL</span>
+            <span className="text-xs text-[#8E95A2] break-words">Реализованный PnL</span>
             <div className={`text-lg sm:text-xl font-semibold font-mono tabular-nums truncate my-1 ${account && account.realizedPnl >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"}`}>
               {account && account.realizedPnl >= 0 ? "+" : ""}${account ? account.realizedPnl.toFixed(2) : "0.00"}
             </div>
@@ -236,9 +248,9 @@ export const BreakoutPaperView: React.FC = () => {
           </div>
 
           <div className="bg-[#131518] border border-[#24272E] p-3.5 rounded-lg flex flex-col justify-between min-h-[96px]">
-            <span className="text-xs text-[#8E95A2] truncate">Нереализованный PnL</span>
-            <div className={`text-lg sm:text-xl font-semibold font-mono tabular-nums truncate my-1 ${account && account.unrealizedPnl >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"}`}>
-              {account && account.unrealizedPnl >= 0 ? "+" : ""}${account ? account.unrealizedPnl.toFixed(2) : "0.00"}
+            <span className="text-xs text-[#8E95A2] break-words">Нереализованный PnL</span>
+            <div className={`text-lg sm:text-xl font-semibold font-mono tabular-nums truncate my-1 ${account && netOpen >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"}`}>
+              {account && netOpen >= 0 ? "+" : ""}${account ? netOpen.toFixed(2) : "0.00"}
             </div>
             <div className="text-[11px] font-mono tabular-nums text-[#5F6673] truncate">
               Открыто: {account ? account.positions.length : 0}
@@ -246,9 +258,9 @@ export const BreakoutPaperView: React.FC = () => {
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-3 bg-[#131518] border border-[#24272E] rounded-lg divide-x divide-[#24272E]">
+        <div className="grid grid-cols-3 gap-0 sm:gap-3 bg-[#131518] border border-[#24272E] rounded-lg divide-x divide-[#24272E]">
           <div className="p-3 min-w-0">
-            <span className="text-[11px] text-[#8E95A2] block truncate">Просадка</span>
+            <span className="text-[11px] text-[#8E95A2] block">Просадка</span>
             <span className="font-mono tabular-nums text-sm font-semibold text-[#F43F5E] block mt-0.5 truncate">
               {account ? account.stats.currentDrawdown.toFixed(2) : "0.00"}%
             </span>
@@ -257,16 +269,16 @@ export const BreakoutPaperView: React.FC = () => {
             </span>
           </div>
           <div className="p-3 min-w-0">
-            <span className="text-[11px] text-[#8E95A2] block truncate">Винрейт / PF</span>
+            <span className="text-[11px] text-[#8E95A2] block">Винрейт / PF</span>
             <span className="font-mono tabular-nums text-sm font-semibold text-[#F3F4F6] block mt-0.5 truncate">
-              {account ? account.stats.winRate.toFixed(1) : "0.0"}%
+              {account.stats.totalTrades ? account.stats.winRate.toFixed(1)+"%" : "—"}
             </span>
             <span className="font-mono tabular-nums text-[10px] text-[#5F6673] block truncate">
-              PF {account ? account.stats.profitFactor.toFixed(2) : "0.00"}
+              PF {account.stats.losingTrades ? account.stats.profitFactor.toFixed(2) : account.stats.winningTrades ? "∞" : "—"}
             </span>
           </div>
           <div className="p-3 min-w-0">
-            <span className="text-[11px] text-[#8E95A2] block truncate">Сделок</span>
+            <span className="text-[11px] text-[#8E95A2] block">Сделок</span>
             <span className="font-mono tabular-nums text-sm font-semibold text-[#F3F4F6] block mt-0.5 truncate">
               {account ? account.stats.totalTrades : 0}
             </span>
@@ -295,13 +307,13 @@ export const BreakoutPaperView: React.FC = () => {
             {/* Mobile Cards View (< md) */}
             <div className="md:hidden space-y-3">
               {account.positions.map((pos) => {
-                const isProfit = pos.unrealizedPnl >= 0;
+                const isProfit = pos.unrealizedPnl >= pos.feesPaid;
                 return (
                   <div
                     key={pos.id}
                     className="bg-[#0C0D0F] border border-[#24272E] rounded-lg p-3.5 space-y-3"
                   >
-                    <div className="flex items-center justify-between border-b border-[#24272E] pb-2.5">
+                    <div className="flex flex-wrap gap-2 items-center justify-between border-b border-[#24272E] pb-2.5">
                       <div className="flex items-center gap-2">
                         <span className="text-sm font-semibold text-[#F3F4F6]">{pos.asset}<span className="block text-[11px] font-normal text-[#AEB6C3]">Вход · {tradeDate(pos.entryTimestamp)}</span></span>
                         <span
@@ -319,7 +331,7 @@ export const BreakoutPaperView: React.FC = () => {
                           isProfit ? "text-[#10B981]" : "text-[#F43F5E]"
                         }`}
                       >
-                        {isProfit ? "+" : ""}${pos.unrealizedPnl.toFixed(2)} ({isProfit ? "+" : ""}{pos.unrealizedR.toFixed(2)}R)
+                        {isProfit ? "+" : ""}${(pos.unrealizedPnl - pos.feesPaid).toFixed(2)} ({isProfit ? "+" : ""}{((pos.unrealizedPnl - pos.feesPaid) / pos.riskDollar).toFixed(2)}R)
                       </div>
                     </div>
 
@@ -327,7 +339,7 @@ export const BreakoutPaperView: React.FC = () => {
                       <div>
                         <span className="text-[11px] text-[#8E95A2] block">Вход</span>
                         <span className="font-mono tabular-nums text-[#F3F4F6]">
-                          ${pos.entryPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                          ${pos.entryPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </span>
                       </div>
                       <div>
@@ -351,7 +363,7 @@ export const BreakoutPaperView: React.FC = () => {
                       <div>
                         <span className="text-[11px] text-[#8E95A2] block">Размер</span>
                         <span className="font-mono tabular-nums text-[#F3F4F6]">
-                          ${pos.positionSizeDollar.toFixed(0)} ({pos.units.toFixed(2)})
+                          ${pos.positionSizeDollar.toFixed(2)} ({pos.units.toLocaleString("en-US",{maximumFractionDigits:6})})
                         </span>
                       </div>
                       <div>
@@ -404,17 +416,17 @@ export const BreakoutPaperView: React.FC = () => {
                       <td className="py-2.5">${pos.positionSizeDollar.toFixed(2)}</td>
                       <td
                         className={`py-2.5 font-semibold ${
-                          pos.unrealizedPnl >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"
+                          pos.unrealizedPnl >= pos.feesPaid ? "text-[#10B981]" : "text-[#F43F5E]"
                         }`}
                       >
-                        {pos.unrealizedPnl >= 0 ? "+" : ""}${pos.unrealizedPnl.toFixed(2)}
+                        {pos.unrealizedPnl >= pos.feesPaid ? "+" : ""}${(pos.unrealizedPnl - pos.feesPaid).toFixed(2)}
                       </td>
                       <td
                         className={`py-2.5 font-semibold text-right ${
-                          pos.unrealizedR >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"
+                          pos.unrealizedPnl >= pos.feesPaid ? "text-[#10B981]" : "text-[#F43F5E]"
                         }`}
                       >
-                        {pos.unrealizedR >= 0 ? "+" : ""}{pos.unrealizedR.toFixed(2)}R
+                        {pos.unrealizedPnl >= pos.feesPaid ? "+" : ""}{((pos.unrealizedPnl - pos.feesPaid) / pos.riskDollar).toFixed(2)}R
                       </td>
                     </tr>
                   ))}
@@ -442,7 +454,7 @@ export const BreakoutPaperView: React.FC = () => {
 
         {Object.keys(telemetries).length === 0 && (
           <p className="text-xs text-[#8E95A2] bg-[#131518] border border-[#24272E] rounded-md px-3 py-2 leading-relaxed">
-            Уровни 4H ещё не рассчитаны в этой сессии — нажмите «Запустить цикл», чтобы загрузить актуальные HH20 / LL20 и ATR.
+            Ожидаем расчёт уровней на следующей автоматической проверке.
           </p>
         )}
 
@@ -456,8 +468,8 @@ export const BreakoutPaperView: React.FC = () => {
                 key={symbol}
                 className="bg-[#131518] border border-[#24272E] p-4 rounded-lg space-y-3 w-full max-w-full min-w-0"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-semibold text-[#F3F4F6]">
                       {symbol.replace("USDT", "/USDT")}
                     </span>
@@ -492,6 +504,7 @@ export const BreakoutPaperView: React.FC = () => {
                   <p className="text-xs text-[#5F6673]">Ждём данные серверного цикла</p>
                 )}
 
+                <p className="text-[11px] text-[#AEB6C3]">Уровни на закрытой свече</p>
                 <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 pt-2 border-t border-[#24272E] text-xs">
                   <div>
                     <span className="text-[11px] text-[#8E95A2] block">HH20 (Пробой Вверх)</span>
@@ -542,12 +555,12 @@ export const BreakoutPaperView: React.FC = () => {
                 </div>
 
                 {pos && (
-                  <div className="pt-2.5 border-t border-[#10B981]/25 flex items-center justify-between text-xs font-mono tabular-nums">
+                  <div className="pt-2.5 border-t border-[#10B981]/25 flex flex-wrap gap-1 items-center justify-between text-xs font-mono tabular-nums">
                     <span className="text-[#10B981] font-semibold">
                       {pos.direction} · Риск ${pos.riskDollar.toFixed(2)}
                     </span>
-                    <span className={pos.unrealizedPnl >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"}>
-                      {pos.unrealizedPnl >= 0 ? "+" : ""}${pos.unrealizedPnl.toFixed(2)} ({pos.unrealizedR >= 0 ? "+" : ""}{pos.unrealizedR.toFixed(2)}R)
+                    <span className={pos.unrealizedPnl >= pos.feesPaid ? "text-[#10B981]" : "text-[#F43F5E]"}>
+                      {pos.unrealizedPnl >= pos.feesPaid ? "+" : ""}${(pos.unrealizedPnl - pos.feesPaid).toFixed(2)} ({pos.unrealizedPnl >= pos.feesPaid ? "+" : ""}{((pos.unrealizedPnl - pos.feesPaid) / pos.riskDollar).toFixed(2)}R)
                     </span>
                   </div>
                 )}
@@ -564,6 +577,7 @@ export const BreakoutPaperView: React.FC = () => {
         snapshots={snapshots}
         initialBalance={account?.initialBalance ?? 10000}
         currentEquity={account?.equity}
+        recordedAt={account.lastUpdated}
       />
 
       {/* ========================================================================= */}
@@ -654,7 +668,7 @@ export const BreakoutPaperView: React.FC = () => {
                     <th className="pb-2 font-medium">Причина</th>
                     <th className="pb-2 font-medium">PnL</th>
                     <th className="pb-2 font-medium">R</th>
-                    <th className="pb-2 font-medium">Комиссия</th>
+                    <th className="pb-2 font-medium">Комиссия + проскальзывание</th>
                     <th className="pb-2 font-medium text-right">Время в сделке</th>
                   </tr>
                 </thead>

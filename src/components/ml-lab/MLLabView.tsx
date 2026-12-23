@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, ChevronDown, RefreshCw, TrendingDown, TrendingUp } from "lucide-react";
 import { MLLabChart, MLModelKey, PredictionPoint } from "./MLLabChart";
 
@@ -127,12 +127,16 @@ export const MLLabView: React.FC = () => {
   const [loadingLive, setLoadingLive] = useState(false);
   const [liveError, setLiveError] = useState<string | null>(null);
 
+  const resultId = useRef(0);
+  const forecastId = useRef(0);
   const loadLabData = useCallback(async (sym: "BTCUSDT" | "ETHUSDT") => {
+    const id = ++resultId.current;
     setLoadingResults(true);
     setResultsError(null);
     try {
       const res = await fetch(`/api/ml-lab/results?symbol=${sym}`, { cache: "no-store" });
       const data = await res.json();
+      if (id !== resultId.current) return;
       if (!data.success) {
         throw new Error(data.error || "Не удалось загрузить результаты ML-лаборатории");
       }
@@ -148,13 +152,15 @@ export const MLLabView: React.FC = () => {
       setRecentPredictions(data.recentPredictions || []);
       setAvailablePlots(data.availablePlots || []);
     } catch (err: any) {
+      if (id !== resultId.current) return;
       setResultsError(err.message || "Ошибка загрузки данных ML-исследования");
     } finally {
-      setLoadingResults(false);
+      if (id === resultId.current) setLoadingResults(false);
     }
   }, []);
 
   const loadLiveForecast = useCallback(async (sym: "BTCUSDT" | "ETHUSDT") => {
+    const id = ++forecastId.current;
     setLoadingLive(true);
     setLiveError(null);
     setLiveForecast(null);
@@ -162,18 +168,22 @@ export const MLLabView: React.FC = () => {
     try {
       const res = await fetch(`/api/ml-lab/predict?symbol=${sym}`, { cache: "no-store" });
       const data = await res.json();
+      if (id !== forecastId.current) return;
       if (res.ok && data.success && data.isLive) {
         setLiveForecast(data);
       } else {
-        setLiveError(data.error || "Live Python Inference недоступен");
-        if (data.historicalSnapshot?.isHistoricalSnapshot) {
+        setLiveError(data.error || "Онлайн-прогноз недоступен. Для расчёта нужен локальный сервис Python.");
+        if (data.inferenceMode === "saved_snapshot" && Number.isFinite(data.actual_close)) {
+          setHistoricalSnapshot(data);
+        } else if (data.historicalSnapshot?.isHistoricalSnapshot) {
           setHistoricalSnapshot(data.historicalSnapshot);
         }
       }
     } catch (err: any) {
+      if (id !== forecastId.current) return;
       setLiveError(err?.message || "Ошибка подключения к сервису прогноза");
     } finally {
-      setLoadingLive(false);
+      if (id === forecastId.current) setLoadingLive(false);
     }
   }, []);
 
@@ -314,13 +324,15 @@ export const MLLabView: React.FC = () => {
               <div className="bg-[#131518] border border-[#24272E] rounded-lg p-4 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-[#F3F4F6]">
-                    Прогноз следующей свечи (1ч)
+                    {historicalSnapshot ? "Тестовая свеча (1ч)" : "Прогноз следующей свечи (1ч)"}
                   </span>
                   {liveForecast?.isLive ? (
                     <span className="inline-flex items-center gap-1.5 text-[10px] font-mono text-[#10B981]">
                       <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
                       LIVE
                     </span>
+                  ) : historicalSnapshot ? (
+                    <span className="text-xs text-[#F59E0B]">Архив</span>
                   ) : liveError ? (
                     <span className="text-[10px] font-mono text-[#F43F5E]">OFFLINE</span>
                   ) : (
@@ -374,7 +386,7 @@ export const MLLabView: React.FC = () => {
                     <p className="text-[#8E95A2] leading-relaxed">{liveError}</p>
                     {historicalSnapshot && historicalSnapshot.predictions?.[selectedModel] && (
                       <div className="text-[11px] font-mono tabular-nums text-[#8E95A2] pt-2 border-t border-[#24272E]/70">
-                        <div className="text-[#F59E0B] mb-1">Последний тестовый срез</div>
+                        <div className="text-[#F59E0B] mb-1">{new Date(historicalSnapshot.target_candle_utc).toLocaleString("ru-RU")} · {selectedModel}</div>
                         <div>
                           Факт ${historicalSnapshot.actual_close.toLocaleString()} · Прогноз $
                           {historicalSnapshot.predictions[selectedModel].predicted_close.toLocaleString()}

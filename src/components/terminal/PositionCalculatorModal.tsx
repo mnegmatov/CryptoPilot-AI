@@ -7,6 +7,7 @@ import { TradingSignal } from "@/core/types";
 
 interface PositionCalculatorModalProps {
   signal: TradingSignal;
+  initialRisk?: number;
   isOpen: boolean;
   onClose: () => void;
   onDeploy: (riskPct: number, orderType: "MARKET" | "LIMIT") => void;
@@ -14,19 +15,23 @@ interface PositionCalculatorModalProps {
 
 export const PositionCalculatorModal: React.FC<PositionCalculatorModalProps> = ({
   signal,
+  initialRisk = 1,
   isOpen,
   onClose,
   onDeploy,
 }) => {
-  const [equity, setEquity] = useState<number>(10000);
-  const [riskPercentage, setRiskPercentage] = useState<number>(1.0);
+  const [deposit, setDeposit] = useState("10000");
+  const equity = Number(deposit);
+  const [riskPercentage, setRiskPercentage] = useState<number>(initialRisk);
   const [orderType, setOrderType] = useState<"MARKET" | "LIMIT">("LIMIT");
 
   if (!isOpen) return null;
 
   const isShort = signal.stance === "SHORT" || signal.type === "SHORT";
   const entryPrice = orderType === "MARKET" ? signal.currentPrice : signal.entryRange.ideal;
-  const sizing = calculatePositionSize(equity, riskPercentage, entryPrice, signal.stopLoss);
+  const valid = equity >= 100 && Number.isFinite(equity) && entryPrice > 0 && signal.stopLoss > 0 &&
+    (isShort ? entryPrice < signal.stopLoss : entryPrice > signal.stopLoss);
+  const sizing = valid ? calculatePositionSize(equity, riskPercentage, entryPrice, signal.stopLoss) : null;
 
   return (
     <div
@@ -99,8 +104,8 @@ export const PositionCalculatorModal: React.FC<PositionCalculatorModalProps> = (
               <input
                 type="number"
                 inputMode="decimal"
-                value={equity}
-                onChange={(e) => setEquity(Math.max(100, Number(e.target.value)))}
+                value={deposit} min={100} aria-label="Расчётный депозит"
+                onChange={(e) => setDeposit(e.target.value)}
                 className="w-full min-h-[44px] sm:min-h-[38px] bg-[#0C0D0F] border border-[#24272E] rounded-md px-3 py-2 text-sm font-mono tabular-nums text-[#F3F4F6] focus:outline-none focus:border-[#F59E0B]"
               />
             </div>
@@ -119,7 +124,7 @@ export const PositionCalculatorModal: React.FC<PositionCalculatorModalProps> = (
             </div>
           </div>
 
-          <div className="divide-y divide-[#24272E]/80 border-t border-b border-[#24272E] text-xs">
+          {sizing ? <div className="divide-y divide-[#24272E]/80 border-t border-b border-[#24272E] text-xs">
             <div className="py-2 flex justify-between">
               <span className="text-[#8E95A2]">Потери при стопе</span>
               <span className="font-mono tabular-nums text-[#F43F5E] font-medium">
@@ -145,15 +150,17 @@ export const PositionCalculatorModal: React.FC<PositionCalculatorModalProps> = (
               </span>
             </div>
             <div className="py-2 flex justify-between">
-              <span className="text-[#8E95A2]">Эффективное плечо</span>
+              <span className="text-[#8E95A2]">Расчётное плечо</span>
               <span className="font-mono tabular-nums text-[#10B981] font-medium">
                 {sizing.leverageRecommended}x
               </span>
             </div>
           </div>
 
+          : <p role="alert" className="text-xs text-amber-400">Проверьте депозит (от $100), цену входа и стоп.</p>}
           <p className="text-[11px] text-[#8E95A2] leading-relaxed">
-            Ордер открывается только на демо-счёте — реальные средства не используются.
+            Депозит нужен для примера. Демо-ордер использует капитал Model D и выбранный процент риска.
+            Расчёт приблизительный, без комиссии и проскальзывания. Лимитный вход моделируется сразу по указанному уровню.
           </p>
         </div>
 
@@ -168,6 +175,7 @@ export const PositionCalculatorModal: React.FC<PositionCalculatorModalProps> = (
           </button>
           <button
             type="button"
+            disabled={!valid}
             onClick={() => {
               onDeploy(riskPercentage, orderType);
               onClose();

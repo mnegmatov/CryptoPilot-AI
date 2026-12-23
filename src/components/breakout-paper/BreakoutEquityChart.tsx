@@ -2,18 +2,21 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { TrendingDown, TrendingUp } from "lucide-react";
+import { PAPER_BREAKOUT } from "@/core/breakout-paper/strategy";
 import { BreakoutSnapshot } from "@/core/breakout-paper/types";
 
 interface BreakoutEquityChartProps {
   snapshots: BreakoutSnapshot[];
   initialBalance?: number;
   currentEquity?: number;
+  recordedAt?: number;
 }
 
 export const BreakoutEquityChart: React.FC<BreakoutEquityChartProps> = ({
   snapshots,
   initialBalance = 10000,
   currentEquity,
+  recordedAt,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = useState<{ width: number; height: number }>({
@@ -49,24 +52,14 @@ export const BreakoutEquityChart: React.FC<BreakoutEquityChartProps> = ({
   const chartData = useMemo(() => {
     const dataPoints: { timestamp: number; equity: number }[] = [];
 
-    if (snapshots.length === 0) {
-      const now = Date.now();
-      dataPoints.push({ timestamp: now - 3600000, equity: initialBalance });
-      dataPoints.push({ timestamp: now, equity: currentEquity ?? initialBalance });
-    } else {
-      snapshots.forEach((s) => {
-        dataPoints.push({ timestamp: s.timestamp, equity: s.equity });
-      });
-      if (
-        currentEquity !== undefined &&
-        (dataPoints.length === 0 ||
-          dataPoints[dataPoints.length - 1].equity !== currentEquity)
-      ) {
-        dataPoints.push({ timestamp: Date.now(), equity: currentEquity });
-      }
+    if (snapshots.length) {
+      for (const {timestamp,equity} of snapshots) dataPoints.push({timestamp,equity});
     }
-
-    dataPoints.sort((a, b) => a.timestamp - b.timestamp);
+    dataPoints.sort((a,b)=>a.timestamp-b.timestamp);
+    if (currentEquity !== undefined && recordedAt && recordedAt > (dataPoints.at(-1)?.timestamp ?? 0)
+      && dataPoints.at(-1)?.equity !== currentEquity) {
+      dataPoints.push({timestamp:recordedAt, equity:currentEquity});
+    }
 
     let minVal = Math.min(initialBalance, ...dataPoints.map((d) => d.equity));
     let maxVal = Math.max(initialBalance, ...dataPoints.map((d) => d.equity));
@@ -81,7 +74,7 @@ export const BreakoutEquityChart: React.FC<BreakoutEquityChartProps> = ({
     }
 
     return { dataPoints, minVal, maxVal };
-  }, [snapshots, initialBalance, currentEquity]);
+  }, [snapshots, initialBalance, currentEquity, recordedAt]);
 
   const { dataPoints, minVal, maxVal } = chartData;
 
@@ -98,7 +91,9 @@ export const BreakoutEquityChart: React.FC<BreakoutEquityChartProps> = ({
 
   const getX = (index: number, total: number) => {
     if (total <= 1) return padLeft + innerWidth / 2;
-    return padLeft + (index / (total - 1)) * innerWidth;
+    const start = dataPoints[0].timestamp;
+    const duration = dataPoints[total-1].timestamp - start;
+    return padLeft + (duration ? (dataPoints[index].timestamp-start)/duration : index/(total-1)) * innerWidth;
   };
 
   const getY = (val: number) => {
@@ -143,7 +138,7 @@ export const BreakoutEquityChart: React.FC<BreakoutEquityChartProps> = ({
             Кривая капитала
           </h2>
           <span className="text-[11px] font-mono tabular-nums text-[#5F6673]">
-            {snapshots.length} точек
+            {dataPoints.length} точек
           </span>
         </div>
 
@@ -163,11 +158,15 @@ export const BreakoutEquityChart: React.FC<BreakoutEquityChartProps> = ({
         </div>
       </div>
 
+      {dataPoints.length > 1 && <p className="text-[11px] text-[#AEB6C3]">
+        {new Date(dataPoints[0].timestamp).toLocaleString("ru-RU")} — {new Date(dataPoints.at(-1)!.timestamp).toLocaleString("ru-RU")}
+      </p>}
       {/* SVG Canvas */}
       <div
         ref={containerRef}
         className="w-full h-[220px] sm:h-[260px] relative select-none overflow-hidden touch-pan-y bg-[#0C0D0F] border border-[#24272E]/80 rounded-md"
       >
+        {!dataPoints.length && <p className="absolute inset-0 grid place-items-center text-xs text-[#AEB6C3]">Нет снимков капитала</p>}
         <svg
           width={width}
           height={height}
@@ -224,7 +223,7 @@ export const BreakoutEquityChart: React.FC<BreakoutEquityChartProps> = ({
             fontFamily="var(--font-jetbrains-mono), monospace"
             fill="#F59E0B"
           >
-            $10k
+            ${initialBalance.toFixed(0)}
           </text>
 
           <line
@@ -304,7 +303,8 @@ export const BreakoutEquityChart: React.FC<BreakoutEquityChartProps> = ({
               })}
             </div>
             <div className="font-mono tabular-nums text-[10px] text-[#8E95A2]">
-              {new Date(hoveredPoint.timestamp).toLocaleTimeString([], {
+              {new Date(hoveredPoint.timestamp).toLocaleString("ru-RU", {
+                day: "2-digit", month:"2-digit",
                 hour: "2-digit",
                 minute: "2-digit",
               })}
@@ -314,14 +314,14 @@ export const BreakoutEquityChart: React.FC<BreakoutEquityChartProps> = ({
       </div>
 
       {/* Footer */}
-      <div className="flex items-center justify-between text-[11px] text-[#8E95A2]">
+      <div className="flex flex-wrap gap-1 items-center justify-between text-[11px] text-[#8E95A2]">
         <span>
           Старт{" "}
-          <span className="font-mono tabular-nums text-[#F3F4F6]">$10,000.00</span>
+          <span className="font-mono tabular-nums text-[#F3F4F6]">${initialBalance.toLocaleString()}</span>
         </span>
         <span>
           Базовый риск{" "}
-          <span className="font-mono tabular-nums text-[#F3F4F6]">1.0%</span> на сделку
+          <span className="font-mono tabular-nums text-[#F3F4F6]">{PAPER_BREAKOUT.riskPerTradePercent.toLocaleString("ru-RU")}%</span> на сделку
         </span>
       </div>
     </div>

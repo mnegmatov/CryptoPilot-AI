@@ -37,6 +37,18 @@ export default function TerminalPage() {
     }
   }, []);
 
+  const [navigationReady, setNavigationReady] = useState(false);
+  useEffect(() => setNavigationReady(true), []);
+  useEffect(() => {
+    if (!navigationReady) return;
+    const url = new URL(window.location.href);
+    const botTabs = {"model-d":"paper", breakout:"breakout-paper", cross20:"cross20", shorts:"shorts"};
+    const tab = activeTab === "bots" ? botTabs[activeBotStrategy] : activeTab;
+    if (tab === "terminal") url.searchParams.delete("tab");
+    else url.searchParams.set("tab", tab);
+    if (url.href !== window.location.href) window.history.replaceState(null, "", url);
+  }, [navigationReady, activeTab, activeBotStrategy]);
+
   const [selectedSymbol, setSelectedSymbol] = useState("BTCUSDT");
   const [timeframe, setTimeframe] = useState<Timeframe>("1h");
   const [mobileSection, setMobileSection] = useState<"chart" | "watchlist" | "signal">("chart");
@@ -83,7 +95,7 @@ export default function TerminalPage() {
         return;
       }
 
-      if (isInputActive) return;
+      if (isInputActive || activeTab !== "terminal") return;
 
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
@@ -100,7 +112,7 @@ export default function TerminalPage() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [activeTab]);
 
   // 1. Fetch Watchlist & Market Context
   const fetchMarketOverview = useCallback(async () => {
@@ -169,14 +181,22 @@ export default function TerminalPage() {
     };
   }, []);
 
+  const candleRequest = useRef(0);
+  const signalRequest = useRef(0);
+
   // 2. Fetch Candlesticks
-  const fetchCandles = useCallback(async (symbol: string, tf: Timeframe) => {
-    setLoadingCandles(true);
+  const fetchCandles = useCallback(async (symbol: string, tf: Timeframe, quiet = false) => {
+    const id = ++candleRequest.current;
+    if (!quiet) {
+      setLoadingCandles(true);
+      setCandles([]);
+    }
     setCandlesError(null);
     setLiveTick(null);
     try {
       const res = await fetch(`/api/candles?symbol=${symbol}&timeframe=${tf}&limit=180`);
       const data = await res.json();
+      if (id !== candleRequest.current) return;
       if (data.success && Array.isArray(data.candles) && data.candles.length > 0) {
         setCandles(data.candles);
         setCandlesError(null);
@@ -184,10 +204,11 @@ export default function TerminalPage() {
         setCandlesError(data.error || "Не удалось загрузить свечные котировки");
       }
     } catch (err: any) {
+      if (id !== candleRequest.current) return;
       console.error("Candles fetch error:", err);
       setCandlesError(err.message || "Сетевая ошибка при получении свечей");
     } finally {
-      setLoadingCandles(false);
+      if (id === candleRequest.current) setLoadingCandles(false);
     }
   }, []);
 
@@ -249,11 +270,14 @@ export default function TerminalPage() {
 
   // 3. Fetch Signal & AI Thesis
   const fetchSignal = useCallback(async (symbol: string) => {
+    const id = ++signalRequest.current;
+    setSignal(null);
     setLoadingSignal(true);
     setSignalError(null);
     try {
       const res = await fetch(`/api/signal?symbol=${symbol}`);
       const data = await res.json();
+      if (id !== signalRequest.current) return;
       if (data.success && data.signal) {
         setSignal(data.signal);
         setSignalError(null);
@@ -262,18 +286,32 @@ export default function TerminalPage() {
         setSignalError(data.error || "Не удалось рассчитать сетап");
       }
     } catch (err: any) {
+      if (id !== signalRequest.current) return;
       console.error("Signal fetch error:", err);
       setSignalError(err.message || "Ошибка соединения с генератором сигналов");
     } finally {
-      setLoadingSignal(false);
+      if (id === signalRequest.current) setLoadingSignal(false);
     }
   }, []);
 
   useEffect(() => {
     if (activeTab !== "terminal") return;
     fetchCandles(selectedSymbol, timeframe);
-    fetchSignal(selectedSymbol);
-  }, [activeTab, selectedSymbol, timeframe, fetchCandles, fetchSignal]);
+    const timer = setInterval(() => {
+      if (!document.hidden && Date.now() - lastWatchlistTickRef.current > 15000) {
+        void fetchCandles(selectedSymbol, timeframe, true);
+      }
+    }, 30000);
+    const requests = candleRequest;
+    return () => { clearInterval(timer); requests.current++; };
+  }, [activeTab, selectedSymbol, timeframe, fetchCandles]);
+
+  useEffect(() => {
+    if (activeTab !== "terminal") return;
+    void fetchSignal(selectedSymbol);
+    const requests = signalRequest;
+    return () => { requests.current++; };
+  }, [activeTab, selectedSymbol, fetchSignal]);
 
   const handleSelectSymbol = (symbol: string) => {
     setSelectedSymbol(symbol);
@@ -287,7 +325,7 @@ export default function TerminalPage() {
 
   // Handle Deploying Paper Trade
   const handleDeployPaperTrade = async (riskPct: number, orderType: "MARKET" | "LIMIT") => {
-    if (!signal) return;
+    if (!signal || signal.asset.replace("/", "") !== selectedSymbol || !["BUY","SHORT"].includes(signal.stance)) return;
 
     try {
       const res = await adminFetch("/api/paper", {
@@ -348,7 +386,7 @@ export default function TerminalPage() {
                     key={id}
                     type="button"
                     onClick={() => setMobileSection(id)}
-                    className={`flex-1 py-2 px-2.5 min-h-[44px] rounded-md text-xs font-medium flex items-center justify-center transition-colors whitespace-nowrap active:scale-[0.98] ${
+                    className={`flex-1 py-2 px-1 sm:px-2.5 min-h-[44px] rounded-md text-xs font-medium flex items-center justify-center transition-colors whitespace-nowrap active:scale-[0.98] ${
                       isActive
                         ? "bg-[#1A1D22] text-[#F59E0B] border border-[#F59E0B]/40"
                         : "text-[#8E95A2] hover:text-[#F3F4F6] border border-transparent hover:bg-[#131518]"
@@ -369,7 +407,9 @@ export default function TerminalPage() {
                 } ${isChartExpanded ? "lg:hidden" : "lg:flex lg:w-[248px]"} shrink-0`}
               >
                 <Watchlist
-                  assets={watchlist}
+                  assets={liveTick?.symbol === selectedSymbol ? watchlist.map(asset =>
+                    asset.symbol === selectedSymbol ? {...asset, lastPrice:liveTick.close} : asset
+                  ) : watchlist}
                   selectedSymbol={selectedSymbol}
                   onSelectSymbol={handleSelectSymbol}
                   signalStatuses={signalStatuses}
@@ -388,13 +428,14 @@ export default function TerminalPage() {
                 } lg:flex lg:flex-1 min-w-0`}
               >
                 <TradingViewChart
+                  key={selectedSymbol + timeframe}
                   symbol={selectedSymbol}
                   timeframe={timeframe}
                   onTimeframeChange={setTimeframe}
                   candles={candles}
                   liveTick={liveTick}
-                  signal={signal}
-                  change24h={selectedAsset?.change24h}
+                  signal={signal?.asset.replace("/", "") === selectedSymbol ? signal : null}
+                  change24h={selectedAsset?.lastPrice ? selectedAsset.change24h : undefined}
                   loading={loadingCandles}
                   error={candlesError}
                   onRetry={() => fetchCandles(selectedSymbol, timeframe)}
@@ -410,7 +451,8 @@ export default function TerminalPage() {
                 } ${isChartExpanded ? "lg:hidden" : "lg:flex lg:w-[340px]"} shrink-0`}
               >
                 <SignalDossier
-                  signal={signal}
+                  key={selectedSymbol}
+                  signal={signal?.asset.replace("/", "") === selectedSymbol ? signal : null}
                   loading={loadingSignal}
                   error={signalError}
                   onRetry={() => fetchSignal(selectedSymbol)}

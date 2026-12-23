@@ -27,6 +27,7 @@ export async function GET(request: NextRequest) {
       if (payload.success) {
         return NextResponse.json({
           ...payload,
+          isLive: true,
           inferenceMode: "local_python_api",
         });
       }
@@ -55,6 +56,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({
         success: true,
         ...parsed,
+        isLive: true,
         inferenceMode: "local_python_cli",
       });
     } catch {
@@ -92,6 +94,9 @@ export async function GET(request: NextRequest) {
       interval: "1h",
       source: "Saved Test-Set Evaluation Snapshot",
       inferenceMode: "saved_snapshot",
+      isLive: false,
+      isHistoricalSnapshot: true,
+      actual_close: Number(last.actual_close),
       generated_at_utc: last.target_timestamp_utc,
       latest_closed_candle_utc: last.timestamp_utc,
       latest_close: baseClose,

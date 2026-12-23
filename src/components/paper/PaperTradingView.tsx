@@ -5,7 +5,8 @@ import { AlertCircle, RotateCcw, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { TradeArchive, TradeDates, tradeDate } from "../paper/TradeArchive";
 import { AutoClock, distance, fmtPrice } from "./AutoClock";
-import { PaperAccount, TradingSignal } from "@/core/types";
+import type { PersistentPaperAccount as PaperAccount } from "@/core/paper/storage";
+import { TradingSignal } from "@/core/types";
 import { ModelDTelemetry } from "@/core/paper/model-d-tracker";
 import { adminFetch } from "@/lib/admin-fetch";
 
@@ -18,6 +19,7 @@ interface ModelDApiResponse {
 
 export const PaperTradingView: React.FC = () => {
   const [account, setAccount] = useState<PaperAccount | null>(null);
+  const [offline, setOffline] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const [selectedAsset, setSelectedAsset] = useState<string>("BTCUSDT");
@@ -35,21 +37,25 @@ export const PaperTradingView: React.FC = () => {
       const data = await res.json();
       if (data.success && data.account) {
         setAccount(data.account);
-      }
+        setOffline(false);
+      } else setOffline(true);
     } catch {
-      // ignore poll error
+      setOffline(true);
     } finally {
       setLoading(false);
     }
   }, []);
 
+  const requestId = React.useRef(0);
   const fetchModelD = useCallback(async (symbol: string) => {
+    const id = ++requestId.current;
     try {
       const res = await fetch(`/api/signal-model-d?symbol=${symbol}`, {
         cache: "no-store",
         headers: { "Cache-Control": "no-cache" },
       });
       const data = await res.json();
+      if (id !== requestId.current) return;
       if (data.success) {
         setModelDData(data);
         setModelDError(null);
@@ -57,6 +63,7 @@ export const PaperTradingView: React.FC = () => {
         setModelDError(data.error || "Не удалось получить сигнал Model D");
       }
     } catch (err: any) {
+      if (id !== requestId.current) return;
       setModelDError(err?.message || "Ошибка подключения к сервису Model D");
     }
   }, []);
@@ -110,6 +117,8 @@ export const PaperTradingView: React.FC = () => {
   }, [fetchAccount]);
 
   useEffect(() => {
+    setModelDData(null);
+    setModelDError(null);
     fetchModelD(selectedAsset);
     const interval = setInterval(() => fetchModelD(selectedAsset), 15000);
     return () => clearInterval(interval);
@@ -135,7 +144,7 @@ export const PaperTradingView: React.FC = () => {
   };
 
   const handleDeployModelDTrade = async () => {
-    if (!modelDData?.signal) return;
+    if (modelDData?.signal?.stance !== "BUY" || modelDData.telemetry?.symbol !== selectedAsset || modelDError || offline) return;
     setDeployingModelD(true);
     try {
       const res = await adminFetch("/api/paper", {
@@ -194,10 +203,11 @@ export const PaperTradingView: React.FC = () => {
     );
   }
 
-  const equity = account?.equity ?? 10000;
-  const balance = account?.balance ?? 10000;
-  const unrealized = account?.unrealizedPnl ?? 0;
-  const realized = account?.realizedPnl ?? 0;
+  if (!account) return <div role="alert" className="p-5 text-sm text-amber-400">Нет связи со счётом Model D. Повторяем запрос…</div>;
+  const equity = account.equity;
+  const balance = account.balance - account.positions.reduce((sum,p)=>sum+(p.marginUsed ?? p.notionalValue),0);
+  const unrealized = account.unrealizedPnl - account.positions.reduce((sum,p)=>sum+(p.openFee??0),0);
+  const realized = account.tradeHistory.reduce((sum,t)=>sum+t.realizedPnl,0);
   const openPositions = account?.positions ?? [];
   const history = account?.tradeHistory ?? [];
 
@@ -208,11 +218,17 @@ export const PaperTradingView: React.FC = () => {
       (p.strategyVersion === "MODEL_D" || p.trailingStopType === "STRUCTURAL_SWING")
   );
 
-  const telemetry = modelDData?.telemetry;
-  const signal = modelDData?.signal;
+  const telemetry = !modelDError && modelDData?.telemetry?.symbol === selectedAsset ? modelDData.telemetry : undefined;
+  const signal = telemetry ? modelDData?.signal : undefined;
 
   return (
     <div className="flex-1 overflow-y-auto terminal-panel-scroll bg-[#0C0D0F] p-3.5 sm:p-5 lg:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-5 w-full max-w-full min-w-0">
+      <div className="text-xs text-[#AEB6C3] leading-relaxed">
+        Снимок счёта · {tradeDate(account.lastUpdated)} · LONG
+        <p>В итогах учтены комиссии входа. В карточках позиций результат до комиссии. В сравнении цены обновляются чаще.</p>
+        {(offline || Date.now()-account.lastUpdated > 1500000) &&
+          <p role="alert" className="text-amber-400">Данные устарели. Показан последний снимок.</p>}
+      </div>
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#24272E] pb-4">
         <div className="space-y-1">
@@ -290,7 +306,7 @@ export const PaperTradingView: React.FC = () => {
                   <button
                     key={sym}
                     type="button"
-                    onClick={() => setSelectedAsset(sym)}
+                    disabled={executingModelD || deployingModelD} onClick={() => setSelectedAsset(sym)}
                     className={`min-h-[40px] sm:min-h-[30px] px-3 rounded text-xs font-mono font-medium transition-colors active:scale-95 ${
                       isActive
                         ? "bg-[#1A1D22] text-[#F59E0B] border border-[#F59E0B]/40 font-semibold"
@@ -347,7 +363,7 @@ export const PaperTradingView: React.FC = () => {
                   ? "Сигнал LONG подтверждён. Вход зависит от лимитов риска и повторно по той же свече не выполняется."
                   : telemetry.trend4h === "BULLISH"
                     ? "План LONG. Минимум свечи должен коснуться EMA20 или уйти ниже, а закрытие — оказаться выше."
-                    : "Автовход на паузе. Для LONG нужны закрытие выше EMA200 и EMA20 выше EMA50. SHORT доступен только вручную."}
+                    : "Автовход на паузе. Для LONG нужны закрытие выше EMA200 и EMA20 выше EMA50. На падение автоматически торгует отдельный бот во вкладке SHORT."}
             </p>
           </div>
         )}
@@ -373,7 +389,7 @@ export const PaperTradingView: React.FC = () => {
                 ? "Вверх"
                 : telemetry?.trend4h === "BEARISH"
                   ? "Вниз"
-                  : "Боковик"}
+                  : telemetry ? "Боковик" : "—"}
             </span>
           </div>
           <div>
@@ -395,19 +411,16 @@ export const PaperTradingView: React.FC = () => {
             </span>
           </div>
           <div>
-            <span className="text-[11px] text-[#8E95A2] block">Стоп (2.5×ATR)</span>
+            <span className="text-[11px] text-[#8E95A2] block">{activeModelDPosition ? "Стоп позиции" : "Стоп при входе"}</span>
             <span className="font-mono tabular-nums text-[#F43F5E] mt-0.5 block">
-              {signal ? `$${signal.stopLoss.toLocaleString()}` : "—"}
+              {activeModelDPosition ? "$"+fmtPrice(activeModelDPosition.stopLoss) : signal?.stance === "BUY" ? "$"+fmtPrice(signal.stopLoss) : "—"}
             </span>
           </div>
           <div>
             <span className="text-[11px] text-[#8E95A2] block">Трейлинг (5 св.)</span>
             <span className="font-mono tabular-nums text-[#10B981] mt-0.5 block">
-              {telemetry
-                ? `$${(telemetry.trend4h === "BEARISH"
-                    ? telemetry.swingTrailingLevelShort
-                    : telemetry.swingTrailingLevelLong
-                  ).toLocaleString()}`
+              {activeModelDPosition?.trailingStopPrice
+                ? "$"+fmtPrice(activeModelDPosition.trailingStopPrice)
                 : "—"}
             </span>
           </div>
@@ -454,7 +467,7 @@ export const PaperTradingView: React.FC = () => {
                         : "text-[#F3F4F6]"
                   }`}
                 >
-                  {signal?.stance || "WAIT"}
+                  {signal?.stance ?? (modelDError ? "Ошибка" : "Загрузка…")}
                 </span>
                 {signal?.invalidationConditions?.[0] &&
                   signal.stance !== "BUY" &&
@@ -477,7 +490,7 @@ export const PaperTradingView: React.FC = () => {
             <button
               type="button"
               onClick={handleDeployModelDTrade}
-              disabled={deployingModelD || !signal}
+              disabled={deployingModelD || signal?.stance !== "BUY" || offline}
               className={`min-h-[44px] sm:min-h-[38px] px-4 py-2 text-xs font-semibold rounded-md transition-colors flex items-center justify-center gap-1.5 shrink-0 disabled:opacity-50 active:scale-[0.98] ${
                 signal?.stance === "BUY"
                   ? "bg-[#F59E0B] hover:bg-[#FBBF24] text-[#0C0D0F]"
@@ -493,8 +506,8 @@ export const PaperTradingView: React.FC = () => {
                   : signal?.stance === "BUY"
                     ? "Открыть Long (риск 0.5%)"
                     : signal?.stance === "SHORT"
-                      ? "Открыть Short (риск 0.5%)"
-                      : "Открыть демо-сделку (риск 0.5%)"}
+                      ? "SHORT в отдельной вкладке"
+                      : "Ожидание сигнала"}
               </span>
             </button>
           )}

@@ -30,6 +30,8 @@ export interface LiveCandleTick {
   volume: number;
 }
 
+import { formatQuote, quotePrecision } from "@/lib/quote";
+
 interface TradingViewChartProps {
   symbol: string;
   timeframe: Timeframe;
@@ -81,6 +83,7 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
   const candleSeriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const volumeSeriesRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   const priceLinesRef = useRef<IPriceLine[]>([]);
+  const fitted = useRef(false);
   const lastCandleTimeRef = useRef<number>(0);
 
   useEffect(() => {
@@ -173,6 +176,8 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
   useEffect(() => {
     if (!candleSeriesRef.current || !volumeSeriesRef.current || candles.length === 0) return;
 
+    const precision = quotePrecision(candles.at(-1)!.close);
+    candleSeriesRef.current.applyOptions({priceFormat: {type:"price", precision, minMove: 10 ** -precision}});
     const formattedCandles = candles.map((c) => ({
       time: Math.floor(c.timestamp / 1000) as any,
       open: c.open,
@@ -193,7 +198,14 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
     candleSeriesRef.current.setData(formattedCandles);
     volumeSeriesRef.current.setData(formattedVolume);
     lastCandleTimeRef.current = Number(formattedCandles[formattedCandles.length - 1].time);
-    chartRef.current?.timeScale().fitContent();
+    if (!fitted.current) {
+      chartRef.current?.timeScale().fitContent();
+      fitted.current = true;
+    }
+  }, [candles]);
+
+  useEffect(() => {
+    if (!candleSeriesRef.current) return;
 
     if (priceLinesRef.current.length > 0 && candleSeriesRef.current) {
       priceLinesRef.current.forEach((pl) => {
@@ -204,7 +216,8 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
       priceLinesRef.current = [];
     }
 
-    if (signal && candleSeriesRef.current && chartRef.current) {
+    candleSeriesRef.current.setMarkers([]);
+    if (signal && (signal.stance === "BUY" || signal.stance === "SHORT") && chartRef.current) {
       const markers: any[] = [];
       if (signal.stance === "BUY") {
         markers.push({
@@ -266,9 +279,8 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
         });
       }
 
-      chartRef.current.timeScale().fitContent();
     }
-  }, [candles, signal]);
+  }, [signal]);
 
   // Apply live Binance WebSocket tick cleanly to the rightmost candle
   useEffect(() => {
@@ -304,7 +316,7 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
     } catch {
       // Ignore out-of-order ticks during rapid pair switches
     }
-  }, [liveTick, symbol, timeframe]);
+  }, [liveTick, symbol, timeframe, candles]);
 
   const timeframes: Timeframe[] = ["15m", "1h", "4h", "1d"];
   const latestCandle = candles.length > 0 ? candles[candles.length - 1] : null;
@@ -312,15 +324,15 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
     liveTick && liveTick.symbol === symbol && liveTick.timeframe === timeframe
       ? liveTick.close
       : null;
-  const currentPrice = activeTickPrice ?? signal?.currentPrice ?? latestCandle?.close ?? null;
+  const currentPrice = activeTickPrice ?? latestCandle?.close ?? null;
   const isPositiveChange = (change24h ?? 0) >= 0;
 
   return (
     <div className="flex-1 flex flex-col h-full bg-[#0C0D0F] min-w-0">
       {/* Sleek Chart Toolbar */}
-      <div className="h-12 lg:h-11 border-b border-[#24272E] px-3 sm:px-4 flex items-center justify-between bg-[#0C0D0F] shrink-0 gap-2">
+      <div className="min-h-12 lg:min-h-11 flex-wrap py-1 border-b border-[#24272E] px-2 sm:px-4 flex items-center justify-between bg-[#0C0D0F] shrink-0 gap-2">
         {/* Left: Symbol + Live Price + 24h % */}
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        <div className="flex items-center gap-2 sm:gap-3">
           <div className="flex items-baseline gap-0.5 shrink-0">
             <span className="font-semibold text-sm text-[#F3F4F6] tracking-tight">
               {symbol.replace("USDT", "")}
@@ -330,13 +342,7 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
 
           {currentPrice !== null && (
             <span className="font-mono tabular-nums text-sm font-semibold text-[#F3F4F6] shrink-0">
-              $
-              {currentPrice > 1
-                ? currentPrice.toLocaleString(undefined, {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })
-                : currentPrice.toFixed(4)}
+              {formatQuote(currentPrice)}
             </span>
           )}
 
@@ -373,7 +379,7 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
                   type="button"
                   onClick={() => onTimeframeChange(tf)}
                   title={`Таймфрейм ${TF_LABELS[tf]} [${TF_HOTKEYS[tf]}]`}
-                  className={`px-2 py-1 min-h-[34px] lg:min-h-[26px] text-xs rounded transition-colors active:scale-95 ${
+                  className={`px-1.5 sm:px-2 py-1 min-h-[34px] lg:min-h-[26px] text-xs rounded transition-colors active:scale-95 ${
                     isActive
                       ? "bg-[#1A1D22] text-[#F59E0B] font-semibold border border-[#F59E0B]/35"
                       : "text-[#8E95A2] hover:text-[#F3F4F6] border border-transparent"
@@ -435,6 +441,7 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
           </div>
         )}
 
+        {error && candles.length > 0 && <span role="alert" className="absolute z-20 top-2 left-2 bg-[#131518] p-2 text-xs text-amber-400">Свечи не обновились</span>}
         {error && candles.length === 0 && (
           <div className="absolute inset-0 z-30 bg-[#0C0D0F]/95 flex flex-col items-center justify-center p-6 text-center gap-3">
             <div className="p-2.5 rounded-md bg-[#F59E0B]/10 border border-[#F59E0B]/30">

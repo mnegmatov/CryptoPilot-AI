@@ -99,7 +99,8 @@ export const Header: React.FC<HeaderProps> = ({
                 <button
                   key={id}
                   type="button"
-                  onClick={() => setActiveTab(id)}
+                  aria-current={isActive ? "page" : undefined}
+              onClick={() => setActiveTab(id)}
                   className={`relative h-full flex items-center gap-1.5 px-3 text-[13px] whitespace-nowrap transition-colors border-b-2 ${
                     isActive
                       ? "border-[#F59E0B] text-[#F3F4F6] font-medium"
@@ -168,7 +169,7 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Mobile Horizontal Scroll Navigation Bar (< md) */}
       <nav
         aria-label="Мобильная навигация"
-        className="flex md:hidden overflow-x-auto no-scrollbar scroll-smooth items-center gap-1.5 px-3 py-1.5 bg-[#0C0D0F] border-t border-[#24272E] w-full min-w-0"
+        className="flex md:hidden overflow-x-auto no-scrollbar scroll-smooth items-center gap-1 px-1.5 py-1.5 bg-[#0C0D0F] border-t border-[#24272E] w-full min-w-0"
       >
         {NAV_ITEMS.map(({ id, label, Icon }) => {
           const isActive = activeTab === id;
@@ -177,14 +178,15 @@ export const Header: React.FC<HeaderProps> = ({
               key={id}
               ref={isActive ? activeMobileTabRef : undefined}
               type="button"
+              aria-current={isActive ? "page" : undefined}
               onClick={() => setActiveTab(id)}
-              className={`min-h-[44px] min-w-[44px] px-3.5 py-2 rounded-md text-xs flex items-center gap-2 shrink-0 whitespace-nowrap transition-colors active:scale-[0.98] ${
+              className={`min-h-[44px] min-w-[44px] px-0.5 py-2 rounded-md text-[11px] min-[360px]:text-xs flex items-center justify-center gap-1 flex-1 whitespace-nowrap transition-colors active:scale-[0.98] ${
                 isActive
                   ? "bg-[#F59E0B] text-[#0C0D0F] font-semibold"
                   : "bg-[#131518] text-[#8E95A2] hover:text-[#F3F4F6] border border-[#24272E] font-medium"
               }`}
             >
-              <Icon className="h-4 w-4 shrink-0" />
+              <Icon className="hidden min-[480px]:block h-4 w-4 shrink-0" />
               <span>{label}</span>
             </button>
           );

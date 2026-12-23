@@ -67,6 +67,7 @@ export function Cross20View({
   const [ticks, setTicks] = useState<
     Record<string, { price: number; time: number }>
   >({});
+  const details = useRef<HTMLElement>(null);
   const refresh = useRef(() => {});
 
   useEffect(() => {
@@ -255,7 +256,7 @@ export function Cross20View({
           <section className="rounded-lg border border-[#24272E] bg-[#131518] p-4 text-xs">
             <h2 className="font-semibold">Условия входа в SHORT</h2>
             <AutoClock />
-            <p className="text-[#AEB6C3]">Сигнал проверяется по закрытой свече. При падении цены открытая позиция приносит прибыль, при росте — убыток.</p>
+            <p className="text-[#AEB6C3]">Сигнал проверяется по закрытой свече. Чем ниже цена относительно входа, тем лучше результат SHORT. В расчёте учтена комиссия входа.</p>
             <p className="mt-2 text-[#AEB6C3]">Старт наблюдения · {date(cross?.startedAt)}</p>
           </section>
         ) : (
@@ -321,7 +322,7 @@ export function Cross20View({
                           : signal === "SKIPPED"
                             ? "ПРОПУЩЕН"
                             : signal === "OPENED"
-                              ? "ОТКРЫТА"
+                              ? "ЗАКРЫТА"
                               : "—"}
                     </span>
                   </div>
@@ -377,7 +378,7 @@ export function Cross20View({
               Сравнение ботов <span className="text-[#5F6673] font-normal">· USDT</span>
             </h2>
             <p className="text-xs text-[#8E95A2] mt-0.5">
-              Нажмите на карточку, чтобы увидеть открытые позиции и историю сделок выбранного бота.
+              Нажмите на карточку, чтобы увидеть позиции и историю ниже. Цены меняются в реальном времени, снимок счёта — раз в 10 минут.
             </p>
           </div>
           <div className="grid gap-3 md:grid-cols-3">
@@ -393,8 +394,12 @@ export function Cross20View({
                 <button
                   type="button"
                   aria-pressed={isSelected}
+                  disabled={!m}
                   key={name}
-                  onClick={() => setSelected(i)}
+                  onClick={() => {
+                    setSelected(i);
+                    requestAnimationFrame(() => details.current?.scrollIntoView({block:"start"}));
+                  }}
                   className={`rounded-lg border p-4 text-left transition-colors active:scale-[0.99] ${
                     isSelected
                       ? "bg-[#1A1D22] border-[#F59E0B]"
@@ -418,14 +423,14 @@ export function Cross20View({
                           {signed(m.percent)}%
                         </span>
                       </span>
-                      <span className="text-[11px] text-[#5F6673] block mt-0.5">
+                      <span className="text-[11px] text-[#939BAC] block mt-0.5">
                         Старт <span className="font-mono">${number(a!.initialBalance)}</span>
                       </span>
                       <span className="grid gap-1.5 text-xs border-t border-[#24272E] mt-3 pt-3">
                         {(
                           [
                             ["Итого", m.profit],
-                            ["Прибыль по закрытым", m.closed],
+                            ["Итог закрытых", m.closed],
                             ["По открытым (" + m.positions.length + ")", m.open],
                           ] as const
                         ).map(([label, v]) => (
@@ -482,7 +487,7 @@ export function Cross20View({
 
         {/* Selected Bot Positions & History */}
         {current && (
-          <section className="rounded-lg border border-[#24272E] bg-[#131518] p-4 space-y-4">
+          <section ref={details} className="rounded-lg border border-[#24272E] bg-[#131518] p-4 space-y-4">
             <h2 className="text-[13px] font-semibold text-[#F3F4F6]">
               {bots[selected]} · Открытые позиции ({current.positions.length})
             </h2>
@@ -498,7 +503,7 @@ export function Cross20View({
                   <span className="font-semibold text-[#F3F4F6]">
                     {p.symbol} · {p.side}
                   </span>
-                  <div className="text-[11px] text-[#5F6673] font-mono mt-0.5">
+                  <div className="text-[11px] text-[#939BAC] font-mono mt-0.5">
                     Вход · {date(p.time)}
                   </div>
                 </div>
@@ -563,25 +568,25 @@ export function Cross20View({
                   <span className="font-mono tabular-nums text-[#F3F4F6]">
                     ${number(t.entry)}
                   </span>
-                  <div className="text-[11px] text-[#5F6673]">Вход · {date(t.time)}</div>
+                  <div className="text-[11px] text-[#939BAC]">Вход · {date(t.time)}</div>
                 </div>
                 <div>
                   <span className="font-mono tabular-nums text-[#F3F4F6]">
                     {t.exit ? `$${number(t.exit)}` : "—"}
                   </span>
-                  <div className="text-[11px] text-[#5F6673]">Выход · {date(t.end)}</div>
+                  <div className="text-[11px] text-[#939BAC]">Выход · {date(t.end)}</div>
                 </div>
                 <div>
                   <span className="font-mono tabular-nums text-[#8E95A2]">
                     ${number(t.fees)}
                   </span>
-                  <div className="text-[11px] text-[#5F6673]">Комиссии</div>
+                  <div className="text-[11px] text-[#939BAC]">Комиссии</div>
                 </div>
                 <div>
                   <span className={`font-mono tabular-nums font-semibold ${color(t.pnl)}`}>
                     {signed(t.pnl)}
                   </span>
-                  <div className="text-[11px] text-[#5F6673]">Чистый результат</div>
+                  <div className="text-[11px] text-[#939BAC]">Чистый результат</div>
                 </div>
               </div>
             ))}
@@ -589,8 +594,8 @@ export function Cross20View({
           </section>
         )}
 
-        <p className="text-[11px] text-[#5F6673] leading-relaxed">
-          Счета и резервные цены обновляются каждые 15 секунд. Боты проверяют
+        <p className="text-[11px] text-[#939BAC] leading-relaxed">
+          Сайт запрашивает счета и резервные цены каждые 15 секунд. Боты проверяют
           рынок каждые 10 минут. Открытые позиции оценены по доступным ценам с
           учётом комиссии входа. Время местное.
         </p>

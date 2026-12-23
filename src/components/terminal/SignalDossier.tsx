@@ -19,16 +19,7 @@ interface SignalDossierProps {
 
 const RISK_OPTIONS = [0.5, 1, 2] as const;
 
-function formatUsd(val: number): string {
-  if (!Number.isFinite(val) || val <= 0) return "—";
-  if (val >= 1000) {
-    return `$${val.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
-  }
-  if (val >= 1) {
-    return `$${val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  }
-  return `$${val.toFixed(4)}`;
-}
+import { formatQuote as formatUsd } from "@/lib/quote";
 
 function translateTrend(trend: string): { label: string; color: string } {
   if (trend === "BULLISH") return { label: "Вверх", color: "text-[#10B981]" };
@@ -48,8 +39,9 @@ export const SignalDossier: React.FC<SignalDossierProps> = ({
   const [activeTab, setActiveTab] = useState<"targets" | "indicators" | "ai">("targets");
 
   const sizing = useMemo(() => {
-    if (!signal || signal.stopLoss <= 0 || signal.currentPrice <= 0) return null;
-    const entry = signal.entryRange?.ideal > 0 ? signal.entryRange.ideal : signal.currentPrice;
+    if (!signal || !["BUY","SHORT"].includes(signal.stance) || signal.stopLoss <= 0 || signal.currentPrice <= 0) return null;
+    const entry = signal.currentPrice;
+    if (entry === signal.stopLoss) return null;
     return calculatePositionSize(10000, selectedRisk, entry, signal.stopLoss);
   }, [signal, selectedRisk]);
 
@@ -99,12 +91,13 @@ export const SignalDossier: React.FC<SignalDossierProps> = ({
     );
   }
 
-  const isShort = signal.stance === "SHORT" || signal.type === "SHORT";
-  const isBuy = signal.stance === "BUY" || signal.type === "LONG";
+  const isShort = signal.stance === "SHORT";
+  const isBuy = signal.stance === "BUY";
   const isActionable = isBuy || isShort;
   const isModelD = signal.id.includes("model_d");
 
-  const stanceLabel = isBuy ? "LONG" : isShort ? "SHORT" : "WAIT";
+  const visibleTab = !isActionable && activeTab === "targets" ? "indicators" : activeTab;
+  const stanceLabel = isBuy ? "LONG" : isShort ? "SHORT" : signal.stance;
   const stanceBadgeClass = isBuy
     ? "bg-[#10B981]/12 text-[#10B981] border-[#10B981]/30"
     : isShort
@@ -123,11 +116,11 @@ export const SignalDossier: React.FC<SignalDossierProps> = ({
   const baseAsset = signal.asset.replace("USDT", "");
 
   return (
-    <aside className="w-full lg:w-[340px] shrink-0 bg-[#131518] lg:border-l border-[#24272E] flex flex-col h-full overflow-y-auto lg:overflow-hidden terminal-panel-scroll pb-[max(1rem,env(safe-area-inset-bottom))] lg:pb-0">
+    <aside className="w-full lg:w-[340px] shrink-0 bg-[#131518] lg:border-l border-[#24272E] flex flex-col h-full overflow-y-auto terminal-panel-scroll pb-[max(1rem,env(safe-area-inset-bottom))] lg:pb-0">
       {/* Header */}
       <div className="h-11 px-4 border-b border-[#24272E] flex items-center justify-between shrink-0">
         <span className="text-[13px] font-semibold text-[#F3F4F6] tracking-tight">
-          Сетап и риск
+          {baseAsset} · Сетап и риск
         </span>
         <span
           className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold border tracking-wide ${stanceBadgeClass}`}
@@ -136,7 +129,10 @@ export const SignalDossier: React.FC<SignalDossierProps> = ({
         </span>
       </div>
 
-      {/* Hero R:R Gauge */}
+      <div className="flex items-center justify-between gap-2 text-[11px] px-4 pt-2 text-[#AEB6C3]">
+        <span>Расчёт 1ч / 4ч · {new Date(signal.timestamp).toLocaleString("ru-RU")}</span>
+        {onRetry && <button type="button" className="text-amber-400 py-1" onClick={onRetry}>Обновить</button>}
+      </div>
       <div className="px-4 py-3.5 border-b border-[#24272E] shrink-0">
         {isActionable ? (
           <div className="space-y-2.5">
@@ -149,7 +145,7 @@ export const SignalDossier: React.FC<SignalDossierProps> = ({
               </div>
               <div className="text-right text-[11px] leading-snug">
                 <div className="text-[#8E95A2]">
-                  Скор{" "}
+                  Оценка{" "}
                   <span className="font-mono tabular-nums text-[#F3F4F6] font-semibold">
                     {signal.confidenceScore}/100
                   </span>
@@ -187,14 +183,16 @@ export const SignalDossier: React.FC<SignalDossierProps> = ({
               </span>
             </div>
             <p className="text-xs text-[#8E95A2] leading-relaxed">
-              {signal.invalidationConditions?.[0] ||
+              {signal.invalidationConditions?.[0]?.includes("4H Trend Gate")
+                ? "Тренд на 4-часовом графике не подтверждает вход. Бот ждёт совпадения направления на 1ч и 4ч."
+                : signal.invalidationConditions?.[0] ||
                 "Рынок находится в фазе ожидания без подтверждённого сетапа."}
             </p>
           </div>
         )}
       </div>
 
-      {/* Hairline Level Rows */}
+      {isActionable && <>
       <div className="px-4 divide-y divide-[#24272E]/80 text-xs shrink-0 border-b border-[#24272E]">
         <div className="py-2.5 flex items-center justify-between gap-2">
           <span className="text-[#8E95A2]">Вход</span>
@@ -212,7 +210,7 @@ export const SignalDossier: React.FC<SignalDossierProps> = ({
           </span>
         </div>
         <div className="py-2.5 flex items-center justify-between gap-2">
-          <span className="text-[#8E95A2]">{isModelD ? "Рубежи" : "Цель 1 / 2"}</span>
+          <span className="text-[#8E95A2]">{isModelD ? "Рубежи" : "Цели"}</span>
           <span className="font-mono tabular-nums font-medium text-[#10B981] truncate">
             {tp1 ? formatUsd(tp1.price) : "—"}
             {tp2 ? ` / ${formatUsd(tp2.price)}` : ""}
@@ -224,7 +222,7 @@ export const SignalDossier: React.FC<SignalDossierProps> = ({
       <div className="px-4 py-3.5 border-b border-[#24272E] space-y-3 shrink-0">
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs">
-            <span className="text-[#8E95A2]">Риск на сделку</span>
+            <span className="text-[#8E95A2]">Риск для $10 000</span>
             {sizing && (
               <span className="font-mono tabular-nums text-[11px] text-[#8E95A2]">
                 −${sizing.riskDollarAmount} · {sizing.positionUnits} {baseAsset}
@@ -254,7 +252,7 @@ export const SignalDossier: React.FC<SignalDossierProps> = ({
 
         <button
           type="button"
-          disabled={!isActionable}
+          disabled={!isActionable || !sizing}
           onClick={() => onDeployPaperTrade(selectedRisk, "MARKET")}
           className={`w-full min-h-[44px] rounded-md text-[13px] font-semibold transition-all active:scale-[0.98] ${
             isBuy
@@ -282,6 +280,7 @@ export const SignalDossier: React.FC<SignalDossierProps> = ({
         )}
       </div>
 
+      </>}
       {/* Detail Tabs */}
       <div className="flex border-b border-[#24272E] shrink-0 px-2">
         {(
@@ -296,7 +295,8 @@ export const SignalDossier: React.FC<SignalDossierProps> = ({
             { id: "ai", label: "AI-разбор" },
           ] as const
         ).map(({ id, label }) => {
-          const isActive = activeTab === id;
+          if (!isActionable && id === "targets") return null;
+          const isActive = visibleTab === id;
           return (
             <button
               key={id}
@@ -315,8 +315,8 @@ export const SignalDossier: React.FC<SignalDossierProps> = ({
       </div>
 
       {/* Scrollable Tab Content */}
-      <div className="lg:flex-1 lg:overflow-y-auto px-4 py-3 lg:terminal-panel-scroll text-xs">
-        {activeTab === "targets" && (
+      <div className="shrink-0 px-4 py-3 text-xs">
+        {visibleTab === "targets" && (
           <div className="space-y-3">
             {isModelD && (
               <p className="text-[11px] text-[#8E95A2] leading-relaxed border-l-2 border-[#F59E0B] pl-2.5">
@@ -344,7 +344,7 @@ export const SignalDossier: React.FC<SignalDossierProps> = ({
           </div>
         )}
 
-        {activeTab === "indicators" && (
+        {visibleTab === "indicators" && (
           <div className="space-y-4">
             <div className="divide-y divide-[#24272E]/70">
               <div className="py-2 first:pt-0 flex items-center justify-between">
@@ -367,7 +367,7 @@ export const SignalDossier: React.FC<SignalDossierProps> = ({
               </div>
               {signal.technicalSummary.ema200 > 0 && (
                 <div className="py-2 flex items-center justify-between">
-                  <span className="text-[#8E95A2]">EMA 200 (4ч)</span>
+                  <span className="text-[#8E95A2]">EMA 200 (1ч)</span>
                   <span className="font-mono tabular-nums font-medium text-[#F3F4F6]">
                     {formatUsd(signal.technicalSummary.ema200)}
                   </span>
@@ -383,7 +383,7 @@ export const SignalDossier: React.FC<SignalDossierProps> = ({
               )}
             </div>
 
-            {signal.invalidationConditions.length > 0 && (
+            {isActionable && signal.invalidationConditions.length > 0 && (
               <div className="space-y-1.5 pt-2 border-t border-[#24272E]">
                 <div className="text-[11px] font-medium text-[#8E95A2]">
                   Условия отмены
@@ -404,7 +404,7 @@ export const SignalDossier: React.FC<SignalDossierProps> = ({
           </div>
         )}
 
-        {activeTab === "ai" && (
+        {visibleTab === "ai" && (
           <div className="space-y-3.5 leading-relaxed">
             {signal.aiExplanation ? (
               <>
@@ -416,7 +416,7 @@ export const SignalDossier: React.FC<SignalDossierProps> = ({
                 </div>
                 <div className="space-y-1 pt-2.5 border-t border-[#24272E]/70">
                   <span className="text-[11px] font-medium text-[#8E95A2] block">
-                    Почему сформирован сетап
+                    {isActionable ? "Почему сформирован сетап" : "Почему нет входа"}
                   </span>
                   <p className="text-[#CBD5E1]">{signal.aiExplanation.whySetupExists}</p>
                 </div>
@@ -438,8 +438,10 @@ export const SignalDossier: React.FC<SignalDossierProps> = ({
 
       {/* Full Position Calculator Modal */}
       <PositionCalculatorModal
+        key={signal.id + selectedRisk}
+        initialRisk={selectedRisk}
         signal={signal}
-        isOpen={showCalculator}
+        isOpen={showCalculator && isActionable}
         onClose={() => setShowCalculator(false)}
         onDeploy={onDeployPaperTrade}
       />

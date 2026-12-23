@@ -4,6 +4,8 @@ import React, { useMemo, useState } from "react";
 import { AlertTriangle, RefreshCw, Search } from "lucide-react";
 import { WatchlistAsset } from "@/core/data/market-feed";
 
+import { formatQuote as formatPrice } from "@/lib/quote";
+
 interface WatchlistProps {
   assets: WatchlistAsset[];
   selectedSymbol: string;
@@ -15,63 +17,6 @@ interface WatchlistProps {
   lastUpdated?: number | null;
   onRetry?: () => void;
   onCloseMobileDrawer?: () => void;
-}
-
-function buildSparklinePoints(asset: WatchlistAsset): string {
-  const { symbol, lastPrice, low24h, high24h, change24h } = asset;
-  const width = 44;
-  const height = 18;
-  const padY = 2;
-  const usableH = height - padY * 2;
-
-  let seed = 0;
-  for (let i = 0; i < symbol.length; i++) {
-    seed = (seed * 31 + symbol.charCodeAt(i)) % 997;
-  }
-
-  const count = 10;
-  const range = Math.max(high24h - low24h, lastPrice * 0.01, 0.0001);
-  const endNorm = Math.min(1, Math.max(0, (lastPrice - low24h) / range));
-  const startBias =
-    change24h >= 0.4
-      ? Math.max(0.08, endNorm - 0.55)
-      : change24h <= -0.4
-      ? Math.min(0.92, endNorm + 0.55)
-      : endNorm;
-
-  const pts: string[] = [];
-  for (let i = 0; i < count; i++) {
-    const t = i / (count - 1);
-    const wave =
-      Math.sin(seed * 0.17 + i * 1.35) * 0.16 +
-      Math.cos(seed * 0.09 + i * 2.1) * 0.08;
-    const base = startBias + (endNorm - startBias) * t;
-    const clamped =
-      i === count - 1
-        ? endNorm
-        : Math.min(0.98, Math.max(0.02, base + wave * (1 - Math.abs(t - 0.5) * 0.6)));
-    const x = (t * width).toFixed(1);
-    const y = (padY + (1 - clamped) * usableH).toFixed(1);
-    pts.push(`${x},${y}`);
-  }
-  return pts.join(" ");
-}
-
-function formatPrice(price: number): string {
-  if (price <= 0) return "—";
-  if (price >= 1000) {
-    return `$${price.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
-  }
-  if (price >= 1) {
-    return `$${price.toLocaleString(undefined, {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })}`;
-  }
-  if (price >= 0.01) {
-    return `$${price.toFixed(4)}`;
-  }
-  return `$${price.toFixed(6)}`;
 }
 
 export const Watchlist: React.FC<WatchlistProps> = ({
@@ -202,6 +147,9 @@ export const Watchlist: React.FC<WatchlistProps> = ({
         </button>
       </div>
 
+      {filterMode === "signals" && (
+        <p className="px-3 py-2 text-[11px] text-[#AEB6C3]">Расчёты за сеанс · {assets.filter(a=>signalStatuses[a.symbol]).length} из {assets.length} пар. Для расчёта выберите пару в списке «Все».</p>
+      )}
       {/* Collapsible Search Input */}
       {(showFilter || searchQuery) && (
         <div className="p-2 border-b border-[#24272E] bg-[#0C0D0F] shrink-0">
@@ -305,7 +253,8 @@ export const Watchlist: React.FC<WatchlistProps> = ({
                 : isPositive
                 ? "#10B981"
                 : "#F43F5E";
-              const points = buildSparklinePoints(asset);
+              const range = asset.high24h - asset.low24h;
+              const fraction = range > 0 ? Math.max(0, Math.min(1, (asset.lastPrice - asset.low24h) / range)) : 0.5;
               const stance = signalStatuses[asset.symbol];
 
               return (
@@ -341,28 +290,19 @@ export const Watchlist: React.FC<WatchlistProps> = ({
                             : "bg-[#1F232A] text-[#8E95A2] border border-[#24272E]"
                         }`}
                       >
-                        {stance === "BUY" ? "LONG" : stance === "SHORT" ? "SHORT" : "WAIT"}
+                        {stance === "BUY" ? "LONG" : stance === "SHORT" ? "SHORT" : stance}
                       </span>
                     )}
                   </div>
 
-                  {/* Mini SVG Sparkline */}
-                  <svg
-                    width="44"
-                    height="18"
-                    viewBox="0 0 44 18"
-                    className="shrink-0 overflow-visible opacity-90"
-                    aria-hidden="true"
-                  >
-                    <polyline
-                      fill="none"
-                      stroke={sparkStroke}
-                      strokeWidth="1.4"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      points={points}
-                    />
-                  </svg>
+                  {asset.low24h > 0 && asset.lastPrice > 0 && range >= 0 && (
+                    <svg width="44" height="18" viewBox="0 0 44 18" className="shrink-0" role="img"
+                      aria-label={`Диапазон за 24 часа от ${formatPrice(asset.low24h)} до ${formatPrice(asset.high24h)}`}>
+                      <title>24ч · {formatPrice(asset.low24h)} — {formatPrice(asset.high24h)}</title>
+                      <path d="M3 9H41" stroke="#525865" strokeWidth="2" />
+                      <circle cx={3 + fraction * 38} cy="9" r="3" fill={sparkStroke} />
+                    </svg>
+                  )}
 
                   {/* Price & 24h change */}
                   <div className="text-right shrink-0 min-w-[60px]">
@@ -378,8 +318,7 @@ export const Watchlist: React.FC<WatchlistProps> = ({
                           : "text-[#F43F5E]"
                       }`}
                     >
-                      {isPositive ? "+" : ""}
-                      {asset.change24h.toFixed(1)}%
+                      {asset.lastPrice > 0 ? (isPositive ? "+" : "") + asset.change24h.toFixed(2) + "%" : "—"}
                     </div>
                   </div>
                 </button>

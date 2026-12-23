@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { AlertCircle, BarChart2, ChevronDown, Play, Sliders } from "lucide-react";
 import { toast } from "sonner";
+import { TradeDates } from "../paper/TradeArchive";
 import { BacktestSummary, Timeframe } from "@/core/types";
 
 interface BacktestViewProps {
@@ -36,7 +37,11 @@ export const BacktestView: React.FC<BacktestViewProps> = ({
   const [loading, setLoading] = useState(false);
   const [summary, setSummary] = useState<BacktestSummary | null>(null);
 
+  const [completedSettings, setCompletedSettings] = useState("");
+  const settings = JSON.stringify([symbol,timeframe,enableShorts,enableAdxFilter,adxThreshold,
+    enableLiquidityConfirmation,fillModel,enableHtfGate,trailingStopType,chandelierMultiplier,enableRegimeRisk]);
   const handleRunBacktest = async () => {
+    setSummary(null);
     setLoading(true);
     try {
       const res = await fetch("/api/backtest", {
@@ -63,6 +68,7 @@ export const BacktestView: React.FC<BacktestViewProps> = ({
 
       const data = await res.json();
       if (data.success && data.summary) {
+        setCompletedSettings(settings);
         setSummary(data.summary);
         toast.success(
           `Бэктест завершён: ${data.summary.totalTrades} сделок (${data.summary.longTrades} Long, ${data.summary.shortTrades} Short).`
@@ -106,6 +112,8 @@ export const BacktestView: React.FC<BacktestViewProps> = ({
               aria-label="Торговая пара"
               className="min-h-[44px] sm:min-h-[38px] bg-[#0C0D0F] border border-[#24272E] focus:border-[#F59E0B] focus:outline-none text-xs font-mono text-[#F3F4F6] rounded-md px-3"
             >
+              {!["BTCUSDT","ETHUSDT","SOLUSDT","BNBUSDT","AVAXUSDT"].includes(initialSymbol) &&
+                <option value={initialSymbol}>{initialSymbol.replace("USDT","/USDT")}</option>}
               <option value="BTCUSDT">BTC/USDT</option>
               <option value="ETHUSDT">ETH/USDT</option>
               <option value="SOLUSDT">SOL/USDT</option>
@@ -261,16 +269,17 @@ export const BacktestView: React.FC<BacktestViewProps> = ({
 
       {/* Main Content */}
       <div className="p-3.5 sm:p-6 space-y-5 w-full max-w-full min-w-0">
-        {!summary ? (
+        {loading ? <p role="status" className="p-6 text-sm text-[#AEB6C3]">Идёт расчёт…</p> : !summary || completedSettings !== settings ? (
           <div className="border border-dashed border-[#24272E] bg-[#131518]/50 rounded-lg p-12 text-center space-y-2.5">
             <BarChart2 className="h-8 w-8 text-[#5F6673] mx-auto" />
-            <h2 className="text-sm font-semibold text-[#F3F4F6]">Бэктест ещё не запущен</h2>
+            <h2 className="text-sm font-semibold text-[#F3F4F6]">{summary ? "Параметры изменились. Запустите расчёт заново" : "Бэктест ещё не запущен"}</h2>
             <p className="text-xs text-[#8E95A2] max-w-md mx-auto leading-relaxed">
               Выберите пару и таймфрейм выше, затем нажмите «Запустить бэктест», чтобы проверить стратегию на истории.
             </p>
           </div>
         ) : (
           <>
+            <p className="text-xs text-[#CBD5E1]">{summary.asset} · {timeframe} · {summary.periodStart} — {summary.periodEnd} UTC · Даты сделок по местному времени</p>
             {(summary.smallSampleWarning || summary.totalTrades < 15) && (
               <div className="bg-[#F59E0B]/10 border border-[#F59E0B]/30 rounded-lg p-3.5 flex items-start gap-2.5 text-xs text-[#FBBF24]">
                 <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-[#F59E0B]" />
@@ -285,7 +294,7 @@ export const BacktestView: React.FC<BacktestViewProps> = ({
               <div className="bg-[#131518] p-3.5 rounded-lg border border-[#24272E]">
                 <span className="text-[11px] text-[#8E95A2] block">Винрейт</span>
                 <span className="text-lg font-mono tabular-nums font-semibold text-[#F3F4F6] mt-1 block">
-                  {summary.winRatePercent}%
+                  {summary.totalTrades ? summary.winRatePercent+"%" : "—"}
                 </span>
                 <span className="text-[11px] font-mono tabular-nums text-[#5F6673]">
                   {summary.winningTrades}W / {summary.losingTrades}L
@@ -295,10 +304,10 @@ export const BacktestView: React.FC<BacktestViewProps> = ({
               <div className="bg-[#131518] p-3.5 rounded-lg border border-[#24272E]">
                 <span className="text-[11px] text-[#8E95A2] block">Лонг / Шорт</span>
                 <span className="text-xs font-mono tabular-nums text-[#F3F4F6] mt-1.5 block">
-                  L {summary.longTrades} ({summary.longWinRatePercent}%)
+                  L {summary.longTrades} ({summary.longTrades ? summary.longWinRatePercent+"%" : "—"})
                 </span>
                 <span className="text-xs font-mono tabular-nums text-[#8E95A2] block">
-                  S {summary.shortTrades} ({summary.shortWinRatePercent}%)
+                  S {summary.shortTrades} ({summary.shortTrades ? summary.shortWinRatePercent+"%" : "—"})
                 </span>
               </div>
 
@@ -313,7 +322,7 @@ export const BacktestView: React.FC<BacktestViewProps> = ({
                       : "text-[#F43F5E]"
                   }`}
                 >
-                  {summary.profitFactor}
+                  {summary.grossLossDollar ? summary.profitFactor : summary.grossProfitDollar ? "∞" : "—"}
                 </span>
                 <span className="text-[11px] font-mono tabular-nums text-[#5F6673]">
                   +${summary.grossProfitDollar} / -${summary.grossLossDollar}
@@ -407,7 +416,7 @@ export const BacktestView: React.FC<BacktestViewProps> = ({
             <div className="bg-[#131518] rounded-lg border border-[#24272E] overflow-hidden">
               <div className="px-4 py-3 border-b border-[#24272E] flex items-center justify-between flex-wrap gap-2">
                 <h3 className="text-[13px] font-semibold text-[#F3F4F6]">
-                  Журнал сделок ({summary.trades.length})
+                  Журнал сделок ({summary.trades.length}) · {summary.asset}
                 </h3>
                 <span className="text-[11px] font-mono text-[#5F6673]">
                   Комиссия {takerFeePercent}% · Слиппедж {slippagePercent}%
@@ -444,11 +453,12 @@ export const BacktestView: React.FC<BacktestViewProps> = ({
                           {t.pnlDollar >= 0 ? "+" : ""}${t.pnlDollar} ({t.rMultiple}R)
                         </span>
                       </div>
+                      <TradeDates start={t.entryTimestamp} end={t.exitTimestamp}/>
                       <div className="flex items-center justify-between text-xs text-[#8E95A2]">
                         <span className="font-mono tabular-nums">
                           ${t.entryPrice.toLocaleString()} → ${t.exitPrice.toLocaleString()}
                         </span>
-                        <span>{t.durationHours}ч</span>
+                        <span>{((t.exitTimestamp-t.entryTimestamp)/3600000).toLocaleString("ru-RU")} ч</span>
                       </div>
                     </div>
                   );
@@ -474,7 +484,7 @@ export const BacktestView: React.FC<BacktestViewProps> = ({
                   <tbody className="divide-y divide-[#24272E]/70 font-mono tabular-nums text-[#F3F4F6]">
                     {summary.trades.map((t) => (
                       <tr key={t.id} className="hover:bg-[#1A1D22]/60 transition-colors">
-                        <td className="p-3 font-sans font-semibold">{t.asset}</td>
+                        <td className="p-3 font-sans font-semibold">{t.asset}<TradeDates start={t.entryTimestamp} end={t.exitTimestamp}/></td>
                         <td className="p-3">
                           <span
                             className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
@@ -487,7 +497,7 @@ export const BacktestView: React.FC<BacktestViewProps> = ({
                           </span>
                         </td>
                         <td className="p-3 font-sans text-[#8E95A2]">
-                          {t.result === "WIN" ? "Прибыль" : "Убыток"}
+                          {t.result === "WIN" ? "Прибыль" : t.result === "LOSS" ? "Убыток" : "Отменена"}
                         </td>
                         <td className="p-3">${t.entryPrice.toLocaleString()}</td>
                         <td className="p-3">${t.exitPrice.toLocaleString()}</td>
@@ -510,7 +520,7 @@ export const BacktestView: React.FC<BacktestViewProps> = ({
                             ? "Таймаут"
                             : t.exitReason}
                         </td>
-                        <td className="p-3 text-[#8E95A2] text-right">{t.durationHours} ч</td>
+                        <td className="p-3 text-[#8E95A2] text-right">{((t.exitTimestamp-t.entryTimestamp)/3600000).toLocaleString("ru-RU")} ч</td>
                       </tr>
                     ))}
                   </tbody>
