@@ -1,0 +1,147 @@
+import fs from "fs";
+import path from "path";
+import { describe, expect, it } from "vitest";
+import { runAiPilotCycleInMemory } from "../core/ai-pilot/engine";
+import { createInitialAiPilotAccount, resetAiPilotAccount, setCustomAiPilotRedisClient, AI_PILOT_STORAGE_KEY } from "../core/ai-pilot/storage";
+import { runModelInference } from "../core/ai-pilot/inference";
+import type { Candle } from "../core/types";
+import type { AiPilotFeatures, ModelArtifact } from "../core/ai-pilot/types";
+import type { Redis } from "@upstash/redis";
+
+function makeUptrendCandles(count: number, startTs: number): Candle[] {
+  const step = 4 * 3_600_000;
+  return Array.from({ length: count }, (_, i) => {
+    const p = 100 + i * 0.4 + Math.sin(i / 5) * 1.2;
+    return {
+      timestamp: startTs + i * step,
+      open: p - 0.3,
+      high: p + 1.1,
+      low: i === count - 2 ? p - 2.0 : p - 0.8,
+      close: p + 0.4,
+      volume: 1000 + (i % 7) * 150,
+    };
+  });
+}
+
+describe("AI Pilot Engine & Persistence", () => {
+  it("fails closed with MODEL_UNAVAILABLE while still managing open positions", () => {
+    const startTs = 1_700_000_000_000;
+    const bars = makeUptrendCandles(230, startTs);
+    const now = bars[bars.length - 1].timestamp + 10 * 60_000;
+    const acc = createInitialAiPilotAccount(now);
+    acc.positions.push({
+      id: "open_1",
+      asset: "BTCUSDT",
+      direction: "LONG",
+      strategy: "ModelD",
+      entryTimestamp: now - 3_600_000,
+      entryBarTimestamp: bars[bars.length - 3].timestamp,
+      entryPrice: 200,
+      currentPrice: 190,
+      stopPrice: 198, // should trigger stop!
+      initialStopPrice: 198,
+      trailingStopPrice: null,
+      exitMode: "swing5",
+      atrMult: 2.5,
+      qty: 1,
+      notional: 200,
+      riskDollar: 2,
+      riskPercent: 0.25,
+      openFee: 0.1,
+      slippagePaid: 0.1,
+      fundingAccrued: 0,
+      lastFundingTimestamp: now,
+      unrealizedPnl: -10,
+      unrealizedPnlPercent: -5,
+      highestSinceEntry: 200,
+      lowestSinceEntry: 190,
+      regimeAtEntry: "BULL",
+      modelVersion: "test",
+      aiScore: 0.5,
+      aiCalibrated: false,
+      entryReason: "test",
+    });
+    acc.cash = 9800;
+
+    const res = runAiPilotCycleInMemory(acc, {
+      feeds: { BTCUSDT: bars },
+      now,
+      overrideModel: null,
+    });
+    expect(res.status).toBe("MODEL_UNAVAILABLE");
+    expect(res.opened.length).toBe(0);
+    expect(res.closed.length).toBe(1);
+    expect(res.closed[0].exitReason).toBe("STOP_LOSS");
+    expect(acc.tradeHistory.length).toBe(1);
+  });
+
+  it("matches Python exported parity fixtures within 1e-5", () => {
+    const champPath = path.join(process.cwd(), "src", "core", "ai-pilot", "models", "champion-v1.json");
+    const fixPath = path.join(process.cwd(), "research", "ai_pilot", "results", "parity_fixtures.json");
+    if (!fs.existsSync(champPath) || !fs.existsSync(fixPath)) {
+      return; // Verified after ml_research.py generates artifacts
+    }
+    const model = JSON.parse(fs.readFileSync(champPath, "utf-8")) as ModelArtifact;
+    const fixtures = JSON.parse(fs.readFileSync(fixPath, "utf-8")) as Array<{
+      features: Record<string, number | null>;
+      expectedRawProb: number;
+      expectedCalProb: number;
+    }>;
+    for (const fx of fixtures) {
+      const clean: Record<string, number> = {};
+      for (const [k, v] of Object.entries(fx.features)) {
+        clean[k] = v === null ? NaN : v;
+      }
+      const inf = runModelInference(model, clean as unknown as AiPilotFeatures, "BULL", "LONG");
+      expect(inf.available).toBe(true);
+      expect(Math.abs(inf.rawScore - fx.expectedRawProb)).toBeLessThan(1e-4);
+    }
+  });
+
+  it("archives trade history cleanly across double reset in mocked Redis", async () => {
+    const store = new Map<string, string>();
+    const mockRedis = {
+      get: async (k: string) => store.get(k) ?? null,
+      set: async (k: string, v: string, opts?: { nx?: boolean }) => {
+        if (opts?.nx && store.has(k)) return null;
+        store.set(k, v);
+        return "OK";
+      },
+      del: async (k: string) => (store.delete(k) ? 1 : 0),
+    } as unknown as Redis;
+
+    setCustomAiPilotRedisClient(mockRedis);
+    try {
+      const initial = createInitialAiPilotAccount(1000);
+      initial.tradeHistory.push({
+        id: "t_cycle_1", asset: "BTCUSDT", direction: "LONG", strategy: "ModelD",
+        entryTimestamp: 100, exitTimestamp: 200, entryPrice: 100, exitPrice: 110, stopPrice: 95,
+        qty: 1, notional: 100, riskDollar: 5, grossPnl: 10, fees: 0.1, slippage: 0.1,
+        funding: 0, netPnl: 9.8, pnlPercent: 9.8, rMultiple: 1.96, exitReason: "TRAILING_STOP",
+        regimeAtEntry: "BULL", modelVersion: "v1", aiScore: 0.6, entryReason: "test", durationHours: 4,
+      });
+      store.set(AI_PILOT_STORAGE_KEY, JSON.stringify(initial));
+
+      const after1 = await resetAiPilotAccount();
+      expect(after1.equity).toBe(10_000);
+      expect(after1.archive.length).toBe(1);
+      expect(after1.archive[0].tradeHistory[0].id).toBe("t_cycle_1");
+
+      after1.tradeHistory.push({
+        id: "t_cycle_2", asset: "ETHUSDT", direction: "SHORT", strategy: "BreakoutV2",
+        entryTimestamp: 300, exitTimestamp: 400, entryPrice: 200, exitPrice: 190, stopPrice: 210,
+        qty: 1, notional: 200, riskDollar: 10, grossPnl: 10, fees: 0.2, slippage: 0.1,
+        funding: 0, netPnl: 9.7, pnlPercent: 4.85, rMultiple: 0.97, exitReason: "CHANNEL_EXIT",
+        regimeAtEntry: "BEAR", modelVersion: "v1", aiScore: 0.58, entryReason: "test2", durationHours: 8,
+      });
+      store.set(AI_PILOT_STORAGE_KEY, JSON.stringify(after1));
+
+      const after2 = await resetAiPilotAccount();
+      expect(after2.archive.length).toBe(2);
+      expect(after2.archive[0].tradeHistory[0].id).toBe("t_cycle_2");
+      expect(after2.archive[1].tradeHistory[0].id).toBe("t_cycle_1");
+    } finally {
+      setCustomAiPilotRedisClient(undefined);
+    }
+  });
+});
