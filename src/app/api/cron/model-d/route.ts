@@ -1,5 +1,7 @@
 import { updateShorts } from "@/core/paper/shorts";
 import { updateShadow } from "@/core/paper/shadow";
+import { AI_PILOT_UNIVERSE, updateAiPilot } from "@/core/ai-pilot/engine";
+import { fetchBinanceFundingRate } from "@/core/data/binance";
 import type { Candle } from "@/core/types";
 import { NextRequest, NextResponse } from "next/server";
 import { getMarketCandles, getMarketContext } from "@/core/data/market-feed";
@@ -136,6 +138,35 @@ async function handleModelDCron(request: NextRequest) {
         logError("cron.shorts.failed", { requestId });
       }
     }
+
+    // Isolated Bot #7 (AI Pilot) execution reusing existing BTC/ETH/SOL feeds.
+    // Never fails or blocks the 6 existing bots.
+    let aiPilotStatus = "skipped";
+    if (Object.keys(validFeeds).length > 0) {
+      try {
+        const aiFeeds: Record<string, Candle[]> = { ...validFeeds };
+        const aiFunding: Record<string, number | null> = {};
+        const extraSymbols = AI_PILOT_UNIVERSE.filter((s) => !(s in aiFeeds));
+        await Promise.all([
+          ...extraSymbols.map(async (sym) => {
+            try {
+              const bars = await getMarketCandles(sym, "4h", 230, true);
+              if (bars.length >= 206) aiFeeds[sym] = bars;
+            } catch {
+              // Extra coin optional
+            }
+          }),
+          ...AI_PILOT_UNIVERSE.map(async (sym) => {
+            aiFunding[sym] = await fetchBinanceFundingRate(sym).catch(() => null);
+          }),
+        ]);
+        aiPilotStatus = await updateAiPilot(aiFeeds, aiFunding);
+      } catch (err) {
+        aiPilotStatus = "failed";
+        logError("cron.ai_pilot.failed", { requestId, error: err instanceof Error ? err.message : String(err) });
+      }
+    }
+
     const status = hadLockContention ? 409 : Object.values(results).some(r => !r.success) || shadow === "failed" || shortStatus === "failed" || (process.env.VERCEL && shortStatus !== "updated") ? 503 : 200;
 
     logInfo("cron.model_d.completed", {
@@ -151,6 +182,7 @@ async function handleModelDCron(request: NextRequest) {
         success: status === 200,
         shadow,
         shortStatus,
+        aiPilotStatus,
         timestamp: Date.now(),
         mode: process.env.UPSTASH_REDIS_REST_URL ? "upstash_redis" : "local_file_dev",
         authMethod: auth.method,
