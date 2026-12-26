@@ -1,6 +1,8 @@
 import fs from "fs";
 import path from "path";
 import type { Candle } from "../types";
+import type { ExternalRadarSnapshot } from "../external/types";
+import { BOT_UNIVERSE } from "../paper/universe";
 import { computeAiPilotBarContext, REGIME_LABELS_RU } from "./features";
 import { runModelInference, validateArtifact } from "./inference";
 import { computeDriftMetrics } from "./monitoring";
@@ -17,7 +19,7 @@ import type {
   ModelArtifact,
 } from "./types";
 
-export const AI_PILOT_UNIVERSE = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "LINKUSDT", "AVAXUSDT"] as const;
+export const AI_PILOT_UNIVERSE = BOT_UNIVERSE;
 const FOUR_HOURS_MS = 4 * 3_600_000;
 const EIGHT_HOURS_MS = 8 * 3_600_000;
 const TEN_MINUTES_MS = 10 * 60_000;
@@ -197,6 +199,8 @@ function updateCounterfactuals(account: AiPilotAccount, feeds: Record<string, Ca
 export interface RunAiPilotOptions {
   feeds: Record<string, Candle[]>;
   fundingRates?: Record<string, number | null>;
+  intrabarFeeds15m?: Record<string, Candle[]>;
+  externalRadar?: ExternalRadarSnapshot | null;
   now?: number;
   overrideModel?: ModelArtifact | null; // Used for MODEL_UNAVAILABLE testing
   isolatedAccount?: AiPilotAccount;
@@ -215,6 +219,10 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
   const opened: AiPilotPosition[] = [];
   const closed: AiPilotClosedTrade[] = [];
   const decisionsThisCycle: AiPilotDecision[] = [];
+
+  if (opts.externalRadar) {
+    account.externalRadar = opts.externalRadar;
+  }
 
   const models = opts.overrideModel !== undefined
     ? { active: opts.overrideModel, shadow: null, champion: opts.overrideModel, challenger: null }
@@ -251,6 +259,15 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
     pos.highestSinceEntry = Math.max(pos.highestSinceEntry, livePrice);
     pos.lowestSinceEntry = Math.min(pos.lowestSinceEntry, livePrice);
 
+    // Causal post-entry 15m intrabar candles for tighter stop-loss replay between 10m cron ticks
+    const post15m = (opts.intrabarFeeds15m?.[pos.asset] ?? []).filter(
+      (b) => b.timestamp >= pos.entryTimestamp
+    );
+    for (const b15 of post15m) {
+      pos.highestSinceEntry = Math.max(pos.highestSinceEntry, b15.high);
+      pos.lowestSinceEntry = Math.min(pos.lowestSinceEntry, b15.low);
+    }
+
     // Accrue funding every 8h using real funding rate or conservative fallback
     if (now - pos.lastFundingTimestamp >= EIGHT_HOURS_MS) {
       const fRate = opts.fundingRates?.[pos.asset];
@@ -260,14 +277,28 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
       pos.lastFundingTimestamp = now;
     }
 
-    // Gap-aware stop check against live price & post-entry completed bars
+    // Gap-aware stop check against 15m intrabar extremes, live price & post-entry completed 4H bars
     const postEntryBars = closedBars.filter((b) => b.timestamp > pos.entryBarTimestamp);
+    const intrabarStopBar = pos.direction === "LONG"
+      ? post15m.find((b) => b.low <= pos.stopPrice)
+      : post15m.find((b) => b.high >= pos.stopPrice);
+
     const hitStop = pos.direction === "LONG"
-      ? livePrice <= pos.stopPrice || postEntryBars.some((b) => b.low <= pos.stopPrice)
-      : livePrice >= pos.stopPrice || postEntryBars.some((b) => b.high >= pos.stopPrice);
+      ? Boolean(intrabarStopBar) || livePrice <= pos.stopPrice || postEntryBars.some((b) => b.low <= pos.stopPrice)
+      : Boolean(intrabarStopBar) || livePrice >= pos.stopPrice || postEntryBars.some((b) => b.high >= pos.stopPrice);
 
     if (hitStop) {
-      const rawExit = pos.direction === "LONG" ? Math.min(livePrice, pos.stopPrice) : Math.max(livePrice, pos.stopPrice);
+      let rawExit: number;
+      if (intrabarStopBar) {
+        const intrabarGapExit = pos.direction === "LONG"
+          ? Math.min(intrabarStopBar.open, pos.stopPrice)
+          : Math.max(intrabarStopBar.open, pos.stopPrice);
+        rawExit = pos.direction === "LONG"
+          ? Math.min(intrabarGapExit, livePrice <= pos.stopPrice ? livePrice : intrabarGapExit)
+          : Math.max(intrabarGapExit, livePrice >= pos.stopPrice ? livePrice : intrabarGapExit);
+      } else {
+        rawExit = pos.direction === "LONG" ? Math.min(livePrice, pos.stopPrice) : Math.max(livePrice, pos.stopPrice);
+      }
       const improved = pos.direction === "LONG" ? pos.stopPrice > pos.initialStopPrice : pos.stopPrice < pos.initialStopPrice;
       closed.push(closePosition(account, pos, rawExit, now, improved ? "TRAILING_STOP" : "STOP_LOSS", isHighVol));
       continue;
@@ -359,6 +390,11 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
     const waitInfo = describeWaitCondition(ctx);
     const existingOpen = account.positions.find((p) => p.asset === asset);
 
+    const fundingRateVal = opts.fundingRates?.[asset];
+    const fundingRatePct = typeof fundingRateVal === "number" && Number.isFinite(fundingRateVal)
+      ? Number((fundingRateVal * 100).toFixed(4))
+      : null;
+
     let telemetry: AiPilotAssetTelemetry = {
       asset,
       price: livePrice,
@@ -385,14 +421,27 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
       distanceToLevelPct: waitInfo.distancePct,
       humanSummaryRu: "",
       lastClosedBarTime: ctx.timestamp,
+      fundingRatePct,
     };
 
     const alreadyProcessed = (account.lastProcessedCandles[asset] || 0) >= ctx.timestamp;
 
     if (!existingOpen && candidates.length > 0 && !alreadyProcessed) {
-      const cand = candidates[0];
-      const ctxDir = computeAiPilotBarContext(closedBars, cand.direction, asset === "BTCUSDT" ? undefined : btcClosed) ?? ctx;
-      const inf = runModelInference(models.active, ctxDir.features, ctx.regime, cand.direction);
+      // Multi-candidate ranking: prefer regime-allowed candidates, then highest calibrated probability
+      const evaluated = candidates.map((c, idx) => {
+        const cDir = computeAiPilotBarContext(closedBars, c.direction, asset === "BTCUSDT" ? undefined : btcClosed) ?? ctx;
+        const cInf = runModelInference(models.active, cDir.features, ctx.regime, c.direction);
+        const cRegimeOk = selectRegimeAllowed(c.direction, ctx.regime);
+        const cScore = cInf.winProbability ?? cInf.rawScore;
+        return { cand: c, ctxDir: cDir, inf: cInf, regimeOk: cRegimeOk, score: cScore, idx };
+      });
+      evaluated.sort((a, b) => {
+        if (a.regimeOk !== b.regimeOk) return a.regimeOk ? -1 : 1;
+        if (Math.abs(b.score - a.score) > 1e-9) return b.score - a.score;
+        return a.idx - b.idx;
+      });
+      const best = evaluated[0];
+      const { cand, ctxDir, inf, regimeOk } = best;
       const shadowInf = models.shadow ? runModelInference(models.shadow, ctxDir.features, ctx.regime, cand.direction) : null;
 
       if (shadowInf && shadowInf.available && inf.available) {
@@ -408,7 +457,6 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
       telemetry.winProbability = inf.available ? inf.winProbability : null;
       telemetry.calibrated = inf.calibrated;
 
-      const regimeOk = selectRegimeAllowed(cand.direction, ctx.regime);
       const riskCheck = evaluateNewEntryRisk({
         account,
         asset,
@@ -421,6 +469,7 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
         now,
         quoteTimestamp: forming.timestamp + FOUR_HOURS_MS > now ? now : forming.timestamp + FOUR_HOURS_MS,
         isHighVolBar: isHighVol,
+        externalRadar: opts.externalRadar ?? null,
       });
 
       const factors = inf.topFactors.map((f) => `${f.labelRu}: ${f.contribution >= 0 ? "+" : ""}${f.contribution.toFixed(2)}`);
@@ -428,11 +477,12 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
 
       const effectiveProb = inf.winProbability ?? inf.rawScore;
       const probLabel = inf.calibrated && inf.winProbability !== null ? "вероятность" : "оценка";
+      const filterMode = account.filterMode ?? "ml_filter";
 
       let rejectReason: string | null = null;
-      if (!modelAvailable) rejectReason = "Модель AI недоступна — новые входы заблокированы";
+      if (filterMode === "ml_filter" && !modelAvailable) rejectReason = "Модель AI недоступна — новые входы заблокированы";
       else if (!regimeOk) rejectReason = `Режим рынка «${REGIME_LABELS_RU[ctx.regime]}» не подходит для ${cand.direction}`;
-      else if (!inf.approved) rejectReason = `AI Filter отклонил сигнал (${probLabel} ${(effectiveProb * 100).toFixed(1)}% < порог ${(inf.threshold * 100).toFixed(1)}%)`;
+      else if (filterMode === "ml_filter" && !inf.approved) rejectReason = `AI Filter отклонил сигнал (${probLabel} ${(effectiveProb * 100).toFixed(1)}% < порог ${(inf.threshold * 100).toFixed(1)}%)`;
       else if (!riskCheck.allowed) rejectReason = riskCheck.reasonRu;
 
       // Mark candle processed so we never re-enter or spam duplicate decision logs on same 4H bar
@@ -507,7 +557,9 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
           modelVersion: inf.modelVersion,
           aiScore: inf.rawScore,
           aiCalibrated: inf.calibrated,
-          entryReason: cand.reasonRu,
+          entryReason: filterMode === "ml_shadow_only"
+            ? `${cand.reasonRu} (ML в теневом режиме: Base + Regime)`
+            : cand.reasonRu,
         };
         account.positions.push(pos);
         opened.push(pos);
@@ -521,12 +573,14 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
           proposedDirection: cand.direction,
           action: "TAKEN",
           regime: ctx.regime,
-          aiScore: inf.rawScore,
-          winProbability: inf.winProbability,
+          aiScore: inf.available ? inf.rawScore : null,
+          winProbability: inf.available ? inf.winProbability : null,
           calibrated: inf.calibrated,
-          expectedValueR: inf.netExpectedValueR,
+          expectedValueR: inf.available ? inf.netExpectedValueR : null,
           riskPercentPlanned: pos.riskPercent,
-          reasonRu: `${cand.reasonRu}. ${riskCheck.reasonRu}`,
+          reasonRu: filterMode === "ml_shadow_only"
+            ? `${cand.reasonRu}. ${riskCheck.reasonRu} (ML в теневом режиме: Base + Regime)`
+            : `${cand.reasonRu}. ${riskCheck.reasonRu}`,
           factors,
           modelVersion: inf.modelVersion,
           challengerScore: shadowInf?.available ? shadowInf.rawScore : null,
@@ -584,11 +638,13 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
 
 export async function updateAiPilot(
   feeds: Record<string, Candle[]>,
-  fundingRates: Record<string, number | null> = {}
+  fundingRates: Record<string, number | null> = {},
+  intrabarFeeds15m: Record<string, Candle[]> = {},
+  externalRadar: ExternalRadarSnapshot | null = null
 ): Promise<string> {
   try {
     const { result } = await mutateAiPilotAccount((account) => {
-      const r = runAiPilotCycleInMemory(account, { feeds, fundingRates });
+      const r = runAiPilotCycleInMemory(account, { feeds, fundingRates, intrabarFeeds15m, externalRadar });
       return { result: r, modified: true };
     });
     return result.status.toLowerCase();

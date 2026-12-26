@@ -5,14 +5,14 @@ import { extractTechnicalIndicators } from "@/core/quant/indicators";
 import { analyzeMarketStructure } from "@/core/quant/structure";
 import { generateTradingSignal } from "@/core/signals/generator";
 import { ApiErrorResponse } from "@/core/types";
-import { rateLimit } from "@/core/http/rate-limit";
+import { rateLimitDistributed } from "@/core/http/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 const SYMBOL_PATTERN = /^[A-Z0-9]{5,20}$/;
 
 export async function GET(request: NextRequest) {
-  const limited = rateLimit(request, "signal", 60, 60_000);
+  const limited = await rateLimitDistributed(request, "signal", 60, 60_000);
   if (limited) return limited;
 
   const { searchParams } = new URL(request.url);

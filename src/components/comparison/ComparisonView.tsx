@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, BarChart2, RefreshCw } from "lucide-react";
 import { MetricTooltip } from "@/components/ui/MetricTooltip";
+import { ComparisonEquityChart } from "./ComparisonEquityChart";
 import type { BotComparisonRow, ComparisonPeriodKey, BotPeriodMetrics } from "@/app/api/comparison/route";
 
 interface ComparisonPayload {
@@ -227,6 +228,9 @@ export function ComparisonView() {
             </div>
           )}
         </div>
+
+        {/* Multi-Bot Equity Curves */}
+        <ComparisonEquityChart bots={sortedBots} period={period} />
 
         {/* Comparison Table */}
         <div className="rounded-lg border border-[#24272E] bg-[#131518] overflow-x-auto">

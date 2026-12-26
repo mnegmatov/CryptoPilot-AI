@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { newShortBook, replayShorts } from "../core/paper/shorts";
 import { compareAccount } from "../core/paper/comparison";
+import { BOT_UNIVERSE } from "../core/paper/universe";
+import { BREAKOUT_UNIVERSE } from "../core/breakout-paper/service";
 
 const now = Date.parse("2026-12-22T20:00:00Z");
 function feeds(price:number) {
@@ -45,4 +47,38 @@ it("ignores long setups and rejects stale feeds",async()=>{
   for(const a of [b.cross,b.model,b.breakout]) expect(a.positions).toHaveLength(0);
   vi.setSystemTime(now+14400000);
   await expect(replayShorts(b,data)).rejects.toThrow("stale");
+});
+
+it("shares 13-coin BOT_UNIVERSE across all bots and trades newly added altcoins within max-2 cap", async () => {
+  expect(BOT_UNIVERSE).toHaveLength(13);
+  expect(BREAKOUT_UNIVERSE).toEqual(BOT_UNIVERSE);
+
+  vi.useFakeTimers();
+  vi.setSystemTime(now);
+  const expanded = Object.fromEntries(
+    ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT", "SUIUSDT"].map((asset) => [
+      asset,
+      Array.from({ length: 220 }, (_, i) => {
+        const isBreakoutBar = i >= 218 && ["XRPUSDT", "DOGEUSDT", "SUIUSDT"].includes(asset);
+        const close = isBreakoutBar ? 95 : 100;
+        return {
+          timestamp: now + (i - 219) * 14400000,
+          open: i === 219 ? close : 100,
+          close,
+          high: Math.max(i === 219 ? close : 100, close) + 1,
+          low: Math.min(i === 219 ? close : 100, close) - 1,
+          volume: i === 218 ? 5000 : 1000,
+        };
+      }),
+    ])
+  );
+
+  const b = newShortBook();
+  await replayShorts(b, expanded);
+
+  for (const acc of [b.cross, b.model, b.breakout]) {
+    expect(acc.positions.length).toBeLessThanOrEqual(2);
+  }
+  expect(b.breakout.positions.length).toBeGreaterThanOrEqual(1);
+  expect(b.breakout.positions.every((p) => ["XRPUSDT", "DOGEUSDT", "SUIUSDT"].includes(p.asset))).toBe(true);
 });

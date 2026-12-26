@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { runBacktest } from "@/core/backtest/engine";
 import { getMarketCandles } from "@/core/data/market-feed";
 import { Timeframe } from "@/core/types";
-import { rateLimit } from "@/core/http/rate-limit";
+import { rateLimitDistributed } from "@/core/http/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +35,7 @@ function invalid(error: string) {
 }
 
 export async function POST(request: NextRequest) {
-  const limited = rateLimit(request, "backtest", 10, 60_000);
+  const limited = await rateLimitDistributed(request, "backtest", 10, 60_000);
   if (limited) return limited;
 
   let body: Record<string, unknown>;

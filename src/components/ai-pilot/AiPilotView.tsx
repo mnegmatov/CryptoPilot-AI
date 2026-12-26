@@ -4,11 +4,14 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity, AlertTriangle, Brain, Download, OctagonX, Play, RefreshCw, Repeat, RotateCcw, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { AiPilotCharts } from "./AiPilotCharts";
+import { ExternalRadarPanel } from "./ExternalRadarPanel";
 import { TradeArchive } from "@/components/paper/TradeArchive";
 import { AutoClock } from "@/components/paper/AutoClock";
 import { MetricTooltip } from "@/components/ui/MetricTooltip";
 import { adminFetch } from "@/lib/admin-fetch";
 import type { AiPilotAccount, AiPilotRuntimeStatus } from "@/core/ai-pilot/types";
+import type { ExecutionReadinessStatus } from "@/core/execution/types";
+import type { ExternalRadarSnapshot } from "@/core/external/types";
 
 const money = (v: number) =>
   v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -38,7 +41,7 @@ const EXIT_REASON_RU: Record<string, string> = {
   MANUAL_CLOSE: "Вручную",
 };
 
-type SubSection = "overview" | "market" | "positions" | "history" | "decisions" | "charts";
+type SubSection = "overview" | "radar" | "market" | "positions" | "history" | "decisions" | "charts";
 
 interface ApiPayload {
   success: boolean;
@@ -65,6 +68,7 @@ interface ApiPayload {
     aiCurve?: Array<{ t: number; eq: number }>;
     calibrationCurve?: { bins?: Array<{ predicted: number; observed: number }> } | null;
   };
+  externalRadar?: ExternalRadarSnapshot | null;
   error?: string;
 }
 
@@ -73,7 +77,9 @@ export function AiPilotView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [section, setSection] = useState<SubSection>("overview");
-  const [busyAction, setBusyAction] = useState<null | "cycle" | "emergency_stop" | "rollback_model" | "reset">(null);
+  const [busyAction, setBusyAction] = useState<null | "cycle" | "emergency_stop" | "rollback_model" | "reset" | "set_filter_mode">(null);
+  const [executionStatus, setExecutionStatus] = useState<ExecutionReadinessStatus | null>(null);
+  const [refreshingRadar, setRefreshingRadar] = useState(false);
 
   // Trade history filters
   const [fAsset, setFAsset] = useState("ALL");
@@ -84,12 +90,21 @@ export function AiPilotView() {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/ai-pilot", { cache: "no-store" });
+      const [res, execRes] = await Promise.all([
+        fetch("/api/ai-pilot", { cache: "no-store" }),
+        fetch("/api/execution/status", { cache: "no-store" }).catch(() => null),
+      ]);
       const json = (await res.json()) as ApiPayload;
       if (!res.ok || !json.success || !json.account) {
         throw new Error(json.error || "Не удалось загрузить состояние AI Pilot");
       }
       setData(json);
+      if (execRes && execRes.ok) {
+        const execJson = await execRes.json().catch(() => null);
+        if (execJson?.success && execJson.readiness) {
+          setExecutionStatus(execJson.readiness as ExecutionReadinessStatus);
+        }
+      }
       setError(null);
     } catch (e: any) {
       setError(e?.message || "Ошибка соединения с сервером");
@@ -210,6 +225,51 @@ export function AiPilotView() {
       await load();
     } catch (e: any) {
       toast.error(e?.message || "Ошибка переключения модели");
+    } finally {
+      setBusyAction(null);
+    }
+  }, [acc, load]);
+
+  const handleRefreshRadar = useCallback(async () => {
+    setRefreshingRadar(true);
+    try {
+      const res = await fetch("/api/external-radar?refresh=1", { cache: "no-store" });
+      const json = await res.json();
+      if (!res.ok || !json.success || !json.radar) {
+        throw new Error(json.error || "Не удалось обновить внешний радар");
+      }
+      setData((prev) => (prev ? { ...prev, externalRadar: json.radar as ExternalRadarSnapshot } : prev));
+      toast.success(`Внешний радар обновлён (${json.radar.riskLevel})`);
+    } catch (e: any) {
+      toast.error(e?.message || "Ошибка обновления внешнего радара");
+    } finally {
+      setRefreshingRadar(false);
+    }
+  }, []);
+
+  const handleToggleFilterMode = useCallback(async () => {
+    if (!acc) return;
+    const currentMode = acc.filterMode ?? "ml_filter";
+    const nextMode = currentMode === "ml_filter" ? "ml_shadow_only" : "ml_filter";
+    const label = nextMode === "ml_shadow_only" ? "Base + Regime (ML в тени)" : "ML-фильтр активен";
+    if (!window.confirm(`Переключить режим фильтрации AI Pilot на «${label}»?`)) {
+      return;
+    }
+    setBusyAction("set_filter_mode");
+    try {
+      const res = await adminFetch("/api/ai-pilot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "set_filter_mode", filterMode: nextMode }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Не удалось переключить режим фильтра");
+      }
+      toast.success(`Режим фильтрации изменён: ${label}`);
+      await load();
+    } catch (e: any) {
+      toast.error(e?.message || "Ошибка переключения режима фильтра");
     } finally {
       setBusyAction(null);
     }
@@ -403,10 +463,37 @@ export function AiPilotView() {
               Что сейчас делает бот
             </h2>
             <span className="text-[11px] text-[#8E95A2]">
-              Проверка каждые 10 мин · исполнение стопов не чаще интервала опроса
+              Проверка каждые 10 мин · внутрибарный контроль стопов по 15m свечам
             </span>
           </div>
           <p className="text-xs leading-relaxed text-[#E5E7EB]">{acc.statusMessageRu}</p>
+          {(data?.externalRadar ?? acc.externalRadar) && (() => {
+            const r = (data?.externalRadar ?? acc.externalRadar)!;
+            const rCls = r.riskLevel === "CRITICAL"
+              ? "border-[#F43F5E]/50 bg-[#F43F5E]/10 text-[#F43F5E]"
+              : r.riskLevel === "ELEVATED"
+                ? "border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#F59E0B]"
+                : "border-[#24272E] bg-[#0C0D0F] text-[#AEB6C3]";
+            return (
+              <div className={`flex flex-wrap items-center justify-between gap-2 rounded border px-3 py-2 text-[11px] ${rCls}`}>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="font-mono font-semibold">РАДАР: {r.riskLevel}</span>
+                  <span>·</span>
+                  <span>{r.summaryRu}</span>
+                  {r.fearGreed.score !== null && (
+                    <span className="font-mono text-[#CBD5E1]">· F&G {r.fearGreed.score}/100</span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSection("radar")}
+                  className="font-medium underline underline-offset-2 hover:text-[#F3F4F6] shrink-0"
+                >
+                  Подробнее
+                </button>
+              </div>
+            );
+          })()}
           <AutoClock lastUpdated={acc.lastSuccessfulCycleAt} />
           {telemetries.length > 0 && (
             <div className="grid gap-2 md:grid-cols-2 lg:grid-cols-3 pt-2 border-t border-[#24272E]">
@@ -424,6 +511,7 @@ export function AiPilotView() {
           {(
             [
               ["overview", "Обзор"],
+              ["radar", "Внешний радар"],
               ["market", `Состояние рынка (${telemetries.length})`],
               ["positions", `Позиции (${acc.positions.length})`],
               ["history", `История (${trades.length})`],
@@ -494,13 +582,30 @@ export function AiPilotView() {
                   <span className="font-mono text-[#F3F4F6] text-right">
                     ${money(acc.feesPaid)} / ${money(acc.slippagePaid)} / ${acc.fundingPaid.toFixed(2)}
                   </span>
+                  <span>Режим исполнения</span>
+                  <span className="font-mono text-[#10B981] text-right">
+                    {executionStatus ? executionStatus.statusLabelRu : "PAPER ONLY (live заблокирован)"}
+                  </span>
                 </div>
+                {executionStatus && (
+                  <p className="text-[11px] text-[#8E95A2] pt-2 border-t border-[#24272E]">
+                    Адаптер Binance Testnet готов · ключи Testnet:{" "}
+                    <span className={executionStatus.testnetConfigured ? "text-[#10B981]" : "text-[#F59E0B]"}>
+                      {executionStatus.testnetConfigured ? "заданы" : "не заданы"}
+                    </span>
+                    {" · "}live-торговля заблокирована на уровне кода.
+                  </p>
+                )}
               </div>
 
               <div className="rounded-lg border border-[#24272E] bg-[#131518] p-4 space-y-2 text-xs">
                 <h3 className="text-[13px] font-semibold">Мониторинг модели · Champion / Challenger</h3>
                 <div className="grid grid-cols-2 gap-y-1.5 gap-x-4 text-[#AEB6C3] pt-1">
                   <span>Активная модель</span><span className="font-mono text-[#F59E0B] text-right">{acc.activeModelVersion}</span>
+                  <span>Режим фильтрации</span>
+                  <span className={`font-mono text-right ${(acc.filterMode ?? "ml_filter") === "ml_shadow_only" ? "text-[#38BDF8]" : "text-[#10B981]"}`}>
+                    {(acc.filterMode ?? "ml_filter") === "ml_shadow_only" ? "Base + Regime (ML в тени)" : "ML-фильтр активен"}
+                  </span>
                   <span>Статус калибровки</span>
                   <span className="font-mono text-[#F3F4F6] text-right">
                     {data?.modelMeta?.calibrated ? "Откалибрована" : "Не откалибрована (score only)"}
@@ -537,6 +642,16 @@ export function AiPilotView() {
                   </button>
                   <button
                     type="button"
+                    onClick={handleToggleFilterMode}
+                    disabled={busyAction !== null}
+                    className="min-h-[34px] px-2.5 flex items-center gap-1.5 rounded border border-[#323640] bg-[#1A1D22] hover:border-[#38BDF8]/60 text-[11px] text-[#CBD5E1] transition-colors disabled:opacity-50"
+                  >
+                    {(acc.filterMode ?? "ml_filter") === "ml_shadow_only"
+                      ? "Включить ML-фильтр"
+                      : "ML в тень (Base+Regime)"}
+                  </button>
+                  <button
+                    type="button"
                     onClick={handleReset}
                     disabled={busyAction !== null}
                     className="min-h-[34px] px-2.5 flex items-center gap-1.5 rounded border border-[#F43F5E]/35 bg-[#131518] hover:bg-[#F43F5E]/15 text-[11px] text-[#F43F5E] transition-colors disabled:opacity-50"
@@ -548,6 +663,15 @@ export function AiPilotView() {
               </div>
             </div>
           </div>
+        )}
+
+        {/* External Radar */}
+        {section === "radar" && (
+          <ExternalRadarPanel
+            radar={data?.externalRadar ?? acc.externalRadar ?? null}
+            onRefresh={handleRefreshRadar}
+            refreshing={refreshingRadar}
+          />
         )}
 
         {/* B. Market State */}
@@ -582,7 +706,10 @@ export function AiPilotView() {
                         <div className="text-[10px] font-mono text-[#8E95A2]">{t.regime}</div>
                       </td>
                       <td className="p-3 font-mono tabular-nums">
-                        {t.volatilityNatrPct.toFixed(2)}% / {t.volumeRatio.toFixed(2)}×
+                        <div>{t.volatilityNatrPct.toFixed(2)}% / {t.volumeRatio.toFixed(2)}×</div>
+                        {typeof t.fundingRatePct === "number" && (
+                          <div className="text-[10px] text-[#8E95A2]">Funding: {t.fundingRatePct >= 0 ? "+" : ""}{t.fundingRatePct.toFixed(4)}%</div>
+                        )}
                       </td>
                       <td className="p-3 font-mono tabular-nums text-[11px] text-[#AEB6C3]">
                         {money(t.ema20)} / {money(t.ema50)} / {money(t.ema200)}

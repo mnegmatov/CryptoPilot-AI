@@ -52,6 +52,7 @@ export function createInitialAiPilotAccount(now = Date.now()): AiPilotAccount {
     streakPauseUntil: 0,
     emergencyStop: false,
     activeModelVersion: "champion-v1",
+    filterMode: "ml_filter",
     status: "WAITING",
     statusMessageRu: "Ожидание первого автоматического цикла AI Pilot",
     lastUpdated: now,

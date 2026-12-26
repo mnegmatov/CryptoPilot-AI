@@ -1,9 +1,21 @@
+import type { Redis } from "@upstash/redis";
 import { NextRequest, NextResponse } from "next/server";
+import { getRedisClient } from "../paper/storage";
 
 type Bucket = { count: number; resetAt: number };
 
 const buckets = new Map<string, Bucket>();
 let lastSweep = 0;
+let customRateLimitRedis: Redis | null | undefined = undefined;
+
+export function setCustomRateLimitRedisClient(client: Redis | null | undefined) {
+  customRateLimitRedis = client;
+}
+
+function getActiveRateLimitRedis(): Redis | null {
+  if (customRateLimitRedis !== undefined) return customRateLimitRedis;
+  return getRedisClient();
+}
 
 function sweep(now: number) {
   if (now - lastSweep < 60_000) return;
@@ -56,4 +68,45 @@ export function rateLimit(
     },
     { status: 429, headers: { "Retry-After": String(retryAfterSeconds) } }
   );
+}
+
+/**
+ * Distributed fixed-window rate limiter backed by Upstash Redis when configured.
+ * Falls back gracefully to the in-memory limiter in local dev or if Redis errors.
+ */
+export async function rateLimitDistributed(
+  request: NextRequest,
+  route: string,
+  limit: number,
+  windowMs: number
+): Promise<NextResponse | null> {
+  const redis = getActiveRateLimitRedis();
+  if (!redis) {
+    return rateLimit(request, route, limit, windowMs);
+  }
+
+  const now = Date.now();
+  const bucket = Math.floor(now / windowMs);
+  const redisKey = `cryptopilot:rl:${route}:${clientKey(request)}:${bucket}`;
+
+  try {
+    const count = await redis.incr(redisKey);
+    if (count === 1) {
+      await redis.pexpire(redisKey, windowMs);
+    }
+    if (count <= limit) return null;
+
+    const retryAfterSeconds = Math.max(1, Math.ceil(((bucket + 1) * windowMs - now) / 1000));
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Too many requests. Try again shortly.",
+        code: "RATE_LIMITED",
+        timestamp: now,
+      },
+      { status: 429, headers: { "Retry-After": String(retryAfterSeconds) } }
+    );
+  } catch {
+    return rateLimit(request, route, limit, windowMs);
+  }
 }

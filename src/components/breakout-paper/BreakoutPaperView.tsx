@@ -14,6 +14,7 @@ import {
   BreakoutTelemetry,
 } from "@/core/breakout-paper/types";
 import { BreakoutEquityChart } from "./BreakoutEquityChart";
+import { BOT_UNIVERSE } from "@/core/paper/universe";
 import { adminFetch } from "@/lib/admin-fetch";
 
 export const BreakoutPaperView: React.FC = () => {
@@ -473,7 +474,7 @@ export const BreakoutPaperView: React.FC = () => {
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          {(["BTCUSDT", "ETHUSDT", "SOLUSDT"] as const).map((symbol) => {
+          {BOT_UNIVERSE.map((symbol) => {
             const tel = telemetries[symbol];
             const pos = account?.positions.find((p) => p.asset === symbol);
 

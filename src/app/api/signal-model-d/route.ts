@@ -4,7 +4,7 @@ import { PaperTradingService } from "@/core/paper/service";
 import { ApiErrorResponse } from "@/core/types";
 import { getRequestId, logError, logInfo, logWarn } from "@/core/observability/logger";
 import { isLockContentionError } from "@/core/storage/redis-lock";
-import { rateLimit } from "@/core/http/rate-limit";
+import { rateLimitDistributed } from "@/core/http/rate-limit";
 import { verifyAdminAuthorization } from "@/core/security/admin-auth";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +37,7 @@ function buildModelDExplanation(signal: any, telemetry: any) {
 }
 
 async function handleModelDSignal(request: NextRequest) {
-  const limited = rateLimit(request, "model-d", 40, 60_000);
+  const limited = await rateLimitDistributed(request, "model-d", 40, 60_000);
   if (limited) return limited;
 
   const requestId = getRequestId(request);

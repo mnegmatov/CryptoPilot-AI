@@ -1,10 +1,16 @@
-import { updateShorts } from "@/core/paper/shorts";
-import { updateShadow } from "@/core/paper/shadow";
+import { updateShorts, readShorts } from "@/core/paper/shorts";
+import { updateShadow, readShadow } from "@/core/paper/shadow";
+import { recordAllBotsEquitySnapshot } from "@/core/paper/equity-history";
+import { BOT_UNIVERSE, CORE_BOT_SYMBOLS } from "@/core/paper/universe";
+import { BreakoutPaperService } from "@/core/breakout-paper/service";
 import { AI_PILOT_UNIVERSE, updateAiPilot } from "@/core/ai-pilot/engine";
+import { getAiPilotAccount } from "@/core/ai-pilot/storage";
+import { getExternalRadarSnapshot } from "@/core/external/radar";
 import { fetchBinanceFundingRate } from "@/core/data/binance";
-import type { Candle } from "@/core/types";
+import { fetchFearAndGreedIndex } from "@/core/data/sentiment";
+import type { Candle, MarketContextData } from "@/core/types";
 import { NextRequest, NextResponse } from "next/server";
-import { getMarketCandles, getMarketContext } from "@/core/data/market-feed";
+import { getMarketCandles } from "@/core/data/market-feed";
 import { PaperTradingService } from "@/core/paper/service";
 import { verifyCronAuthorization } from "@/core/security/cron-auth";
 import { getRequestId, logError, logInfo, logWarn } from "@/core/observability/logger";
@@ -13,7 +19,27 @@ import { isLockContentionError } from "@/core/storage/redis-lock";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-const MONITORED_SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT"];
+const MONITORED_SYMBOLS = BOT_UNIVERSE;
+
+function buildMarketContext(
+  fng: { score: number | null; sentiment: string | null },
+  fundingRate: number | null
+): MarketContextData {
+  let regime: MarketContextData["marketRegime"] = "CHOPPY_RANGE";
+  if (fundingRate !== null && fundingRate > 0.0003) {
+    regime = "HIGH_VOLATILITY_EXPANSION";
+  } else if (fng.score !== null && fng.score > 65) {
+    regime = "TRENDING_BULL";
+  } else if (fng.score !== null && fng.score < 35) {
+    regime = "TRENDING_BEAR";
+  }
+  return {
+    fearGreedIndex: fng.score,
+    fearGreedSentiment: fng.sentiment,
+    fundingRate,
+    marketRegime: regime,
+  };
+}
 
 /**
  * Protected execution endpoint for Model D automatic paper trading.
@@ -40,13 +66,47 @@ async function handleModelDCron(request: NextRequest) {
   let hadLockContention = false;
 
   try {
+    // Prefetch shared Fear & Greed once + all 13 symbols' 4H candles & funding in parallel
+    const prefetchedCandles: Record<string, Candle[]> = {};
+    const prefetchedFunding: Record<string, number | null> = {};
+    const fetchErrors: Record<string, string> = {};
+
+    const [fng] = await Promise.all([
+      fetchFearAndGreedIndex().catch(() => ({ score: null, sentiment: null, timestamp: Date.now() })),
+      Promise.all(
+        MONITORED_SYMBOLS.map(async (symbol) => {
+          try {
+            const [candles4h, fundingRate] = await Promise.all([
+              getMarketCandles(symbol, "4h", 220, true),
+              fetchBinanceFundingRate(symbol).catch(() => null),
+            ]);
+            prefetchedCandles[symbol] = candles4h;
+            prefetchedFunding[symbol] = fundingRate;
+          } catch (err: any) {
+            fetchErrors[symbol] = err?.message || "Failed to fetch 4H candles";
+          }
+        })
+      ),
+    ]);
+
     for (const symbol of MONITORED_SYMBOLS) {
       const symbolStartedAt = Date.now();
       try {
-        const [candles4h, context] = await Promise.all([
-          getMarketCandles(symbol, "4h", 220, true),
-          getMarketContext(symbol),
-        ]);
+        const candles4h = prefetchedCandles[symbol];
+        if (!candles4h) {
+          results[symbol] = {
+            success: false,
+            error: fetchErrors[symbol] || "Failed to fetch 4H candles",
+          };
+          logError("cron.model_d.symbol_failed", {
+            requestId,
+            symbol,
+            error: results[symbol].error,
+            durationMs: Date.now() - symbolStartedAt,
+          });
+          continue;
+        }
+        const context = buildMarketContext(fng, prefetchedFunding[symbol] ?? null);
 
         if (candles4h.length < 51) {
           results[symbol] = {
@@ -130,7 +190,7 @@ async function handleModelDCron(request: NextRequest) {
       }
     }
     let shortStatus = "incomplete";
-    if (Object.keys(validFeeds).length === MONITORED_SYMBOLS.length) {
+    if (Object.keys(validFeeds).length >= 3) {
       try {
         shortStatus = await updateShorts(validFeeds);
       } catch {
@@ -139,14 +199,20 @@ async function handleModelDCron(request: NextRequest) {
       }
     }
 
-    // Isolated Bot #7 (AI Pilot) execution reusing existing BTC/ETH/SOL feeds.
+    // Isolated Bot #7 (AI Pilot) execution reusing all prefetched 13-coin feeds & funding.
     // Never fails or blocks the 6 existing bots.
     let aiPilotStatus = "skipped";
     if (Object.keys(validFeeds).length > 0) {
       try {
         const aiFeeds: Record<string, Candle[]> = { ...validFeeds };
         const aiFunding: Record<string, number | null> = {};
+        const aiIntrabar15m: Record<string, Candle[]> = {};
         const extraSymbols = AI_PILOT_UNIVERSE.filter((s) => !(s in aiFeeds));
+        const currentAi = await getAiPilotAccount().catch(() => null);
+        const openAiAssets = [...new Set((currentAi?.positions ?? []).map((p) => p.asset))];
+
+        const externalRadarPromise = getExternalRadarSnapshot().catch(() => null);
+
         await Promise.all([
           ...extraSymbols.map(async (sym) => {
             try {
@@ -157,17 +223,55 @@ async function handleModelDCron(request: NextRequest) {
             }
           }),
           ...AI_PILOT_UNIVERSE.map(async (sym) => {
-            aiFunding[sym] = await fetchBinanceFundingRate(sym).catch(() => null);
+            aiFunding[sym] =
+              sym in prefetchedFunding
+                ? prefetchedFunding[sym]
+                : await fetchBinanceFundingRate(sym).catch(() => null);
+          }),
+          ...openAiAssets.map(async (sym) => {
+            try {
+              const bars15m = await getMarketCandles(sym, "15m", 16, true);
+              if (bars15m.length > 0) aiIntrabar15m[sym] = bars15m;
+            } catch {
+              // Optional intrabar check
+            }
           }),
         ]);
-        aiPilotStatus = await updateAiPilot(aiFeeds, aiFunding);
+        const externalRadar = await externalRadarPromise;
+        aiPilotStatus = await updateAiPilot(aiFeeds, aiFunding, aiIntrabar15m, externalRadar);
       } catch (err) {
         aiPilotStatus = "failed";
         logError("cron.ai_pilot.failed", { requestId, error: err instanceof Error ? err.message : String(err) });
       }
     }
 
-    const status = hadLockContention ? 409 : Object.values(results).some(r => !r.success) || shadow === "failed" || shortStatus === "failed" || (process.env.VERCEL && shortStatus !== "updated") ? 503 : 200;
+    // Record compact multi-bot equity snapshot non-fatally for 7-bot comparison charts
+    try {
+      const [shadowSnap, shortsSnap, breakoutSnap, aiSnap] = await Promise.all([
+        readShadow().catch(() => null),
+        readShorts().catch(() => null),
+        BreakoutPaperService.getAccount().catch(() => null),
+        getAiPilotAccount().catch(() => null),
+      ]);
+      await recordAllBotsEquitySnapshot({
+        "model-d-long": updatedAccount.equity,
+        "cross20-long": shadowSnap?.equity ?? null,
+        "breakout-long": breakoutSnap?.equity ?? null,
+        "cross20-short": shortsSnap?.cross?.equity ?? null,
+        "model-d-short": shortsSnap?.model?.equity ?? null,
+        "breakout-short": shortsSnap?.breakout?.equity ?? null,
+        "ai-pilot": aiSnap?.equity ?? null,
+      });
+    } catch {
+      // Never fail cron on snapshot recording
+    }
+
+    const coreHealthy = CORE_BOT_SYMBOLS.every((s) => results[s]?.success);
+    const status = hadLockContention
+      ? 409
+      : !coreHealthy || shadow === "failed" || shortStatus === "failed" || (process.env.VERCEL && shortStatus !== "updated")
+        ? 503
+        : 200;
 
     logInfo("cron.model_d.completed", {
       requestId,

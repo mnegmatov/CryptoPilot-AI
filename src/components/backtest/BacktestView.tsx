@@ -5,6 +5,7 @@ import { AlertCircle, BarChart2, ChevronDown, Play, Sliders } from "lucide-react
 import { toast } from "sonner";
 import { TradeDates } from "../paper/TradeArchive";
 import { BacktestSummary, Timeframe } from "@/core/types";
+import { DEFAULT_ASSETS } from "@/core/data/market-feed";
 
 interface BacktestViewProps {
   initialSymbol?: string;
@@ -112,13 +113,14 @@ export const BacktestView: React.FC<BacktestViewProps> = ({
               aria-label="Торговая пара"
               className="min-h-[44px] sm:min-h-[38px] bg-[#0C0D0F] border border-[#24272E] focus:border-[#F59E0B] focus:outline-none text-xs font-mono text-[#F3F4F6] rounded-md px-3"
             >
-              {!["BTCUSDT","ETHUSDT","SOLUSDT","BNBUSDT","AVAXUSDT"].includes(initialSymbol) &&
-                <option value={initialSymbol}>{initialSymbol.replace("USDT","/USDT")}</option>}
-              <option value="BTCUSDT">BTC/USDT</option>
-              <option value="ETHUSDT">ETH/USDT</option>
-              <option value="SOLUSDT">SOL/USDT</option>
-              <option value="BNBUSDT">BNB/USDT</option>
-              <option value="AVAXUSDT">AVAX/USDT</option>
+              {!DEFAULT_ASSETS.some((a) => a.symbol === initialSymbol) && (
+                <option value={initialSymbol}>{initialSymbol.replace("USDT", "/USDT")}</option>
+              )}
+              {DEFAULT_ASSETS.map((asset) => (
+                <option key={asset.symbol} value={asset.symbol}>
+                  {asset.symbol.replace("USDT", "/USDT")}
+                </option>
+              ))}
             </select>
 
             <select

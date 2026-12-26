@@ -9,10 +9,11 @@ import type { BreakoutAccount } from "@/core/breakout-paper/types";
 import type { PersistentPaperAccount } from "@/core/paper/storage";
 import type { WatchlistAsset } from "@/core/data/market-feed";
 import { compareAccount } from "@/core/paper/comparison";
+import { BOT_UNIVERSE } from "@/core/paper/universe";
 
 const bots = ["Cross20", "Model D", "Breakout"] as const;
 const paths = ["/api/paper/cross20", "/api/paper", "/api/breakout"];
-const symbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT"];
+const symbols: readonly string[] = BOT_UNIVERSE;
 
 const number = (v: number) =>
   v.toLocaleString("ru-RU", {
@@ -208,9 +209,9 @@ export function Cross20View({
   );
   const current = stats[selected];
   const status =
-    live === 3
+    live === symbols.length
       ? "Поток котировок"
-      : symbols.every((s) => prices[s])
+      : symbols.some((s) => prices[s])
         ? "Резервные котировки"
         : "Часть цен недоступна";
 
@@ -236,7 +237,7 @@ export function Cross20View({
             <span className="text-xs text-[#8E95A2] flex items-center gap-1.5">
               <Radio
                 size={14}
-                className={live === 3 ? "text-[#10B981]" : "text-[#F59E0B]"}
+                className={live >= 3 ? "text-[#10B981]" : "text-[#F59E0B]"}
               />
               {status}
             </span>
@@ -275,7 +276,7 @@ export function Cross20View({
             Только LONG · EMA20 должна пересечь EMA50 снизу вверх на закрытии
             4ч. Вход возможен в первые 45 минут следующей свечи.
           </p>
-          <div className="grid gap-3 md:grid-cols-3 mt-4 pt-4 border-t border-[#24272E]">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 mt-4 pt-4 border-t border-[#24272E]">
             {symbols.map((s) => {
               const signal = cross?.signals?.[s];
               const open = cross?.positions.find((p) => p.asset === s);
@@ -455,7 +456,7 @@ export function Cross20View({
                           : i===1 ? (shortOnly ? "Нисходящий тренд, возврат к EMA20 и закрытие ниже неё" : "Восходящий тренд, откат к EMA20 и закрытие выше неё")
                           : "Пробой " + (shortOnly ? "минимума" : "максимума") + " 20 свечей при объёме от 1,2× среднего"}
                       </span>
-                      {shortOnly && <span className="block text-xs text-[#AEB6C3] mt-2">
+                      {shortOnly && <span className="block text-xs text-[#AEB6C3] mt-2 max-h-48 overflow-y-auto pr-1">
                         {symbols.map(symbol=>{
                           const t = (a as BreakoutAccount).telemetries?.[symbol];
                           const signal = (a as ShadowAccount).signals?.[symbol];
@@ -463,7 +464,7 @@ export function Cross20View({
                           const label = open ? "Открыт SHORT" : t?.cooldownRemainingBars ? "Пауза после выхода" :
                             signal==="SKIPPED" || t?.pendingSignal ? "Сигнал без входа" :
                             signal==="OPENED" ? "Позиция закрыта" : "Ожидание";
-                          return <span key={symbol} className="flex justify-between py-1"><span>{symbol.slice(0,3)}</span><span>{label}</span></span>;
+                          return <span key={symbol} className="flex justify-between py-0.5"><span>{symbol.replace("USDT","")}</span><span>{label}</span></span>;
                         })}
                       </span>}
                       <span className="text-[11px] font-mono text-[#939BAC] block mt-3">

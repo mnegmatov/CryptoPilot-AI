@@ -1,7 +1,8 @@
 import { allowEntry } from "../paper/risk";
 import { crossedStop } from "../paper/observed-stop";
+import { BOT_UNIVERSE, CORE_BOT_SYMBOLS } from "../paper/universe";
 import { Candle } from "../types";
-import { fetchBinanceKlines, fetchBinance24hrTicker } from "../data/binance";
+import { fetchBinanceKlines, fetchBinance24hrTicker, fetchBinanceBatchTickers } from "../data/binance";
 import { validateCandles } from "../data/market-feed";
 import { BreakoutStorageService } from "./storage";
 import { evaluateBreakoutLevels, checkPositionExit, PAPER_BREAKOUT, StrategyConfig } from "./strategy";
@@ -15,7 +16,7 @@ import {
   BreakoutTelemetry,
 } from "./types";
 
-export const BREAKOUT_UNIVERSE = ["BTCUSDT", "ETHUSDT", "SOLUSDT"] as const;
+export const BREAKOUT_UNIVERSE = BOT_UNIVERSE;
 const FOUR_HOURS_MS = 4 * 3600 * 1000;
 const BREAKOUT_ENTRY_WINDOW_MS = 60 * 60 * 1000;
 
@@ -167,10 +168,54 @@ export class BreakoutPaperService {
         };
       }
 
-      for (const symbol of BREAKOUT_UNIVERSE) {
-        // 1. Fetch market data
-        const candles = customCandlesMap?.[symbol] ?? (await this.fetchRealCandles(symbol, 60));
-        const livePrice = customPricesMap?.[symbol] ?? (await this.fetchLivePrice(symbol));
+      const symbolsToProcess = customCandlesMap
+        ? Object.keys(customCandlesMap)
+        : [...BREAKOUT_UNIVERSE];
+
+      const prefetchedCandles: Record<string, Candle[]> = {};
+      const prefetchedPrices: Record<string, number> = {};
+
+      if (!customCandlesMap) {
+        const coreSet = new Set<string>(CORE_BOT_SYMBOLS);
+        const [batchTickers] = await Promise.all([
+          customPricesMap
+            ? Promise.resolve([])
+            : fetchBinanceBatchTickers(symbolsToProcess).catch(() => []),
+          Promise.all(
+            symbolsToProcess.map(async (sym) => {
+              try {
+                prefetchedCandles[sym] = await this.fetchRealCandles(sym, 60);
+              } catch (err) {
+                if (coreSet.has(sym)) {
+                  throw err;
+                }
+                console.warn(`[BreakoutPaper] Skipping ${sym} due to candle fetch error:`, err instanceof Error ? err.message : String(err));
+              }
+            })
+          ),
+        ]);
+        for (const t of batchTickers) {
+          if (Number.isFinite(t.lastPrice) && t.lastPrice > 0) {
+            prefetchedPrices[t.symbol] = t.lastPrice;
+          }
+        }
+        const okSymbols = symbolsToProcess.filter((s) => prefetchedCandles[s]);
+        if (okSymbols.length < 3) {
+          throw new Error(`Real Binance 4H data unavailable across universe (only ${okSymbols.length}/${symbolsToProcess.length} loaded)`);
+        }
+      }
+
+      const activeSymbols = customCandlesMap
+        ? symbolsToProcess
+        : symbolsToProcess.filter((s) => prefetchedCandles[s]);
+
+      for (const symbol of activeSymbols) {
+        // 1. Resolve market data
+        const candles = customCandlesMap?.[symbol] ?? prefetchedCandles[symbol];
+        let livePrice = customPricesMap?.[symbol] ?? prefetchedPrices[symbol];
+        if (!Number.isFinite(livePrice) || livePrice <= 0) {
+          livePrice = await this.fetchLivePrice(symbol);
+        }
         priceMap[symbol] = livePrice;
 
         // 2. Separate completed 4H candles from forming candle

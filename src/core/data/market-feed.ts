@@ -42,6 +42,18 @@ export const DEFAULT_ASSETS = [
   { symbol: "ATOMUSDT", name: "Cosmos" },
   { symbol: "TONUSDT", name: "Toncoin" },
   { symbol: "PEPEUSDT", name: "Pepe" },
+  { symbol: "AAVEUSDT", name: "Aave" },
+  { symbol: "TAOUSDT", name: "Bittensor" },
+  { symbol: "ENAUSDT", name: "Ethena" },
+  { symbol: "WIFUSDT", name: "dogwifhat" },
+  { symbol: "BONKUSDT", name: "Bonk" },
+  { symbol: "TRXUSDT", name: "TRON" },
+  { symbol: "XLMUSDT", name: "Stellar" },
+  { symbol: "HBARUSDT", name: "Hedera" },
+  { symbol: "BCHUSDT", name: "Bitcoin Cash" },
+  { symbol: "FILUSDT", name: "Filecoin" },
+  { symbol: "ICPUSDT", name: "Internet Computer" },
+  { symbol: "SHIBUSDT", name: "Shiba Inu" },
 ];
 
 /**

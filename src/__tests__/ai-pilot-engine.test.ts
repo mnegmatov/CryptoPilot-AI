@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
-import { runAiPilotCycleInMemory } from "../core/ai-pilot/engine";
+import { AI_PILOT_UNIVERSE, runAiPilotCycleInMemory } from "../core/ai-pilot/engine";
 import { createInitialAiPilotAccount, resetAiPilotAccount, setCustomAiPilotRedisClient, AI_PILOT_STORAGE_KEY } from "../core/ai-pilot/storage";
 import { runModelInference } from "../core/ai-pilot/inference";
 import type { Candle } from "../core/types";
@@ -246,5 +246,148 @@ describe("AI Pilot Engine & Persistence", () => {
       expect(dec.reasonRu).toContain("18.2% < порог 30.0%");
       expect(dec.reasonRu).not.toContain("50.0% < порог");
     }
+  });
+
+  it("triggers gap-aware stop loss on post-entry 15m intrabar breach even after price rebounds", () => {
+    const startTs = 1_700_000_000_000;
+    const bars = makeUptrendCandles(230, startTs);
+    const lastPrice = bars[bars.length - 1].close; // rebounded well above stop
+    const entryTs = bars[bars.length - 1].timestamp + 5 * 60_000;
+    const now = entryTs + 30 * 60_000;
+
+    const makePos = (id: string) => ({
+      id,
+      asset: "BTCUSDT",
+      direction: "LONG" as const,
+      strategy: "ModelD",
+      entryTimestamp: entryTs,
+      entryBarTimestamp: bars[bars.length - 1].timestamp,
+      entryPrice: lastPrice,
+      currentPrice: lastPrice,
+      stopPrice: lastPrice - 5,
+      initialStopPrice: lastPrice - 5,
+      trailingStopPrice: null,
+      exitMode: "swing5" as const,
+      atrMult: 2.5,
+      qty: 1,
+      notional: lastPrice,
+      riskDollar: 5,
+      riskPercent: 0.25,
+      openFee: 0.1,
+      slippagePaid: 0.1,
+      fundingAccrued: 0,
+      lastFundingTimestamp: entryTs,
+      unrealizedPnl: 0,
+      unrealizedPnlPercent: 0,
+      highestSinceEntry: lastPrice,
+      lowestSinceEntry: lastPrice,
+      regimeAtEntry: "BULL" as const,
+      modelVersion: "test",
+      aiScore: 0.5,
+      aiCalibrated: true,
+      entryReason: "test",
+    });
+
+    // 1. A 15m candle BEFORE entryTimestamp breaching stop must NOT close the trade
+    const accBefore = createInitialAiPilotAccount(now);
+    accBefore.cash = 10_000 - lastPrice;
+    accBefore.positions.push(makePos("pos_before"));
+    const resBefore = runAiPilotCycleInMemory(accBefore, {
+      feeds: { BTCUSDT: bars },
+      intrabarFeeds15m: {
+        BTCUSDT: [
+          {
+            timestamp: entryTs - 15 * 60_000,
+            open: lastPrice,
+            high: lastPrice,
+            low: lastPrice - 20,
+            close: lastPrice,
+            volume: 100,
+          },
+        ],
+      },
+      now,
+      overrideModel: null,
+    });
+    expect(resBefore.closed).toHaveLength(0);
+    expect(accBefore.positions).toHaveLength(1);
+
+    // 2. A 15m candle AT/AFTER entryTimestamp breaching stop MUST close gap-aware
+    const accAfter = createInitialAiPilotAccount(now);
+    accAfter.cash = 10_000 - lastPrice;
+    accAfter.positions.push(makePos("pos_after"));
+    const resAfter = runAiPilotCycleInMemory(accAfter, {
+      feeds: { BTCUSDT: bars },
+      intrabarFeeds15m: {
+        BTCUSDT: [
+          {
+            timestamp: entryTs + 15 * 60_000,
+            open: lastPrice - 7, // gap below stopPrice (lastPrice - 5)
+            high: lastPrice,
+            low: lastPrice - 12,
+            close: lastPrice,
+            volume: 200,
+          },
+        ],
+      },
+      now,
+      overrideModel: null,
+    });
+    expect(resAfter.closed).toHaveLength(1);
+    expect(resAfter.closed[0].exitReason).toBe("STOP_LOSS");
+    // Gap-aware fill should be <= stopPrice (and based on open lastPrice - 7 minus slippage)
+    expect(resAfter.closed[0].exitPrice).toBeLessThan(lastPrice - 7);
+  });
+
+  it("allows regime-valid Base entries in ml_shadow_only mode while still logging ML score", () => {
+    const startTs = 1_700_000_000_000;
+    const bars = makeUptrendCandles(230, startTs);
+    // Force a pullback-and-reclaim candle on the last closed bar so ModelD LONG fires
+    const prev = bars[bars.length - 2];
+    prev.low = prev.close * 0.94;
+    const now = bars[bars.length - 1].timestamp + 5 * 60_000;
+
+    const champPath = path.join(process.cwd(), "src", "core", "ai-pilot", "models", "champion-v1.json");
+    const realModel = JSON.parse(fs.readFileSync(champPath, "utf-8")) as ModelArtifact;
+    const blockingModel: ModelArtifact = {
+      ...realModel,
+      coefficients: realModel.featureNames.map(() => 0),
+      intercept: -5, // forces rawScore & winProbability way below threshold
+      plattA: 1,
+      plattB: -2,
+      threshold: 0.9,
+      calibrated: true,
+    };
+
+    const acc = createInitialAiPilotAccount(now);
+    acc.filterMode = "ml_shadow_only";
+    const res = runAiPilotCycleInMemory(acc, {
+      feeds: { BTCUSDT: bars },
+      now,
+      overrideModel: blockingModel,
+    });
+
+    const taken = res.decisionsThisCycle.filter((d) => d.action === "TAKEN");
+    for (const dec of taken) {
+      expect(dec.reasonRu).toContain("ML в теневом режиме");
+      expect(dec.aiScore).not.toBeNull();
+      expect(dec.winProbability).toBeLessThan(blockingModel.threshold);
+    }
+    // Never rejects purely on AI Filter in shadow mode
+    const aiRejected = res.decisionsThisCycle.filter(
+      (d) => d.action === "REJECTED" && d.reasonRu.includes("AI Filter отклонил")
+    );
+    expect(aiRejected).toHaveLength(0);
+  });
+
+  it("exposes all 13 audited Binance Spot+Futures symbols in AI_PILOT_UNIVERSE", () => {
+    expect(AI_PILOT_UNIVERSE).toHaveLength(13);
+    expect(new Set(AI_PILOT_UNIVERSE).size).toBe(13);
+    for (const sym of AI_PILOT_UNIVERSE) {
+      expect(sym).toMatch(/^[A-Z0-9]+USDT$/);
+    }
+    expect(AI_PILOT_UNIVERSE).toContain("XRPUSDT");
+    expect(AI_PILOT_UNIVERSE).toContain("DOGEUSDT");
+    expect(AI_PILOT_UNIVERSE).toContain("SUIUSDT");
   });
 });

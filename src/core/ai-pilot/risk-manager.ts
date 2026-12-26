@@ -1,4 +1,5 @@
 import type { AiPilotAccount, AiPilotPosition, MarketRegime, TradeDirection } from "./types";
+import type { ExternalRadarSnapshot } from "../external/types";
 
 /**
  * Independent, non-overridable Risk Manager for AI Pilot.
@@ -38,6 +39,7 @@ export interface RiskCheckInput {
   now: number;
   quoteTimestamp: number;
   isHighVolBar: boolean;
+  externalRadar?: ExternalRadarSnapshot | null;
 }
 
 export interface RiskCheckResult {
@@ -75,11 +77,19 @@ export function evaluateNewEntryRisk(input: RiskCheckInput): RiskCheckResult {
     effectiveRiskScale: 0,
   });
 
-  const { account, asset, direction, entryPrice, stopDist, regime, btcCorrelation, candleTimestamp, now, quoteTimestamp, isHighVolBar } = input;
+  const { account, asset, direction, entryPrice, stopDist, regime, btcCorrelation, candleTimestamp, now, quoteTimestamp, isHighVolBar, externalRadar } = input;
   const L = AI_PILOT_RISK_LIMITS;
 
   if (account.emergencyStop) {
     return deny(`Активирован Emergency Stop: ${account.emergencyStopReason || "новые входы приостановлены"}`);
+  }
+  if (
+    externalRadar &&
+    externalRadar.riskLevel === "CRITICAL" &&
+    externalRadar.blockNewEntries &&
+    (externalRadar.blockedAssets.includes("ALL") || externalRadar.blockedAssets.includes(asset))
+  ) {
+    return deny(`Внешний радар (CRITICAL): ${externalRadar.summaryRu}`);
   }
   if (now - quoteTimestamp > L.maxQuoteAgeMs) {
     return deny("Устаревшие рыночные котировки (>25 мин) — вход заблокирован");
@@ -145,7 +155,10 @@ export function evaluateNewEntryRisk(input: RiskCheckInput): RiskCheckResult {
   if (dd >= 0.06) ddScale = 0.5;
   else if (dd >= 0.03) ddScale = 0.75;
 
-  const targetRiskPct = Math.min(L.maxRiskPct, L.baseRiskPct * ddScale * corrScale);
+  // External news / macro / derivatives guard (halves risk on ELEVATED)
+  const externalRiskScale = externalRadar?.riskLevel === "ELEVATED" ? 0.5 : 1.0;
+
+  const targetRiskPct = Math.min(L.maxRiskPct, L.baseRiskPct * ddScale * corrScale * externalRiskScale);
   const openRisk = account.positions.reduce((s: number, p: AiPilotPosition) => s + p.riskDollar, 0);
   const maxAllowedRisk = account.equity * L.maxOpenRiskPct - openRisk;
   const riskBudget = Math.min(account.equity * targetRiskPct, maxAllowedRisk);
@@ -187,17 +200,19 @@ export function evaluateNewEntryRisk(input: RiskCheckInput): RiskCheckResult {
 
   return {
     allowed: true,
-    reasonRu: ddScale < 1
-      ? `Риск снижен до ${actualRiskPercent.toFixed(2)}% (автозащита при просадке ${(dd * 100).toFixed(1)}%)`
-      : corrScale < 1
-        ? `Риск снижен до ${actualRiskPercent.toFixed(2)}% (корреляционный контроль к BTC)`
-        : `Одобрено Risk Manager (риск ${actualRiskPercent.toFixed(2)}%)`,
+    reasonRu: externalRiskScale < 1
+      ? `Риск снижен вдвое внешним радаром (ELEVATED) до ${actualRiskPercent.toFixed(2)}%`
+      : ddScale < 1
+        ? `Риск снижен до ${actualRiskPercent.toFixed(2)}% (автозащита при просадке ${(dd * 100).toFixed(1)}%)`
+        : corrScale < 1
+          ? `Риск снижен до ${actualRiskPercent.toFixed(2)}% (корреляционный контроль к BTC)`
+          : `Одобрено Risk Manager (риск ${actualRiskPercent.toFixed(2)}%)`,
     qty,
     notional,
     riskDollar: actualRiskDollar,
     riskPercent: actualRiskPercent,
     entryFee,
     stopPrice,
-    effectiveRiskScale: ddScale * corrScale,
+    effectiveRiskScale: ddScale * corrScale * externalRiskScale,
   };
 }

@@ -19,7 +19,7 @@ export async function replayShorts(book: Book, feeds: Record<string,Candle[]>) {
   const now = Date.now();
   const prices: Record<string,number> = {};
   const recent: Record<string,Candle[]> = {};
-  for (const asset of BREAKOUT_UNIVERSE) {
+  for (const asset of Object.keys(feeds)) {
     recent[asset] = feeds[asset].slice(-60);
     prices[asset] = feeds[asset].at(-1)!.close;
   }

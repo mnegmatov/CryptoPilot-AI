@@ -3,7 +3,7 @@ import { z } from "zod";
 import { BreakoutPaperService } from "@/core/breakout-paper/service";
 import { getRequestId, logInfo, logWarn } from "@/core/observability/logger";
 import { isLockContentionError } from "@/core/storage/redis-lock";
-import { rateLimit } from "@/core/http/rate-limit";
+import { rateLimitDistributed } from "@/core/http/rate-limit";
 import { verifyAdminAuthorization } from "@/core/security/admin-auth";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +40,7 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const limited = rateLimit(request, "breakout", 30, 60_000);
+  const limited = await rateLimitDistributed(request, "breakout", 30, 60_000);
   if (limited) return limited;
 
   const requestId = getRequestId(request);

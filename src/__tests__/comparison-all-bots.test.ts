@@ -23,6 +23,7 @@ vi.mock("../core/breakout-paper/service", () => ({
       archive: [],
       lastUpdated: nowRef.value,
     }),
+    getSnapshots: async () => [],
   },
 }));
 
@@ -43,6 +44,14 @@ vi.mock("../core/data/binance", () => ({
     { symbol: "BTCUSDT", lastPrice: 90000, priceChangePercent: 1.25 },
   ],
 }));
+
+vi.mock("../core/paper/equity-history", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../core/paper/equity-history")>();
+  return {
+    ...actual,
+    readAllBotsEquityHistory: async () => ({}),
+  };
+});
 
 import { GET } from "../app/api/comparison/route";
 
@@ -147,6 +156,22 @@ describe("GET /api/comparison (all 7 bots)", () => {
 
     expect(ai.status).toBe("OFFLINE");
     expect(ai.fresh).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it("attaches chronologically sorted equityCurve for bots including start and current equity", async () => {
+    const res = await GET();
+    const body = await res.json();
+    const md = body.bots.find((b: any) => b.id === "model-d-long");
+    const br = body.bots.find((b: any) => b.id === "breakout-long");
+
+    expect(Array.isArray(md.equityCurve)).toBe(true);
+    expect(md.equityCurve.length).toBeGreaterThanOrEqual(2);
+    for (let i = 1; i < md.equityCurve.length; i++) {
+      expect(md.equityCurve[i].t).toBeGreaterThanOrEqual(md.equityCurve[i - 1].t);
+    }
+    expect(md.equityCurve[md.equityCurve.length - 1].eq).toBe(10050);
+    expect(br.equityCurve[br.equityCurve.length - 1].eq).toBe(9950);
     vi.useRealTimers();
   });
 });

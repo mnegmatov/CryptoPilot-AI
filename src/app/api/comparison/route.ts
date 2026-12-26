@@ -5,6 +5,11 @@ import { readShadow } from "@/core/paper/shadow";
 import { readShorts } from "@/core/paper/shorts";
 import { getAiPilotAccount } from "@/core/ai-pilot/storage";
 import { fetchBinanceBatchTickers } from "@/core/data/binance";
+import {
+  buildBotEquityCurve,
+  readAllBotsEquityHistory,
+  type EquityPoint,
+} from "@/core/paper/equity-history";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -52,6 +57,7 @@ export interface BotComparisonRow {
   status: string;
   experimental?: boolean;
   periods?: Record<ComparisonPeriodKey, BotPeriodMetrics>;
+  equityCurve?: EquityPoint[];
 }
 
 function summarizeLedger(
@@ -151,13 +157,15 @@ function summarizeLedger(
 
 export async function GET() {
   const now = Date.now();
-  const [modelD, breakout, cross20, shorts, aiPilot, tickers] = await Promise.all([
+  const [modelD, breakout, cross20, shorts, aiPilot, tickers, breakoutSnapshots, storedHistory] = await Promise.all([
     PaperTradingService.getAccount().catch(() => null),
     BreakoutPaperService.getAccount().catch(() => null),
     readShadow().catch(() => null),
     readShorts().catch(() => null),
     getAiPilotAccount().catch(() => null),
     fetchBinanceBatchTickers(["BTCUSDT", "ETHUSDT", "SOLUSDT"]).catch(() => []),
+    BreakoutPaperService.getSnapshots?.(120)?.catch(() => []) ?? Promise.resolve([]),
+    readAllBotsEquityHistory().catch(() => ({} as Record<string, EquityPoint[]>)),
   ]);
 
   const hasAiCycleInfo = aiPilot !== null && (aiPilot.cycleCount !== undefined || aiPilot.lastSuccessfulCycleAt !== undefined);
@@ -198,6 +206,46 @@ export async function GET() {
       aiFreshOverride
     ),
   ];
+
+  // Attach chronological equity curves for all 7 bots
+  const crossObs = Array.isArray(cross20?.observations) ? cross20.observations : [];
+  const crossExtraPoints: EquityPoint[] = crossObs
+    .map((o: any) => ({ t: Date.parse(`${o.day}T23:59:59Z`), eq: Number(o.equity) }))
+    .filter((p: EquityPoint) => Number.isFinite(p.t) && Number.isFinite(p.eq));
+  const modelDExtraPoints: EquityPoint[] = crossObs
+    .map((o: any) => ({ t: Date.parse(`${o.day}T23:59:59Z`), eq: Number(o.modelD) }))
+    .filter((p: EquityPoint) => Number.isFinite(p.t) && Number.isFinite(p.eq));
+  const breakoutExtraPoints: EquityPoint[] = (Array.isArray(breakoutSnapshots) ? breakoutSnapshots : [])
+    .map((s: any) => ({ t: Number(s.timestamp), eq: Number(s.equity) }))
+    .filter((p: EquityPoint) => Number.isFinite(p.t) && Number.isFinite(p.eq));
+  const aiExtraPoints: EquityPoint[] = (Array.isArray(aiPilot?.snapshots) ? aiPilot.snapshots : [])
+    .map((s: any) => ({ t: Number(s.timestamp), eq: Number(s.equity) }))
+    .filter((p: EquityPoint) => Number.isFinite(p.t) && Number.isFinite(p.eq));
+
+  const accountById: Record<string, { account: any; extra?: EquityPoint[] }> = {
+    "cross20-long": { account: cross20, extra: crossExtraPoints },
+    "model-d-long": { account: modelD, extra: modelDExtraPoints },
+    "breakout-long": { account: breakout, extra: breakoutExtraPoints },
+    "cross20-short": { account: shorts?.cross },
+    "model-d-short": { account: shorts?.model },
+    "breakout-short": { account: shorts?.breakout },
+    "ai-pilot": { account: aiPilot, extra: aiExtraPoints },
+  };
+
+  for (const bot of bots) {
+    const entry = accountById[bot.id];
+    const acc = entry?.account;
+    bot.equityCurve = buildBotEquityCurve({
+      initialBalance: bot.initialBalance,
+      currentEquity: bot.equity,
+      startedAt: bot.startedAt,
+      lastUpdated: bot.lastUpdated,
+      trades: Array.isArray(acc?.tradeHistory) ? acc.tradeHistory : [],
+      storedPoints: storedHistory?.[bot.id] ?? [],
+      extraPoints: entry?.extra ?? [],
+      now,
+    });
+  }
 
   const validStarts = bots.map((b) => b.startedAt).filter((v): v is number => v !== null);
   const startSpreadDays = validStarts.length >= 2

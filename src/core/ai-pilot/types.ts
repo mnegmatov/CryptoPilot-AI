@@ -1,4 +1,5 @@
 import type { TradeCycle } from "../paper/archive";
+import type { ExternalRadarSnapshot } from "../external/types";
 
 export type MarketRegime =
   | "STRONG_BULL"
@@ -17,6 +18,8 @@ export type AiPilotRuntimeStatus =
   | "WAITING"
   | "RISK_PAUSED"
   | "MODEL_UNAVAILABLE";
+
+export type AiPilotFilterMode = "ml_filter" | "ml_shadow_only";
 
 export type TradeDirection = "LONG" | "SHORT";
 export type DecisionAction = "LONG" | "SHORT" | "WAIT";
@@ -228,6 +231,7 @@ export interface AiPilotAssetTelemetry {
   distanceToLevelPct: number | null;
   humanSummaryRu: string;
   lastClosedBarTime: number;
+  fundingRatePct?: number | null;
 }
 
 export interface AiPilotSnapshot {
@@ -288,6 +292,7 @@ export interface AiPilotAccount {
   emergencyStop: boolean;
   emergencyStopReason?: string;
   activeModelVersion: "champion-v1" | "challenger-v1";
+  filterMode?: AiPilotFilterMode;
   status: AiPilotRuntimeStatus;
   statusMessageRu: string;
   lastUpdated: number;
@@ -296,6 +301,7 @@ export interface AiPilotAccount {
   cycleCount: number;
   lastError?: string | null;
   drift?: DriftMetrics;
+  externalRadar?: ExternalRadarSnapshot | null;
   challengerSummary: ChampionChallengerSummary;
   archive: TradeCycle[];
   version: number;

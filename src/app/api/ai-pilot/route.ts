@@ -3,11 +3,12 @@ import path from "path";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { AI_PILOT_UNIVERSE, getAiPilotDashboardState, updateAiPilot } from "@/core/ai-pilot/engine";
-import { mutateAiPilotAccount, resetAiPilotAccount } from "@/core/ai-pilot/storage";
+import { getAiPilotAccount, mutateAiPilotAccount, resetAiPilotAccount } from "@/core/ai-pilot/storage";
+import { getCachedExternalRadarSnapshot, getExternalRadarSnapshot } from "@/core/external/radar";
 import { getMarketCandles } from "@/core/data/market-feed";
 import { fetchBinanceFundingRate } from "@/core/data/binance";
 import { verifyAdminAuthorization } from "@/core/security/admin-auth";
-import { rateLimit } from "@/core/http/rate-limit";
+import { rateLimitDistributed } from "@/core/http/rate-limit";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -19,6 +20,7 @@ const postSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("reset") }),
   z.object({ action: z.literal("emergency_stop"), enabled: z.boolean(), reason: z.string().max(200).optional() }),
   z.object({ action: z.literal("rollback_model"), targetVersion: z.enum(["champion-v1", "challenger-v1"]), reason: z.string().max(200).optional() }),
+  z.object({ action: z.literal("set_filter_mode"), filterMode: z.enum(["ml_filter", "ml_shadow_only"]) }),
 ]);
 
 function loadResearchBenchmarks() {
@@ -62,7 +64,14 @@ export async function GET() {
   try {
     const state = await getAiPilotDashboardState();
     const research = loadResearchBenchmarks();
-    return NextResponse.json({ success: true, mode: "PAPER TRADING", ...state, research }, { headers: NO_CACHE });
+    const externalRadar =
+      state.account.externalRadar ??
+      (await getCachedExternalRadarSnapshot().catch(() => null)) ??
+      (await getExternalRadarSnapshot().catch(() => null));
+    return NextResponse.json(
+      { success: true, mode: "PAPER TRADING", ...state, research, externalRadar },
+      { headers: NO_CACHE }
+    );
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error?.message || "Failed to load AI Pilot state" },
@@ -72,7 +81,7 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const limited = rateLimit(request, "ai-pilot", 20, 60_000);
+  const limited = await rateLimitDistributed(request, "ai-pilot", 20, 60_000);
   if (limited) return limited;
 
   const auth = verifyAdminAuthorization(request);
@@ -127,11 +136,26 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: true, account }, { headers: NO_CACHE });
     }
 
-    // Manual cycle trigger
+    if (parsed.data.action === "set_filter_mode") {
+      const { filterMode } = parsed.data;
+      const { account } = await mutateAiPilotAccount((acc) => {
+        acc.filterMode = filterMode;
+        return { result: null, modified: true };
+      });
+      return NextResponse.json({ success: true, account }, { headers: NO_CACHE });
+    }
+
+    // Manual cycle trigger (fetch 15m intrabar candles only for currently open positions)
     const feeds: Record<string, any> = {};
     const funding: Record<string, number | null> = {};
-    await Promise.all(
-      AI_PILOT_UNIVERSE.map(async (sym) => {
+    const intrabarFeeds15m: Record<string, any> = {};
+    const currentAcc = await getAiPilotAccount().catch(() => null);
+    const openAssets = [...new Set((currentAcc?.positions ?? []).map((p) => p.asset))];
+
+    const externalRadarPromise = getExternalRadarSnapshot().catch(() => null);
+
+    await Promise.all([
+      ...AI_PILOT_UNIVERSE.map(async (sym) => {
         try {
           const [bars, fr] = await Promise.all([
             getMarketCandles(sym, "4h", 230, true),
@@ -142,11 +166,20 @@ export async function POST(request: NextRequest) {
         } catch {
           // Partial feeds are handled gracefully as DEGRADED
         }
-      })
-    );
-    const status = await updateAiPilot(feeds, funding);
+      }),
+      ...openAssets.map(async (sym) => {
+        try {
+          const bars15m = await getMarketCandles(sym, "15m", 16, true);
+          if (bars15m.length > 0) intrabarFeeds15m[sym] = bars15m;
+        } catch {
+          // Optional intrabar check degrades gracefully to 4H/live price
+        }
+      }),
+    ]);
+    const externalRadar = await externalRadarPromise;
+    const status = await updateAiPilot(feeds, funding, intrabarFeeds15m, externalRadar);
     const state = await getAiPilotDashboardState();
-    return NextResponse.json({ success: true, cycleStatus: status, ...state }, { headers: NO_CACHE });
+    return NextResponse.json({ success: true, cycleStatus: status, ...state, externalRadar }, { headers: NO_CACHE });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error?.message || "Action failed" }, { status: 500, headers: NO_CACHE });
   }

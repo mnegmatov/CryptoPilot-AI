@@ -9,6 +9,7 @@ import type { PersistentPaperAccount as PaperAccount } from "@/core/paper/storag
 import { TradingSignal } from "@/core/types";
 import { ModelDTelemetry } from "@/core/paper/model-d-tracker";
 import { adminFetch } from "@/lib/admin-fetch";
+import { BOT_UNIVERSE } from "@/core/paper/universe";
 
 interface ModelDApiResponse {
   success: boolean;
@@ -299,15 +300,15 @@ export const PaperTradingView: React.FC = () => {
             Состояние стратегии
           </span>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex bg-[#0C0D0F] p-0.5 rounded-md border border-[#24272E]">
-              {["BTCUSDT", "ETHUSDT", "SOLUSDT"].map((sym) => {
+            <div className="flex flex-wrap gap-1 bg-[#0C0D0F] p-1 rounded-md border border-[#24272E]">
+              {BOT_UNIVERSE.map((sym) => {
                 const isActive = selectedAsset === sym;
                 return (
                   <button
                     key={sym}
                     type="button"
                     disabled={executingModelD || deployingModelD} onClick={() => setSelectedAsset(sym)}
-                    className={`min-h-[40px] sm:min-h-[30px] px-3 rounded text-xs font-mono font-medium transition-colors active:scale-95 ${
+                    className={`min-h-[36px] sm:min-h-[28px] px-2.5 rounded text-[11px] font-mono font-medium transition-colors active:scale-95 ${
                       isActive
                         ? "bg-[#1A1D22] text-[#F59E0B] border border-[#F59E0B]/40 font-semibold"
                         : "text-[#8E95A2] hover:text-[#F3F4F6] border border-transparent"
