@@ -18,6 +18,6 @@
 | 8 | Интерфейс AI Pilot, Сравнение, Обучение | DONE | Carbon Terminal Pro, русский язык, 17 тем, симулятор LONG/SHORT, графики, фильтры, CSV |
 | 9 | Автоматические тесты и parity-проверка | DONE | `tsc` 0 ошибок, `eslint` 0 ошибок/варнингов, Vitest 38/38 (226 тестов), pytest 4/4, `build` ОК |
 | 10 | Браузерное тестирование Playwright | DONE | 10 разрешений (320px–1920px), 0 переполнений, 0 page errors, визуальные правки SVG/badge |
-| 11 | Документация, GitHub и Vercel | IN_PROGRESS | Все 13 отчётов готовы, проверка diff, коммиты, push, deploy |
-| 12 | Проверка production | PENDING | Проверка сохранности 6 ботов + автоматический тик AI Pilot + Playwright smoke |
-| 13 | Финальный отчёт | PENDING | Ответы на 25 вопросов, таблицы, скриншоты |
+| 11 | Документация, GitHub и Vercel | DONE | Все 13 отчётов готовы, добавлен GitHub Actions CI (`.github/workflows/ci.yml`), исправлен учёт `realizedPnl` и калибровка в UI/логах |
+| 12 | Проверка production | DONE | `https://crypto-pilot-ai-beta.vercel.app`: все 7 ботов `fresh: true`; AI Pilot — 480 циклов, 6 активов, 2 закрытые сделки, 9 решений, research-кривые загружены |
+| 13 | Финальный отчёт | DONE | В UI добавлены панель управления оператором (цикл, Emergency Stop, переключение модели, сброс в архив), сводка Forward-эффективности AI-фильтра и рабочие периоды сравнения 7 ботов |

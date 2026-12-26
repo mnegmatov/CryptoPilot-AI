@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, BarChart2, RefreshCw } from "lucide-react";
 import { MetricTooltip } from "@/components/ui/MetricTooltip";
-import type { BotComparisonRow } from "@/app/api/comparison/route";
+import type { BotComparisonRow, ComparisonPeriodKey, BotPeriodMetrics } from "@/app/api/comparison/route";
 
 interface ComparisonPayload {
   success: boolean;
@@ -18,6 +18,9 @@ interface ComparisonPayload {
 const fmtMoney = (v: number | null) =>
   v === null ? "Недостаточно данных" : `$${v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+const fmtSignedMoney = (v: number | null) =>
+  v === null ? "—" : `${v >= 0 ? "+" : ""}$${v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
 const fmtPct = (v: number | null) =>
   v === null ? "—" : `${v >= 0 ? "+" : ""}${v.toFixed(2)}%`;
 
@@ -25,7 +28,29 @@ const fmtDate = (v: number | null) =>
   v ? new Date(v).toLocaleDateString("ru-RU") : "—";
 
 type SortKey = "return" | "drawdown" | "stability";
-type PeriodKey = "24h" | "7d" | "30d" | "90d" | "1y" | "all";
+type PeriodKey = ComparisonPeriodKey;
+
+const PERIOD_LABELS: Record<PeriodKey, string> = {
+  "24h": "24ч",
+  "7d": "7д",
+  "30d": "30д",
+  "90d": "90д",
+  "1y": "1г",
+  all: "Всё время",
+};
+
+function getBotMetrics(b: BotComparisonRow, period: PeriodKey): BotPeriodMetrics {
+  if (period === "all" || !b.periods?.[period]) {
+    return {
+      returnPct: b.returnPct,
+      netProfit: b.netProfit,
+      closedTrades: b.closedTrades,
+      winRatePct: b.winRatePct,
+      profitFactor: b.profitFactor,
+    };
+  }
+  return b.periods[period];
+}
 
 export function ComparisonView() {
   const [data, setData] = useState<ComparisonPayload | null>(null);
@@ -60,14 +85,16 @@ export function ComparisonView() {
   const sortedBots = useMemo(() => {
     const list = [...(data?.bots ?? [])];
     list.sort((a, b) => {
-      if (sortBy === "return") return (b.returnPct ?? -999) - (a.returnPct ?? -999);
+      const ma = getBotMetrics(a, period);
+      const mb = getBotMetrics(b, period);
+      if (sortBy === "return") return (mb.returnPct ?? -999) - (ma.returnPct ?? -999);
       if (sortBy === "drawdown") return (a.maxDrawdownPct ?? 999) - (b.maxDrawdownPct ?? 999);
-      return (b.profitFactor ?? -1) - (a.profitFactor ?? -1);
+      return (mb.profitFactor ?? -1) - (ma.profitFactor ?? -1);
     });
     return list;
-  }, [data, sortBy]);
+  }, [data, sortBy, period]);
 
-  const maxAbsRet = Math.max(...sortedBots.map((b) => Math.abs(b.returnPct ?? 0)), 1);
+  const maxAbsRet = Math.max(...sortedBots.map((b) => Math.abs(getBotMetrics(b, period).returnPct ?? 0)), 1);
 
   return (
     <div className="flex-1 overflow-y-auto terminal-panel-scroll bg-[#0C0D0F] min-h-0 w-full max-w-full min-w-0">
@@ -158,19 +185,24 @@ export function ComparisonView() {
 
         {period !== "all" && (
           <p className="text-[11px] text-[#8E95A2]">
-            Примечание: фильтр «{period}» показывает данные при наличии наблюдений за этот период. Если бот работает меньше выбранного окна, отображаются накопленные данные текущего цикла.
+            Примечание: фильтр «{PERIOD_LABELS[period]}» показывает реализованный PnL, винрейт и Profit Factor по сделкам, закрытым за выбранное окно. Капитал и просадка отображаются за весь текущий цикл.
           </p>
         )}
 
         {/* Interactive Return Bar Chart */}
         <div className="rounded-lg border border-[#24272E] bg-[#131518] p-4 space-y-2.5">
-          <h2 className="text-[13px] font-semibold">Сравнение доходности (% от стартового счёта 10 000 USDT)</h2>
+          <h2 className="text-[13px] font-semibold">
+            {period === "all"
+              ? "Сравнение доходности (% от стартового счёта 10 000 USDT)"
+              : `Сравнение доходности (за ${PERIOD_LABELS[period]}, по закрытым сделкам)`}
+          </h2>
           {loading ? (
             <p className="text-xs text-[#8E95A2]">Загрузка…</p>
           ) : (
             <div className="space-y-2">
               {sortedBots.map((b) => {
-                const ret = b.returnPct ?? 0;
+                const m = getBotMetrics(b, period);
+                const ret = m.returnPct ?? 0;
                 const width = Math.min(100, (Math.abs(ret) / maxAbsRet) * 100);
                 return (
                   <div key={b.id} className="grid grid-cols-[135px_1fr_72px] sm:grid-cols-[170px_1fr_90px] items-center gap-2 text-xs">
@@ -179,15 +211,15 @@ export function ComparisonView() {
                       {b.experimental && <span className="ml-1 text-[9px] font-mono text-[#F59E0B]">EXP</span>}
                     </span>
                     <div className="h-2 bg-[#1A1D22] rounded overflow-hidden">
-                      {b.returnPct !== null && (
+                      {m.returnPct !== null && (
                         <div
                           className={`h-full ${ret >= 0 ? "bg-[#10B981]" : "bg-[#F43F5E]"}`}
                           style={{ width: `${Math.max(width, ret !== 0 ? 2 : 0)}%` }}
                         />
                       )}
                     </div>
-                    <span className={`text-right font-mono tabular-nums ${b.returnPct === null ? "text-[#8E95A2]" : ret >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"}`}>
-                      {fmtPct(b.returnPct)}
+                    <span className={`text-right font-mono tabular-nums ${m.returnPct === null ? "text-[#8E95A2]" : ret >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"}`}>
+                      {fmtPct(m.returnPct)}
                     </span>
                   </div>
                 );
@@ -242,19 +274,31 @@ export function ComparisonView() {
                     </span>
                   </td>
                   {viewMode === "current" ? (
-                    <>
-                      <td className="p-3 font-mono tabular-nums">{fmtMoney(b.equity)}</td>
-                      <td className={`p-3 font-mono tabular-nums font-semibold ${(b.returnPct ?? 0) >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"}`}>
-                        {fmtPct(b.returnPct)}
-                      </td>
-                      <td className="p-3 font-mono tabular-nums">
-                        {b.maxDrawdownPct === null ? "—" : `${b.maxDrawdownPct.toFixed(2)}%`}
-                      </td>
-                      <td className="p-3 font-mono tabular-nums">{b.openPositions} / {b.closedTrades}</td>
-                      <td className="p-3 font-mono tabular-nums">
-                        {b.winRatePct === null ? "—" : `${b.winRatePct.toFixed(1)}%`} / {b.profitFactor === null ? "—" : b.profitFactor.toFixed(2)}
-                      </td>
-                    </>
+                    (() => {
+                      const m = getBotMetrics(b, period);
+                      return (
+                        <>
+                          <td className="p-3 font-mono tabular-nums">
+                            {fmtMoney(b.equity)}
+                            {period !== "all" && m.netProfit !== null && (
+                              <div className={`text-[10px] ${m.netProfit >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"}`}>
+                                {PERIOD_LABELS[period]}: {fmtSignedMoney(m.netProfit)}
+                              </div>
+                            )}
+                          </td>
+                          <td className={`p-3 font-mono tabular-nums font-semibold ${(m.returnPct ?? 0) >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"}`}>
+                            {fmtPct(m.returnPct)}
+                          </td>
+                          <td className="p-3 font-mono tabular-nums">
+                            {b.maxDrawdownPct === null ? "—" : `${b.maxDrawdownPct.toFixed(2)}%`}
+                          </td>
+                          <td className="p-3 font-mono tabular-nums">{b.openPositions} / {m.closedTrades}</td>
+                          <td className="p-3 font-mono tabular-nums">
+                            {m.winRatePct === null ? "—" : `${m.winRatePct.toFixed(1)}%`} / {m.profitFactor === null ? "—" : m.profitFactor.toFixed(2)}
+                          </td>
+                        </>
+                      );
+                    })()
                   ) : (
                     <>
                       <td className="p-3 font-mono tabular-nums">{b.archivedCycles}</td>

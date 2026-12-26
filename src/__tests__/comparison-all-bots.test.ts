@@ -1,17 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const nowRef = { value: 1_798_300_000_000 };
+let mockAiPilot: any;
+let mockModelD: any;
 
 vi.mock("../core/paper/service", () => ({
   PaperTradingService: {
-    getAccount: async () => ({
-      initialBalance: 10000,
-      equity: 10050,
-      realizedPnl: 50,
-      unrealizedPnl: 0,
-      positions: [],
-      tradeHistory: [{ id: "m1", realizedPnl: 50, openedAt: 1_700_000_000_000, closedAt: 1_700_010_000_000 }],
-      archive: [{ recordedAt: 1, source: "reset", positions: [], tradeHistory: [{ id: "old1" }] }],
-      lastUpdated: Date.now(),
-    }),
+    getAccount: async () => mockModelD,
   },
 }));
 
@@ -26,7 +21,7 @@ vi.mock("../core/breakout-paper/service", () => ({
       tradeHistory: [{ id: "b1", netPnl: -50, entryTimestamp: 1_700_100_000_000, exitTimestamp: 1_700_110_000_000 }],
       stats: { maxDrawdown: 1.2 },
       archive: [],
-      lastUpdated: Date.now(),
+      lastUpdated: nowRef.value,
     }),
   },
 }));
@@ -40,20 +35,7 @@ vi.mock("../core/paper/shorts", () => ({
 }));
 
 vi.mock("../core/ai-pilot/storage", () => ({
-  getAiPilotAccount: async () => ({
-    initialBalance: 10000,
-    equity: 10000,
-    realizedPnl: 0,
-    unrealizedPnl: 0,
-    maxDrawdownPct: 0,
-    positions: [],
-    tradeHistory: [],
-    archive: [],
-    startedAt: 1_700_500_000_000,
-    lastUpdated: Date.now(),
-    status: "WAITING",
-    challengerSummary: { championExperimental: true },
-  }),
+  getAiPilotAccount: async () => mockAiPilot,
 }));
 
 vi.mock("../core/data/binance", () => ({
@@ -65,6 +47,35 @@ vi.mock("../core/data/binance", () => ({
 import { GET } from "../app/api/comparison/route";
 
 describe("GET /api/comparison (all 7 bots)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(nowRef.value);
+    mockModelD = {
+      initialBalance: 10000,
+      equity: 10050,
+      realizedPnl: 50,
+      unrealizedPnl: 0,
+      positions: [],
+      tradeHistory: [{ id: "m1", realizedPnl: 50, openedAt: nowRef.value - 2 * 3_600_000, closedAt: nowRef.value - 3_600_000 }],
+      archive: [{ recordedAt: 1, source: "reset", positions: [], tradeHistory: [{ id: "old1" }] }],
+      lastUpdated: nowRef.value,
+    };
+    mockAiPilot = {
+      initialBalance: 10000,
+      equity: 10000,
+      realizedPnl: 0,
+      unrealizedPnl: 0,
+      maxDrawdownPct: 0,
+      positions: [],
+      tradeHistory: [],
+      archive: [],
+      startedAt: 1_700_500_000_000,
+      lastUpdated: nowRef.value,
+      status: "WAITING",
+      challengerSummary: { championExperimental: true },
+    };
+  });
+
   it("returns all 7 bots, flags missing data and different start dates, never sums accounts", async () => {
     const res = await GET();
     expect(res.status).toBe(200);
@@ -92,5 +103,50 @@ describe("GET /api/comparison (all 7 bots)", () => {
 
     expect(body.differentStartDatesWarning).toBe(true);
     expect(body.independentAccountsNotice).toContain("нельзя суммировать");
+    vi.useRealTimers();
+  });
+
+  it("computes accurate time-window periods separating 24h from older closed trades", async () => {
+    mockModelD = {
+      ...mockModelD,
+      equity: 10120,
+      realizedPnl: 120,
+      tradeHistory: [
+        { id: "recent", realizedPnl: 20, openedAt: nowRef.value - 5 * 3_600_000, closedAt: nowRef.value - 2 * 3_600_000 },
+        { id: "old_10d", realizedPnl: 100, openedAt: nowRef.value - 11 * 86_400_000, closedAt: nowRef.value - 10 * 86_400_000 },
+      ],
+    };
+
+    const res = await GET();
+    const body = await res.json();
+    const md = body.bots.find((b: any) => b.id === "model-d-long");
+
+    expect(md.periods["24h"].closedTrades).toBe(1);
+    expect(md.periods["24h"].netProfit).toBe(20);
+    expect(md.periods["24h"].returnPct).toBe(0.2);
+    expect(md.periods["7d"].closedTrades).toBe(1);
+    expect(md.periods["30d"].closedTrades).toBe(2);
+    expect(md.periods["30d"].netProfit).toBe(120);
+    expect(md.periods.all.closedTrades).toBe(2);
+    expect(md.periods.all.returnPct).toBe(1.2);
+    vi.useRealTimers();
+  });
+
+  it("marks AI Pilot as OFFLINE and not fresh when lastSuccessfulCycleAt is stale (>25m)", async () => {
+    mockAiPilot = {
+      ...mockAiPilot,
+      status: "ONLINE",
+      cycleCount: 12,
+      lastUpdated: nowRef.value, // even if lastUpdated was touched recently
+      lastSuccessfulCycleAt: nowRef.value - 30 * 60_000,
+    };
+
+    const res = await GET();
+    const body = await res.json();
+    const ai = body.bots.find((b: any) => b.id === "ai-pilot");
+
+    expect(ai.status).toBe("OFFLINE");
+    expect(ai.fresh).toBe(false);
+    vi.useRealTimers();
   });
 });

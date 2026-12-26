@@ -11,6 +11,24 @@ export const revalidate = 0;
 
 const NO_CACHE = { "Cache-Control": "no-store, no-cache, must-revalidate" };
 
+export type ComparisonPeriodKey = "24h" | "7d" | "30d" | "90d" | "1y" | "all";
+
+export interface BotPeriodMetrics {
+  returnPct: number | null;
+  netProfit: number | null;
+  closedTrades: number;
+  winRatePct: number | null;
+  profitFactor: number | null;
+}
+
+const PERIOD_WINDOWS_MS: Record<Exclude<ComparisonPeriodKey, "all">, number> = {
+  "24h": 86_400_000,
+  "7d": 7 * 86_400_000,
+  "30d": 30 * 86_400_000,
+  "90d": 90 * 86_400_000,
+  "1y": 365 * 86_400_000,
+};
+
 export interface BotComparisonRow {
   id: string;
   name: string;
@@ -33,6 +51,7 @@ export interface BotComparisonRow {
   archivedTrades: number;
   status: string;
   experimental?: boolean;
+  periods?: Record<ComparisonPeriodKey, BotPeriodMetrics>;
 }
 
 function summarizeLedger(
@@ -42,7 +61,8 @@ function summarizeLedger(
   account: any,
   now: number,
   overrideStatus?: string,
-  experimental?: boolean
+  experimental?: boolean,
+  freshOverride?: boolean
 ): BotComparisonRow {
   if (!account) {
     return {
@@ -62,8 +82,8 @@ function summarizeLedger(
   const gp = wins.reduce((s, p) => s + p, 0);
   const gl = Math.abs(losses.reduce((s, p) => s + p, 0));
   const pf = gl > 0 ? gp / gl : gp > 0 ? 99.9 : null;
-  const lastUpdated = Number(account.lastUpdated ?? 0) || null;
-  const fresh = lastUpdated !== null && now - lastUpdated < 25 * 60_000;
+  const lastUpdated = Number(account.lastSuccessfulCycleAt ?? account.lastUpdated ?? 0) || null;
+  const fresh = freshOverride !== undefined ? freshOverride : lastUpdated !== null && now - lastUpdated < 25 * 60_000;
   const arch: any[] = Array.isArray(account.archive) ? account.archive : [];
   const archivedTrades = arch.reduce((s, c) => s + (Array.isArray(c.tradeHistory) ? c.tradeHistory.length : 0), 0);
   const firstTradeTs = trades.length
@@ -72,21 +92,52 @@ function summarizeLedger(
   const startedAt = Number(account.startedAt ?? firstTradeTs ?? 0) || null;
   const maxDd = Number(account.maxDrawdownPct ?? account.stats?.maxDrawdown ?? 0);
 
+  const allMetrics: BotPeriodMetrics = {
+    netProfit: Number(netProfit.toFixed(2)),
+    returnPct: Number(((netProfit / initial) * 100).toFixed(2)),
+    closedTrades: trades.length,
+    winRatePct: trades.length ? Number(((wins.length / trades.length) * 100).toFixed(1)) : null,
+    profitFactor: pf !== null ? Number(pf.toFixed(2)) : null,
+  };
+
+  const periods = { all: allMetrics } as Record<ComparisonPeriodKey, BotPeriodMetrics>;
+  for (const [key, windowMs] of Object.entries(PERIOD_WINDOWS_MS) as Array<[Exclude<ComparisonPeriodKey, "all">, number]>) {
+    const cutoff = now - windowMs;
+    const wTrades = trades.filter((t) => {
+      const ts = Number(t.exitTimestamp ?? t.closedAt ?? 0);
+      return Number.isFinite(ts) && ts >= cutoff;
+    });
+    const wPnls = wTrades.map((t) => Number("netPnl" in t ? t.netPnl : t.realizedPnl ?? 0));
+    const wWins = wPnls.filter((p) => p > 0);
+    const wLosses = wPnls.filter((p) => p <= 0);
+    const wGp = wWins.reduce((s, p) => s + p, 0);
+    const wGl = Math.abs(wLosses.reduce((s, p) => s + p, 0));
+    const wNet = wPnls.reduce((s, p) => s + p, 0);
+    const wPf = wGl > 0 ? wGp / wGl : wGp > 0 ? 99.9 : null;
+    periods[key] = {
+      netProfit: Number(wNet.toFixed(2)),
+      returnPct: Number(((wNet / initial) * 100).toFixed(2)),
+      closedTrades: wTrades.length,
+      winRatePct: wTrades.length ? Number(((wWins.length / wTrades.length) * 100).toFixed(1)) : null,
+      profitFactor: wPf !== null ? Number(wPf.toFixed(2)) : null,
+    };
+  }
+
   return {
     id,
     name,
     side,
     equity: Number(equity.toFixed(2)),
     initialBalance: initial,
-    netProfit: Number(netProfit.toFixed(2)),
-    returnPct: Number(((netProfit / initial) * 100).toFixed(2)),
+    netProfit: allMetrics.netProfit,
+    returnPct: allMetrics.returnPct,
     realizedPnl: Number((account.realizedPnl ?? 0).toFixed(2)),
     unrealizedPnl: Number((account.unrealizedPnl ?? 0).toFixed(2)),
     maxDrawdownPct: Number.isFinite(maxDd) ? Number(maxDd.toFixed(2)) : null,
-    closedTrades: trades.length,
+    closedTrades: allMetrics.closedTrades,
     openPositions: Array.isArray(account.positions) ? account.positions.length : 0,
-    winRatePct: trades.length ? Number(((wins.length / trades.length) * 100).toFixed(1)) : null,
-    profitFactor: pf !== null ? Number(pf.toFixed(2)) : null,
+    winRatePct: allMetrics.winRatePct,
+    profitFactor: allMetrics.profitFactor,
     startedAt,
     lastUpdated,
     fresh,
@@ -94,6 +145,7 @@ function summarizeLedger(
     archivedTrades,
     status: overrideStatus ?? (fresh ? "ONLINE" : lastUpdated ? "DEGRADED" : "WAITING"),
     experimental,
+    periods,
   };
 }
 
@@ -108,6 +160,26 @@ export async function GET() {
     fetchBinanceBatchTickers(["BTCUSDT", "ETHUSDT", "SOLUSDT"]).catch(() => []),
   ]);
 
+  const hasAiCycleInfo = aiPilot !== null && (aiPilot.cycleCount !== undefined || aiPilot.lastSuccessfulCycleAt !== undefined);
+  const aiStale = Boolean(
+    aiPilot &&
+    typeof aiPilot.lastSuccessfulCycleAt === "number" &&
+    aiPilot.lastSuccessfulCycleAt > 0 &&
+    now - aiPilot.lastSuccessfulCycleAt > 25 * 60_000
+  );
+  const aiEffectiveStatus = !aiPilot
+    ? undefined
+    : hasAiCycleInfo && (aiPilot.cycleCount ?? 0) === 0
+      ? "WAITING"
+      : aiStale
+        ? "OFFLINE"
+        : aiPilot.status;
+  const aiFreshOverride = !aiPilot
+    ? false
+    : hasAiCycleInfo
+      ? (aiPilot.cycleCount ?? 0) > 0 && !aiStale && (aiPilot.lastSuccessfulCycleAt ?? 0) > 0
+      : undefined;
+
   const bots: BotComparisonRow[] = [
     summarizeLedger("cross20-long", "Cross20 LONG", "LONG", cross20, now),
     summarizeLedger("model-d-long", "Model D LONG", "LONG", modelD, now),
@@ -121,8 +193,9 @@ export async function GET() {
       "ADAPTIVE",
       aiPilot,
       now,
-      aiPilot?.status,
-      aiPilot?.challengerSummary?.championExperimental ?? true
+      aiEffectiveStatus,
+      aiPilot?.challengerSummary?.championExperimental ?? true,
+      aiFreshOverride
     ),
   ];
 

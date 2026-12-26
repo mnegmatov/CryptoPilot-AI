@@ -63,7 +63,8 @@ function recomputeAccountTotals(account: AiPilotAccount, now: number) {
   }
   account.unrealizedPnl = Number(unrealized.toFixed(2));
   account.equity = Number((account.cash + reservedNotional + unrealized).toFixed(2));
-  account.realizedPnl = Number((account.equity - account.initialBalance).toFixed(2));
+  const closedRealized = account.tradeHistory.reduce((s, t) => s + t.netPnl, 0);
+  account.realizedPnl = Number(closedRealized.toFixed(2));
   if (account.equity > account.peakEquity) account.peakEquity = account.equity;
   account.currentDrawdownPct = account.peakEquity > 0
     ? Number((((account.peakEquity - account.equity) / account.peakEquity) * 100).toFixed(2))
@@ -425,10 +426,13 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
       const factors = inf.topFactors.map((f) => `${f.labelRu}: ${f.contribution >= 0 ? "+" : ""}${f.contribution.toFixed(2)}`);
       const stopRef = cand.direction === "LONG" ? livePrice - cand.stopDist : livePrice + cand.stopDist;
 
+      const effectiveProb = inf.winProbability ?? inf.rawScore;
+      const probLabel = inf.calibrated && inf.winProbability !== null ? "вероятность" : "оценка";
+
       let rejectReason: string | null = null;
       if (!modelAvailable) rejectReason = "Модель AI недоступна — новые входы заблокированы";
       else if (!regimeOk) rejectReason = `Режим рынка «${REGIME_LABELS_RU[ctx.regime]}» не подходит для ${cand.direction}`;
-      else if (!inf.approved) rejectReason = `AI Filter отклонил сигнал (оценка ${(inf.rawScore * 100).toFixed(1)}% < порог ${(inf.threshold * 100).toFixed(1)}%)`;
+      else if (!inf.approved) rejectReason = `AI Filter отклонил сигнал (${probLabel} ${(effectiveProb * 100).toFixed(1)}% < порог ${(inf.threshold * 100).toFixed(1)}%)`;
       else if (!riskCheck.allowed) rejectReason = riskCheck.reasonRu;
 
       // Mark candle processed so we never re-enter or spam duplicate decision logs on same 4H bar

@@ -1,11 +1,13 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, AlertTriangle, Brain, Download, RefreshCw, ShieldCheck } from "lucide-react";
+import { Activity, AlertTriangle, Brain, Download, OctagonX, Play, RefreshCw, Repeat, RotateCcw, ShieldCheck } from "lucide-react";
+import { toast } from "sonner";
 import { AiPilotCharts } from "./AiPilotCharts";
 import { TradeArchive } from "@/components/paper/TradeArchive";
 import { AutoClock } from "@/components/paper/AutoClock";
 import { MetricTooltip } from "@/components/ui/MetricTooltip";
+import { adminFetch } from "@/lib/admin-fetch";
 import type { AiPilotAccount, AiPilotRuntimeStatus } from "@/core/ai-pilot/types";
 
 const money = (v: number) =>
@@ -71,6 +73,7 @@ export function AiPilotView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [section, setSection] = useState<SubSection>("overview");
+  const [busyAction, setBusyAction] = useState<null | "cycle" | "emergency_stop" | "rollback_model" | "reset">(null);
 
   // Trade history filters
   const [fAsset, setFAsset] = useState("ALL");
@@ -105,6 +108,136 @@ export function AiPilotView() {
 
   const acc = data?.account;
   const trades = useMemo(() => acc?.tradeHistory ?? [], [acc]);
+
+  const forwardStats = useMemo(() => {
+    const decisions = acc?.decisions ?? [];
+    const taken = decisions.filter((d) => d.action === "TAKEN").length;
+    const rejectedList = decisions.filter((d) => d.action === "REJECTED");
+    const savedLosses = rejectedList.filter((d) => d.counterfactual?.status === "LOSS").length;
+    const missedWins = rejectedList.filter((d) => d.counterfactual?.status === "WIN").length;
+    const pendingCf = rejectedList.filter((d) => d.counterfactual?.status === "PENDING").length;
+    const evaluatedRs = rejectedList
+      .filter((d) => d.counterfactual && d.counterfactual.status !== "PENDING" && typeof d.counterfactual.simulatedR === "number")
+      .map((d) => d.counterfactual!.simulatedR as number);
+    const avgCfR = evaluatedRs.length
+      ? evaluatedRs.reduce((sum, r) => sum + r, 0) / evaluatedRs.length
+      : null;
+    return {
+      taken,
+      rejected: rejectedList.length,
+      savedLosses,
+      missedWins,
+      pendingCf,
+      avgCfR,
+      evaluatedCount: evaluatedRs.length,
+    };
+  }, [acc?.decisions]);
+
+  const handleRunCycle = useCallback(async () => {
+    setBusyAction("cycle");
+    try {
+      const res = await adminFetch("/api/ai-pilot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "cycle" }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Не удалось выполнить цикл AI Pilot");
+      }
+      const nextStatus = json.cycleStatus ?? json.account?.status ?? "OK";
+      toast.success(`Цикл AI Pilot выполнен (статус: ${String(nextStatus).toUpperCase()})`);
+      await load();
+    } catch (e: any) {
+      toast.error(e?.message || "Ошибка запуска цикла AI Pilot");
+    } finally {
+      setBusyAction(null);
+    }
+  }, [load]);
+
+  const handleToggleEmergencyStop = useCallback(async () => {
+    if (!acc) return;
+    const enable = !acc.emergencyStop;
+    if (enable && !window.confirm("Активировать Emergency Stop? Новые входы будут остановлены, открытые позиции продолжат сопровождаться.")) {
+      return;
+    }
+    setBusyAction("emergency_stop");
+    try {
+      const res = await adminFetch("/api/ai-pilot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "emergency_stop",
+          enabled: enable,
+          reason: enable ? "Остановлено оператором из панели AI Pilot" : undefined,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Не удалось изменить Emergency Stop");
+      }
+      toast.success(enable ? "Emergency Stop активирован" : "Emergency Stop снят");
+      await load();
+    } catch (e: any) {
+      toast.error(e?.message || "Ошибка переключения Emergency Stop");
+    } finally {
+      setBusyAction(null);
+    }
+  }, [acc, load]);
+
+  const handleSwitchModel = useCallback(async () => {
+    if (!acc) return;
+    const targetVersion = acc.activeModelVersion === "champion-v1" ? "challenger-v1" : "champion-v1";
+    if (!window.confirm(`Переключить активную модель AI Pilot с ${acc.activeModelVersion} на ${targetVersion}? История сделок сохранится.`)) {
+      return;
+    }
+    setBusyAction("rollback_model");
+    try {
+      const res = await adminFetch("/api/ai-pilot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "rollback_model",
+          targetVersion,
+          reason: "Переключение из панели AI Pilot",
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Не удалось переключить модель");
+      }
+      toast.success(`Активная модель переключена на ${targetVersion}`);
+      await load();
+    } catch (e: any) {
+      toast.error(e?.message || "Ошибка переключения модели");
+    } finally {
+      setBusyAction(null);
+    }
+  }, [acc, load]);
+
+  const handleReset = useCallback(async () => {
+    if (!window.confirm("Сбросить виртуальный счёт AI Pilot к $10 000? Текущий цикл и сделки будут сохранены в архив.")) {
+      return;
+    }
+    setBusyAction("reset");
+    try {
+      const res = await adminFetch("/api/ai-pilot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reset" }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Не удалось сбросить счёт AI Pilot");
+      }
+      toast.success("Счёт AI Pilot сброшен к $10 000 (предыдущий цикл в архиве)");
+      await load();
+    } catch (e: any) {
+      toast.error(e?.message || "Ошибка сброса счёта");
+    } finally {
+      setBusyAction(null);
+    }
+  }, [load]);
 
   const filteredTrades = useMemo(() => {
     const now = Date.now();
@@ -221,7 +354,29 @@ export function AiPilotView() {
               )}
             </p>
           </div>
-          <div className="flex items-center gap-2 self-start md:self-auto">
+          <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+            <button
+              type="button"
+              onClick={handleRunCycle}
+              disabled={busyAction !== null}
+              className="min-h-[40px] px-3 flex items-center gap-1.5 rounded-md bg-[#F59E0B] hover:bg-[#F59E0B]/90 text-[#0C0D0F] font-semibold text-xs transition-colors disabled:opacity-50"
+            >
+              <Play className="h-3.5 w-3.5" />
+              {busyAction === "cycle" ? "Запуск…" : "Запустить цикл"}
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleEmergencyStop}
+              disabled={busyAction !== null}
+              className={`min-h-[40px] px-3 flex items-center gap-1.5 rounded-md border text-xs font-medium transition-colors disabled:opacity-50 ${
+                acc.emergencyStop
+                  ? "bg-[#F43F5E]/20 border-[#F43F5E]/60 text-[#F43F5E] hover:bg-[#F43F5E]/30"
+                  : "bg-[#131518] border-[#24272E] text-[#CBD5E1] hover:border-[#F43F5E]/60 hover:text-[#F43F5E]"
+              }`}
+            >
+              <OctagonX className="h-3.5 w-3.5" />
+              {acc.emergencyStop ? "Снять стоп" : "Emergency Stop"}
+            </button>
             <button
               type="button"
               onClick={load}
@@ -368,6 +523,28 @@ export function AiPilotView() {
                     ? "Модель помечена EXPERIMENTAL: пока не прошла все исследовательские критерии (PF>1,3, устойчивость OOS, макс. просадка≤10%). Работает в режиме наблюдения на демо-счёте."
                     : "Модель соответствует базовым критериям валидации и продолжает наблюдаться в forward-тесте."}
                 </p>
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#24272E]">
+                  <button
+                    type="button"
+                    onClick={handleSwitchModel}
+                    disabled={busyAction !== null}
+                    className="min-h-[34px] px-2.5 flex items-center gap-1.5 rounded border border-[#323640] bg-[#1A1D22] hover:border-[#F59E0B]/60 text-[11px] text-[#CBD5E1] transition-colors disabled:opacity-50"
+                  >
+                    <Repeat className="h-3.5 w-3.5" />
+                    {acc.activeModelVersion === "champion-v1"
+                      ? "Переключить на challenger-v1"
+                      : "Вернуть champion-v1"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleReset}
+                    disabled={busyAction !== null}
+                    className="min-h-[34px] px-2.5 flex items-center gap-1.5 rounded border border-[#F43F5E]/35 bg-[#131518] hover:bg-[#F43F5E]/15 text-[11px] text-[#F43F5E] transition-colors disabled:opacity-50"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Сбросить цикл (в архив)
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -584,7 +761,50 @@ export function AiPilotView() {
 
         {/* F. AI Decision Journal (including rejected + counterfactual) */}
         {section === "decisions" && (
-          <div className="rounded-lg border border-[#24272E] bg-[#131518] p-4 space-y-3">
+          <div className="rounded-lg border border-[#24272E] bg-[#131518] p-4 space-y-4">
+            <div className="space-y-2.5">
+              <h2 className="text-[13px] font-semibold">Эффективность AI-фильтра (Forward)</h2>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+                <div className="rounded border border-[#24272E] bg-[#0C0D0F] p-2.5">
+                  <div className="text-[10px] text-[#8E95A2]">Принято / Отклонено</div>
+                  <div className="font-mono tabular-nums text-xs font-semibold mt-0.5">
+                    <span className="text-[#10B981]">{forwardStats.taken}</span>
+                    {" / "}
+                    <span className="text-[#F59E0B]">{forwardStats.rejected}</span>
+                  </div>
+                </div>
+                <div className="rounded border border-[#24272E] bg-[#0C0D0F] p-2.5">
+                  <div className="text-[10px] text-[#8E95A2]">Спасено (CF убыток)</div>
+                  <div className="font-mono tabular-nums text-xs font-semibold text-[#10B981] mt-0.5">
+                    {forwardStats.savedLosses}
+                  </div>
+                </div>
+                <div className="rounded border border-[#24272E] bg-[#0C0D0F] p-2.5">
+                  <div className="text-[10px] text-[#8E95A2]">Упущено (CF прибыль)</div>
+                  <div className="font-mono tabular-nums text-xs font-semibold text-[#F43F5E] mt-0.5">
+                    {forwardStats.missedWins}
+                  </div>
+                </div>
+                <div className="rounded border border-[#24272E] bg-[#0C0D0F] p-2.5">
+                  <div className="text-[10px] text-[#8E95A2]">В оценке (48ч) / Ср. CF R</div>
+                  <div className="font-mono tabular-nums text-xs font-semibold mt-0.5">
+                    {forwardStats.pendingCf} /{" "}
+                    <span className={forwardStats.avgCfR === null ? "text-[#8E95A2]" : forwardStats.avgCfR <= 0 ? "text-[#10B981]" : "text-[#F43F5E]"}>
+                      {forwardStats.avgCfR === null ? "—" : `${forwardStats.avgCfR > 0 ? "+" : ""}${forwardStats.avgCfR.toFixed(2)}R`}
+                    </span>
+                  </div>
+                </div>
+                <div className="rounded border border-[#24272E] bg-[#0C0D0F] p-2.5">
+                  <div className="text-[10px] text-[#8E95A2]">Совпадение с Challenger</div>
+                  <div className="font-mono tabular-nums text-xs font-semibold text-[#CBD5E1] mt-0.5">
+                    {acc.challengerSummary.agreementRatePct !== null
+                      ? `${acc.challengerSummary.agreementRatePct}%`
+                      : "—"}
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <h2 className="text-[13px] font-semibold">Журнал решений ИИ (принятые и отклонённые сигналы)</h2>
             {acc.decisions.length === 0 ? (
               <p className="text-xs text-[#8E95A2] py-6 text-center">Решений пока не зафиксировано. Журнал заполняется автоматически при поступлении торговых сигналов.</p>
@@ -605,7 +825,11 @@ export function AiPilotView() {
                     </div>
                     <p className="text-[#CBD5E1]">{d.reasonRu}</p>
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-[#8E95A2] font-mono">
-                      <span>Оценка: {d.aiScore !== null ? `${(d.aiScore * 100).toFixed(1)}%${d.calibrated ? "" : " (не кал.)"}` : "—"}</span>
+                      <span>
+                        {d.calibrated && d.winProbability !== null
+                          ? `Вероятность (кал.): ${(d.winProbability * 100).toFixed(1)}% (raw ${d.aiScore !== null ? `${(d.aiScore * 100).toFixed(1)}%` : "—"})`
+                          : `Оценка: ${d.aiScore !== null ? `${(d.aiScore * 100).toFixed(1)}% (не кал.)` : "—"}`}
+                      </span>
                       <span>Риск: {d.riskPercentPlanned.toFixed(2)}%</span>
                       <span>Модель: {d.modelVersion}</span>
                       {d.challengerWouldTake !== undefined && (

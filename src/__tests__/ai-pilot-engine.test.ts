@@ -144,4 +144,107 @@ describe("AI Pilot Engine & Persistence", () => {
       setCustomAiPilotRedisClient(undefined);
     }
   });
+
+  it("keeps account.realizedPnl strictly equal to closed trades when positions are open", () => {
+    const startTs = 1_700_000_000_000;
+    const bars = makeUptrendCandles(230, startTs);
+    const now = bars[bars.length - 1].timestamp + 10 * 60_000;
+    const lastPrice = bars[bars.length - 1].close;
+    const acc = createInitialAiPilotAccount(now);
+    acc.tradeHistory.push({
+      id: "closed_1", asset: "ETHUSDT", direction: "LONG", strategy: "ModelD",
+      entryTimestamp: now - 86_400_000, exitTimestamp: now - 3_600_000,
+      entryPrice: 100, exitPrice: 112, stopPrice: 95,
+      qty: 1, notional: 100, riskDollar: 5, grossPnl: 12, fees: 0.2, slippage: 0.1,
+      funding: 0, netPnl: 11.7, pnlPercent: 11.7, rMultiple: 2.34, exitReason: "TRAILING_STOP",
+      regimeAtEntry: "BULL", modelVersion: "v1", aiScore: 0.6, entryReason: "test", durationHours: 23,
+    });
+    acc.cash = 10_011.7 - 200;
+    acc.positions.push({
+      id: "open_unrealized", asset: "BTCUSDT", direction: "LONG", strategy: "ModelD",
+      entryTimestamp: now - 1_800_000, entryBarTimestamp: bars[bars.length - 1].timestamp,
+      entryPrice: lastPrice - 20, // +20 unrealized profit
+      currentPrice: lastPrice,
+      stopPrice: lastPrice - 100, // well below price so it stays open
+      initialStopPrice: lastPrice - 100,
+      trailingStopPrice: null,
+      exitMode: "swing5",
+      atrMult: 2.5,
+      qty: 1,
+      notional: 200,
+      riskDollar: 20,
+      riskPercent: 0.2,
+      openFee: 0.1,
+      slippagePaid: 0.1,
+      fundingAccrued: 0,
+      lastFundingTimestamp: now,
+      unrealizedPnl: 20,
+      unrealizedPnlPercent: 10,
+      highestSinceEntry: lastPrice,
+      lowestSinceEntry: lastPrice - 20,
+      regimeAtEntry: "BULL",
+      modelVersion: "test",
+      aiScore: 0.5,
+      aiCalibrated: true,
+      entryReason: "test",
+    });
+
+    runAiPilotCycleInMemory(acc, {
+      feeds: { BTCUSDT: bars },
+      now,
+      overrideModel: null,
+    });
+
+    expect(acc.positions).toHaveLength(1);
+    expect(acc.realizedPnl).toBe(11.7);
+    expect(acc.unrealizedPnl).toBeCloseTo(20, 1);
+    expect(acc.snapshots[acc.snapshots.length - 1].realizedPnl).toBe(11.7);
+  });
+
+  it("reports calibrated winProbability (not rawScore) in rejection reasons when Platt shifts below threshold", () => {
+    const startTs = 1_700_000_000_000;
+    const bars = makeUptrendCandles(230, startTs);
+    const now = bars[bars.length - 1].timestamp + 10 * 60_000;
+    const acc = createInitialAiPilotAccount(now);
+
+    // Build a minimal valid logistic_regression model whose rawProb is ~0.50
+    // while Platt scaling shifts winProbability down to ~0.18 (< threshold 0.30).
+    const champPath = path.join(process.cwd(), "src", "core", "ai-pilot", "models", "champion-v1.json");
+    const realModel = JSON.parse(fs.readFileSync(champPath, "utf-8")) as ModelArtifact;
+    const shiftModel: ModelArtifact = {
+      ...realModel,
+      coefficients: realModel.featureNames.map(() => 0),
+      intercept: 0, // rawScore = sigmoid(0) = 0.50 (50.0% >= 30.0%)
+      plattA: 1,
+      plattB: -1.5, // calProb = sigmoid(-1.5) = 0.1824 (18.2% < 30.0%)
+      threshold: 0.3,
+      calibrated: true,
+    };
+
+    const res = runAiPilotCycleInMemory(acc, {
+      feeds: { BTCUSDT: bars },
+      now,
+      overrideModel: shiftModel,
+    });
+
+    const rejectedByAi = res.decisionsThisCycle.filter(
+      (d) => d.action === "REJECTED" && d.reasonRu.includes("AI Filter отклонил сигнал")
+    );
+    // Sanity check inference label contract even if trend candles don't trigger a candidate
+    const infCheck = runModelInference(
+      shiftModel,
+      realModel.featureNames.reduce((obj, k) => ({ ...obj, [k]: 0 }), {}) as unknown as AiPilotFeatures,
+      "BULL",
+      "LONG"
+    );
+    expect(infCheck.rawScore).toBeCloseTo(0.5, 4);
+    expect(infCheck.winProbability).toBeLessThan(shiftModel.threshold);
+    expect(infCheck.approved).toBe(false);
+
+    for (const dec of rejectedByAi) {
+      expect(dec.reasonRu).toContain("вероятность");
+      expect(dec.reasonRu).toContain("18.2% < порог 30.0%");
+      expect(dec.reasonRu).not.toContain("50.0% < порог");
+    }
+  });
 });
