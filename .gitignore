@@ -5,8 +5,9 @@ build
 .DS_Store
 Thumbs.db
 
-# macOS duplicate files (e.g., "filename 2.ext")
-* 2.*
+# macOS / iCloud duplicate conflict files (e.g., "filename 2.ext", "filename 3.ext")
+* [0-9].*
+* [0-9][0-9].*
 
 # Environment & Secrets (NEVER commit secrets)
 .env

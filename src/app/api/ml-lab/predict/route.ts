@@ -74,6 +74,12 @@ export async function GET(request: NextRequest) {
       );
     }
     const rows = JSON.parse(fs.readFileSync(predsPath, "utf-8"));
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return NextResponse.json(
+        { success: false, error: "Saved ML predictions file is empty." },
+        { status: 404 }
+      );
+    }
     const last = rows[rows.length - 1];
     const baseClose = Number(last.prev_close);
 
@@ -86,6 +92,13 @@ export async function GET(request: NextRequest) {
         delta_pct: Number(pct.toFixed(4)),
         direction: delta > 0 ? "UP" : delta < 0 ? "DOWN" : "FLAT",
       };
+    };
+
+    const predictions = {
+      "Naive Persistence": buildEntry(Number(last.pred_naive_persistence)),
+      "Linear Regression": buildEntry(Number(last.pred_linear_regression)),
+      "Random Forest": buildEntry(Number(last.pred_random_forest)),
+      LSTM: buildEntry(Number(last.pred_lstm)),
     };
 
     return NextResponse.json({
@@ -101,12 +114,7 @@ export async function GET(request: NextRequest) {
       latest_closed_candle_utc: last.timestamp_utc,
       latest_close: baseClose,
       target_candle_utc: last.target_timestamp_utc,
-      predictions: {
-        "Naive Persistence": buildEntry(Number(last.pred_naive_persistence)),
-        "Linear Regression": buildEntry(Number(last.pred_linear_regression)),
-        "Random Forest": buildEntry(Number(last.pred_random_forest)),
-        LSTM: buildEntry(Number(last.pred_lstm)),
-      },
+      predictions,
       recent_candles: rows.slice(-48).map((r: any) => ({
         open_time: r.open_time,
         timestamp_utc: r.timestamp_utc,

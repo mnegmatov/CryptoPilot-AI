@@ -4,7 +4,6 @@ import React, { useEffect, useRef } from "react";
 import {
   AlertTriangle,
   Maximize2,
-  Minimize2,
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
@@ -398,11 +397,7 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
             aria-label="Авто-масштаб графика"
             className="hidden sm:flex items-center justify-center p-1.5 rounded-md bg-[#131518] hover:bg-[#1A1D22] text-[#8E95A2] hover:text-[#F3F4F6] border border-[#24272E] transition-colors"
           >
-            {isExpanded ? (
-              <Minimize2 className="h-3.5 w-3.5" />
-            ) : (
-              <Maximize2 className="h-3.5 w-3.5" />
-            )}
+            <Maximize2 className="h-3.5 w-3.5" />
           </button>
 
           {onToggleExpand && (

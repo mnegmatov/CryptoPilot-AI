@@ -59,9 +59,9 @@ export default function MLLabPage() {
       <CommandPalette
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
-        onSelectSymbol={() => {
+        onSelectSymbol={(sym) => {
           setIsSearchOpen(false);
-          router.push("/");
+          router.push(`/?symbol=${encodeURIComponent(sym)}`);
         }}
       />
     </div>

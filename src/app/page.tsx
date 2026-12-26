@@ -26,6 +26,10 @@ export default function TerminalPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const tabParam = params.get("tab");
+    const symbolParam = params.get("symbol")?.toUpperCase();
+    if (symbolParam && /^[A-Z0-9]{5,20}$/.test(symbolParam)) {
+      setSelectedSymbol(symbolParam);
+    }
     if (
       tabParam === "terminal" ||
       tabParam === "ai-pilot" ||
@@ -172,7 +176,7 @@ export default function TerminalPage() {
   // Lightly prefetch signal statuses for top pairs so watchlist shows real badges immediately
   useEffect(() => {
     let active = true;
-    const topPairs = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT"];
+    const topPairs = ["ETHUSDT", "SOLUSDT", "BNBUSDT"];
     topPairs.forEach((sym) => {
       fetch(`/api/signal?symbol=${sym}`)
         .then((res) => res.json())
@@ -228,55 +232,92 @@ export default function TerminalPage() {
   useEffect(() => {
     if (!navigationReady || activeTab !== "terminal") return;
     let ws: WebSocket | null = null;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let reconnectAttempts = 0;
+    const maxReconnectAttempts = 10;
     let isMounted = true;
 
-    try {
-      const formatted = selectedSymbol.toLowerCase().replace(/[^a-z0-9]/g, "");
-      ws = new WebSocket(`wss://stream.binance.com:9443/ws/${formatted}@kline_${timeframe}`);
+    const formatted = selectedSymbol.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-      ws.onmessage = (event) => {
-        if (!isMounted) return;
-        try {
-          const message = JSON.parse(event.data);
-          if (message && message.k) {
-            const k = message.k;
-            const currentPrice = parseFloat(k.c);
-            if (!Number.isFinite(currentPrice) || currentPrice <= 0) return;
+    const connect = () => {
+      if (!isMounted) return;
+      try {
+        const socket = new WebSocket(
+          `wss://stream.binance.com:9443/ws/${formatted}@kline_${timeframe}`
+        );
+        ws = socket;
 
-            setLiveTick({
-              symbol: selectedSymbol,
-              timeframe,
-              time: Math.floor(Number(k.t) / 1000),
-              open: parseFloat(k.o),
-              high: parseFloat(k.h),
-              low: parseFloat(k.l),
-              close: currentPrice,
-              volume: parseFloat(k.v),
-            });
+        socket.onopen = () => {
+          reconnectAttempts = 0;
+        };
 
-            const now = Date.now();
-            if (now - lastWatchlistTickRef.current >= 1000) {
-              lastWatchlistTickRef.current = now;
-              setWatchlist((prev) =>
-                prev.map((item) =>
-                  item.symbol === selectedSymbol
-                    ? { ...item, lastPrice: currentPrice }
-                    : item
-                )
-              );
+        socket.onmessage = (event) => {
+          if (!isMounted) return;
+          try {
+            const message = JSON.parse(event.data);
+            if (message && message.k) {
+              const k = message.k;
+              const currentPrice = parseFloat(k.c);
+              if (!Number.isFinite(currentPrice) || currentPrice <= 0) return;
+
+              setLiveTick({
+                symbol: selectedSymbol,
+                timeframe,
+                time: Math.floor(Number(k.t) / 1000),
+                open: parseFloat(k.o),
+                high: parseFloat(k.h),
+                low: parseFloat(k.l),
+                close: currentPrice,
+                volume: parseFloat(k.v),
+              });
+
+              const now = Date.now();
+              if (now - lastWatchlistTickRef.current >= 1000) {
+                lastWatchlistTickRef.current = now;
+                setWatchlist((prev) =>
+                  prev.map((item) =>
+                    item.symbol === selectedSymbol
+                      ? { ...item, lastPrice: currentPrice }
+                      : item
+                  )
+                );
+              }
             }
+          } catch {
+            // Ignore parse errors
           }
-        } catch {
-          // Ignore parse errors
-        }
-      };
-    } catch {
-      // Graceful fallback to REST polling
-    }
+        };
+
+        socket.onerror = () => {
+          socket.close();
+        };
+
+        socket.onclose = () => {
+          if (!isMounted || reconnectAttempts >= maxReconnectAttempts) return;
+          const delay = Math.min(1000 * Math.pow(1.5, reconnectAttempts), 15000);
+          reconnectAttempts += 1;
+          reconnectTimer = setTimeout(connect, delay);
+        };
+      } catch {
+        // Graceful fallback to REST polling
+      }
+    };
+
+    connect();
 
     return () => {
       isMounted = false;
-      if (ws) ws.close();
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (ws) {
+        ws.onopen = null;
+        ws.onmessage = null;
+        ws.onerror = null;
+        ws.onclose = null;
+        ws.close();
+      }
     };
   }, [navigationReady, activeTab, selectedSymbol, timeframe]);
 

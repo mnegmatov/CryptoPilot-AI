@@ -14,6 +14,7 @@ import { evaluateBreakoutLevels, PAPER_BREAKOUT } from "@/core/breakout-paper/st
 import { BreakoutPaperService } from "@/core/breakout-paper/service";
 import { generateModelDSignalFrom4hCandles } from "@/core/signals/generator";
 import { PaperTradingWallet } from "@/core/paper/wallet";
+import { PaperTradingService } from "@/core/paper/service";
 import { replayCross, type ShadowAccount } from "@/core/paper/shadow";
 import { createInitialAccount } from "@/core/paper/storage";
 import type { Candle, TradingSignal } from "@/core/types";
@@ -329,5 +330,90 @@ describe("Bot audit fixes", () => {
     replayCross(acc50, { BTCUSDT: makeCrossBars() }, candleOpen + 50 * 60 * 1000);
     expect(acc50.positions).toHaveLength(0);
     expect(acc50.signals.BTCUSDT).toBe("SKIPPED");
+  });
+
+  it("rejects invalid symbol on /api/signal-model-d and disallows GET execution when authorized", async () => {
+    (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+    process.env.CRON_SECRET = "prod-cron-secret";
+    delete process.env.ADMIN_API_SECRET;
+
+    const { GET: getSignalModelD } = await import("@/app/api/signal-model-d/route");
+
+    const invalidRes = await getSignalModelD(
+      new NextRequest("http://localhost/api/signal-model-d?symbol=../etc", {
+        headers: { "x-forwarded-for": "198.51.100.40" },
+      })
+    );
+    expect(invalidRes.status).toBe(400);
+
+    const getExecAuthRes = await getSignalModelD(
+      new NextRequest("http://localhost/api/signal-model-d?symbol=BTCUSDT&execute=true", {
+        headers: {
+          authorization: "Bearer prod-cron-secret",
+          "x-forwarded-for": "198.51.100.41",
+        },
+      })
+    );
+    expect(getExecAuthRes.status).toBe(405);
+    expect(getExecAuthRes.headers.get("Allow")).toBe("POST");
+  });
+
+  it("PaperTradingService.executeModelDAutoCycle normalizes symbol keys in lastProcessedCandles", async () => {
+    const paperStatePath = path.join(process.cwd(), "data", "paper_trading_state.json");
+    const hadState = fs.existsSync(paperStatePath);
+    const originalState = hadState ? fs.readFileSync(paperStatePath, "utf-8") : null;
+
+    try {
+      (process.env as Record<string, string | undefined>).NODE_ENV = "test";
+      delete process.env.VERCEL;
+      delete process.env.UPSTASH_REDIS_REST_URL;
+      delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      delete process.env.KV_REST_API_URL;
+      delete process.env.KV_REST_API_TOKEN;
+
+      const { setCustomRedisClient } = await import("@/core/paper/storage");
+      setCustomRedisClient(null);
+
+      await PaperTradingService.resetAccount(10000);
+
+      const baseTime = 1700000000000;
+      const bars: Candle[] = Array.from({ length: 220 }, (_, i) => {
+        const price = 100 + i * 0.4;
+        return {
+          timestamp: baseTime + i * FOUR_HOURS_MS,
+          open: price,
+          high: price + 1,
+          low: price - 1,
+          close: price,
+          volume: 1000,
+        };
+      });
+      // Force last completed candle (index 218) to pull back below EMA20 and close above it
+      bars[218].low = bars[218].close - 25;
+
+      const context = {
+        fundingRate: 0.0001,
+        openInterest: null,
+        fearGreedIndex: 55,
+        fearGreedSentiment: "Neutral",
+        btcDominance: 55,
+        marketRegime: "TRENDING_BULL" as const,
+      };
+
+      const first = await PaperTradingService.executeModelDAutoCycle("BTC/USDT", bars, context, true);
+      expect(first.signal.stance).toBe("BUY");
+      expect(first.account.lastProcessedCandles?.BTCUSDT).toBe(bars[218].timestamp);
+      expect(first.account.lastProcessedCandles?.["BTC/USDT"]).toBeUndefined();
+
+      const second = await PaperTradingService.executeModelDAutoCycle("BTCUSDT", bars, context, true);
+      expect(second.skippedDuplicateCandle).toBe(true);
+      expect(second.openedPosition).toBeUndefined();
+    } finally {
+      if (hadState && originalState !== null) {
+        fs.writeFileSync(paperStatePath, originalState, "utf-8");
+      } else if (fs.existsSync(paperStatePath)) {
+        fs.unlinkSync(paperStatePath);
+      }
+    }
   });
 });

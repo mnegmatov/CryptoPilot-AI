@@ -59,8 +59,22 @@ export const BreakoutPaperView: React.FC = () => {
       if (data.success && data.report) {
         setOffline(false);
         setAccount(data.report.account);
-        setTelemetries(data.report.account.telemetries ?? data.report.telemetries);
+        const nextTelemetries =
+          data.report.telemetries && Object.keys(data.report.telemetries).length > 0
+            ? data.report.telemetries
+            : data.report.account?.telemetries;
+        if (nextTelemetries && Object.keys(nextTelemetries).length > 0) {
+          setTelemetries(nextTelemetries);
+        }
         if (data.snapshots) setSnapshots(data.snapshots);
+
+        if (data.report.skipped) {
+          toast.info(
+            data.report.skipReason ||
+              "Цикл пропущен: повторный запуск ограничен интервалом 60с."
+          );
+          return;
+        }
 
         if (data.report.openedPositionsThisCycle?.length > 0) {
           data.report.openedPositionsThisCycle.forEach((p: BreakoutPosition) => {

@@ -10,6 +10,8 @@ import { verifyAdminAuthorization } from "@/core/security/admin-auth";
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+const SYMBOL_PATTERN = /^[A-Z0-9]{5,20}$/;
+
 const NO_CACHE_HEADERS = {
   "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
   Pragma: "no-cache",
@@ -45,6 +47,16 @@ async function handleModelDSignal(request: NextRequest) {
   const execute =
     searchParams.get("execute") === "true" || searchParams.get("autoTrade") === "true";
 
+  if (!SYMBOL_PATTERN.test(symbol)) {
+    const errorPayload: ApiErrorResponse = {
+      success: false,
+      error: "Invalid symbol format",
+      code: "INVALID_PARAMETER",
+      timestamp: Date.now(),
+    };
+    return NextResponse.json(errorPayload, { status: 400, headers: NO_CACHE_HEADERS });
+  }
+
   if (execute) {
     const auth = verifyAdminAuthorization(request);
     if (!auth.authorized) {
@@ -56,6 +68,19 @@ async function handleModelDSignal(request: NextRequest) {
         timestamp: Date.now(),
       };
       return NextResponse.json(errorPayload, { status: 401, headers: NO_CACHE_HEADERS });
+    }
+
+    if (request.method === "GET") {
+      const errorPayload: ApiErrorResponse = {
+        success: false,
+        error: "Method Not Allowed: Use POST to execute a Model D cycle",
+        code: "INVALID_PARAMETER",
+        timestamp: Date.now(),
+      };
+      return NextResponse.json(errorPayload, {
+        status: 405,
+        headers: { ...NO_CACHE_HEADERS, Allow: "POST" },
+      });
     }
   }
 

@@ -85,7 +85,7 @@ export class BinanceWebSocketStreamer {
       };
 
       this.ws.onerror = () => {
-        this.handleReconnect();
+        this.ws?.close();
       };
 
       this.ws.onclose = () => {
@@ -109,7 +109,10 @@ export class BinanceWebSocketStreamer {
   }
 
   public disconnect() {
-    if (this.reconnectTimeout) clearTimeout(this.reconnectTimeout);
+    if (this.reconnectTimeout) {
+      clearTimeout(this.reconnectTimeout);
+      this.reconnectTimeout = null;
+    }
     if (this.ws) {
       this.ws.onopen = null;
       this.ws.onmessage = null;

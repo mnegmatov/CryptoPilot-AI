@@ -202,20 +202,24 @@ export class PaperTradingService {
       const lastClosedBar = candles4h[candles4h.length - 2];
       const lastClosedBarTimestamp = lastClosedBar?.timestamp;
 
+      const normSymbol = symbol.replace("/", "").toUpperCase();
+
       if (!acc.lastProcessedCandles) {
         acc.lastProcessedCandles = {};
       }
 
+      const prevProcessed = Math.max(
+        acc.lastProcessedCandles[normSymbol] ?? 0,
+        acc.lastProcessedCandles[symbol] ?? 0
+      );
       const alreadyProcessed =
-        lastClosedBarTimestamp !== undefined &&
-        acc.lastProcessedCandles[symbol] >= lastClosedBarTimestamp;
+        lastClosedBarTimestamp !== undefined && prevProcessed >= lastClosedBarTimestamp;
 
       let openedPosition: PaperPosition | undefined;
       let skippedDuplicateCandle = false;
 
-      const normSymbol = symbol.replace("/", "");
       const hasOpenPosition = acc.positions.some(
-        (p) => p.asset.replace("/", "") === normSymbol && p.status === "OPEN"
+        (p) => p.asset.replace("/", "").toUpperCase() === normSymbol && p.status === "OPEN"
       );
 
       if (autoTrade && signal.stance === "BUY" && !alreadyProcessed) {
@@ -223,7 +227,7 @@ export class PaperTradingService {
         // already open. This prevents a same-bar re-entry after an intra-candle
         // trailing-stop exit.
         if (lastClosedBarTimestamp !== undefined) {
-          acc.lastProcessedCandles[symbol] = lastClosedBarTimestamp;
+          acc.lastProcessedCandles[normSymbol] = lastClosedBarTimestamp;
         }
 
         if (!hasOpenPosition && !closedPositions.length) {

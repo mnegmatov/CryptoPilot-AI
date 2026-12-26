@@ -169,7 +169,11 @@ export const MLLabView: React.FC = () => {
       const res = await fetch(`/api/ml-lab/predict?symbol=${sym}`, { cache: "no-store" });
       const data = await res.json();
       if (id !== forecastId.current) return;
-      if (res.ok && data.success && data.isLive) {
+      const isLivePayload =
+        data.isLive === true ||
+        data.inferenceMode === "local_python_api" ||
+        data.inferenceMode === "local_python_cli";
+      if (res.ok && data.success && isLivePayload) {
         setLiveForecast(data);
       } else {
         setLiveError(data.error || "Онлайн-прогноз недоступен. Для расчёта нужен локальный сервис Python.");
