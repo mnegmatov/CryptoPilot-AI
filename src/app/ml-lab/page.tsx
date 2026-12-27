@@ -50,7 +50,7 @@ export default function MLLabPage() {
   };
 
   return (
-    <div className="h-screen h-[100dvh] bg-[#0C0D0F] flex flex-col font-sans overflow-hidden">
+    <div className="fixed inset-0 bg-[#0C0D0F] flex flex-col font-sans overflow-hidden">
       <Header
         activeTab="research"
         setActiveTab={handleTabChange}

@@ -501,7 +501,7 @@ export default function TerminalPage() {
   const activeSignal = signal?.asset.replace("/", "") === selectedSymbol ? signal : null;
 
   return (
-    <div className="h-screen h-[100dvh] bg-[#0C0D0F] flex flex-col font-sans overflow-hidden">
+    <div className="fixed inset-0 bg-[#0C0D0F] flex flex-col font-sans overflow-hidden">
       {/* Unified Carbon Top Bar */}
       <Header
         activeTab={activeTab}
@@ -524,7 +524,7 @@ export default function TerminalPage() {
             </div>
 
             {/* Center Candlestick Chart (always visible on mobile & desktop!) */}
-            <div className="flex-1 min-h-0 flex flex-col min-w-0">
+            <div className="flex-1 min-h-0 flex flex-col min-w-0 overflow-hidden">
               <TradingViewChart
                 key={selectedSymbol + timeframe}
                 symbol={selectedSymbol}

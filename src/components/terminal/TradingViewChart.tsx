@@ -330,7 +330,7 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
   const baseSymbol = symbol.replace("USDT", "");
 
   return (
-    <div className="flex-1 flex flex-col h-full min-h-0 bg-[#0C0D0F] min-w-0">
+    <div className="flex-1 flex flex-col min-h-0 bg-[#0C0D0F] min-w-0 overflow-hidden">
       {/* Sleek Chart Toolbar */}
       <div className="min-h-12 lg:min-h-11 py-1.5 border-b border-[#24272E] px-2.5 sm:px-4 flex flex-wrap items-center justify-between bg-[#0C0D0F] shrink-0 gap-2">
         {/* Left: Symbol Switcher (mobile button) + Live Price + 24h % */}
@@ -441,7 +441,7 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
       {/* Chart Canvas & Overlays */}
       <div
         ref={wrapperRef}
-        className="flex-1 min-h-0 relative w-full h-full overflow-hidden"
+        className="flex-1 min-h-0 relative w-full overflow-hidden"
       >
         {loading && (
           <div className="absolute inset-0 z-20 bg-[#0C0D0F]/65 backdrop-blur-[2px] flex items-center justify-center">

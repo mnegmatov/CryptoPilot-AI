@@ -197,27 +197,17 @@ export const SignalDossier: React.FC<SignalDossierProps> = ({
 
     return (
       <>
-        {/* Header */}
-        <div className="h-11 px-4 border-b border-[#24272E] flex items-center justify-between shrink-0">
-          <span className="text-[13px] font-semibold text-[#F3F4F6] tracking-tight">
-            {baseAsset} · Сетап и риск
-          </span>
-          <div className="flex items-center gap-1.5">
+        {/* Header (hidden inside expanded mobile sheet because sheet renders pinned header) */}
+        {!isMobileSheet && (
+          <div className="h-11 px-4 border-b border-[#24272E] flex items-center justify-between shrink-0">
+            <span className="text-[13px] font-semibold text-[#F3F4F6] tracking-tight">
+              {baseAsset} · Сетап и риск
+            </span>
             <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold border tracking-wide ${stanceBadgeClass}`}>
               {stanceLabel}
             </span>
-            {isMobileSheet && onToggleExpand && (
-              <button
-                type="button"
-                onClick={onToggleExpand}
-                aria-label="Свернуть панель сигнала"
-                className="min-h-[40px] min-w-[40px] -mr-2 flex items-center justify-center rounded-md text-[#8E95A2] hover:text-[#F3F4F6]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
           </div>
-        </div>
+        )}
 
         {/* Inline error on refresh failure when prior signal exists */}
         {error && (
@@ -570,24 +560,48 @@ export const SignalDossier: React.FC<SignalDossierProps> = ({
     return (
       <div className="fixed inset-0 z-50 lg:hidden flex flex-col justify-end">
         <div
-          className="absolute inset-0 bg-black/65 backdrop-blur-[1px]"
+          className="absolute inset-0 bg-black/70 backdrop-blur-[1px]"
           onClick={onToggleExpand}
         />
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Разбор сигнала"
-          className="relative z-10 w-full max-h-[84dvh] bg-[#131518] border-t border-[#323640] rounded-t-2xl shadow-2xl flex flex-col overflow-hidden"
+          className="relative z-10 w-full max-h-[82vh] max-h-[82dvh] bg-[#131518] border-t border-[#323640] rounded-t-2xl shadow-2xl flex flex-col overflow-hidden"
         >
-          <button
-            type="button"
-            onClick={onToggleExpand}
-            aria-label="Свернуть шторку"
-            className="w-full py-2 flex items-center justify-center shrink-0"
-          >
-            <span className="w-10 h-1 rounded-full bg-[#323640]" />
-          </button>
-          <div className="flex-1 min-h-0 overflow-y-auto terminal-panel-scroll flex flex-col">
+          {/* Pinned sheet handle + header (never scrolls away!) */}
+          <div className="shrink-0 border-b border-[#24272E] bg-[#131518]">
+            <button
+              type="button"
+              onClick={onToggleExpand}
+              aria-label="Свернуть шторку"
+              className="w-full pt-2.5 pb-1 flex items-center justify-center"
+            >
+              <span className="w-10 h-1 rounded-full bg-[#323640]" />
+            </button>
+            <div className="px-4 pb-2.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-[13px] font-semibold text-[#F3F4F6] tracking-tight truncate">
+                  {baseAsset ? `${baseAsset} · Сетап и риск` : "Разбор сигнала"}
+                </span>
+                {signal && (
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold border tracking-wide shrink-0 ${stanceBadgeClass}`}>
+                    {stanceLabel}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={onToggleExpand}
+                aria-label="Свернуть панель сигнала"
+                className="min-h-[40px] min-w-[40px] -mr-2 flex items-center justify-center rounded-md text-[#8E95A2] hover:text-[#F3F4F6] active:bg-[#1A1D22]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain terminal-panel-scroll flex flex-col pb-[max(1.25rem,env(safe-area-inset-bottom))]">
             {renderInner()}
           </div>
         </div>
