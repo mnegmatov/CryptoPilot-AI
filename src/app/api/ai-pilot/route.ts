@@ -19,7 +19,7 @@ const postSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("cycle") }),
   z.object({ action: z.literal("reset") }),
   z.object({ action: z.literal("emergency_stop"), enabled: z.boolean(), reason: z.string().max(200).optional() }),
-  z.object({ action: z.literal("rollback_model"), targetVersion: z.enum(["champion-v1", "challenger-v1"]), reason: z.string().max(200).optional() }),
+  z.object({ action: z.literal("rollback_model"), targetVersion: z.enum(["champion-v1", "challenger-v1", "challenger-v2"]), reason: z.string().max(200).optional() }),
   z.object({ action: z.literal("set_filter_mode"), filterMode: z.enum(["ml_filter", "ml_shadow_only"]) }),
 ]);
 

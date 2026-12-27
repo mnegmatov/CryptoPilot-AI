@@ -9,6 +9,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // Ignore macOS/iCloud duplicate conflict files
+    exclude: ["**/node_modules/**", "**/.next/**", "**/* [0-9].*", "**/* [0-9][0-9].*"],
     // Integration suites share the same local paper ledgers.
     fileParallelism: false,
   },

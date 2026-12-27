@@ -25,9 +25,11 @@ data/paper_trading_state.json
 data/*_paper_trading_state.json
 data/breakout_paper_trading_state.json
 data/ai_pilot_state.json
+data/comparison_equity_history.json
 
 # Historical market data & generated distributions
 data/historical/*.csv
+data/historical/external/
 research/ai_pilot/results/meta_candidates_summary.csv
 research/reports/equity_curves.json
 research/reports/monte_carlo_distributions.json
@@ -39,8 +41,9 @@ test*.js
 test_*.js
 format_results.js
 
-# Transpiled JS artifacts in src (source is TypeScript)
+# Transpiled JS artifacts in src and research (source is TypeScript)
 src/**/*.js
+research/**/*.js
 
 # Python ML virtual environment and caches
 ml_prediction/.venv/

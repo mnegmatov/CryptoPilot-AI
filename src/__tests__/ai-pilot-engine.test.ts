@@ -3,7 +3,7 @@ import path from "path";
 import { describe, expect, it } from "vitest";
 import { AI_PILOT_UNIVERSE, runAiPilotCycleInMemory } from "../core/ai-pilot/engine";
 import { createInitialAiPilotAccount, resetAiPilotAccount, setCustomAiPilotRedisClient, AI_PILOT_STORAGE_KEY } from "../core/ai-pilot/storage";
-import { runModelInference } from "../core/ai-pilot/inference";
+import { runModelInference, validateArtifact } from "../core/ai-pilot/inference";
 import type { Candle } from "../core/types";
 import type { AiPilotFeatures, ModelArtifact } from "../core/ai-pilot/types";
 import type { Redis } from "@upstash/redis";
@@ -389,5 +389,20 @@ describe("AI Pilot Engine & Persistence", () => {
     expect(AI_PILOT_UNIVERSE).toContain("XRPUSDT");
     expect(AI_PILOT_UNIVERSE).toContain("DOGEUSDT");
     expect(AI_PILOT_UNIVERSE).toContain("SUIUSDT");
+  });
+
+  it("validates exported challenger-v2 external-data artifact and runs TS inference cleanly", () => {
+    const v2Path = path.join(process.cwd(), "src", "core", "ai-pilot", "models", "challenger-v2.json");
+    if (!fs.existsSync(v2Path)) return;
+    const model = JSON.parse(fs.readFileSync(v2Path, "utf-8")) as ModelArtifact;
+    expect(validateArtifact(model)).toBe(true);
+    expect(model.featureNames.length).toBeGreaterThan(30);
+    const dummy = model.featureNames.reduce((acc, k) => ({ ...acc, [k]: NaN }), {}) as unknown as AiPilotFeatures;
+    dummy.fng_score = 25;
+    dummy.funding_rate_latest = 0.0001;
+    const inf = runModelInference(model, dummy, "BULL", "LONG");
+    expect(inf.available).toBe(true);
+    expect(inf.rawScore).toBeGreaterThan(0);
+    expect(inf.rawScore).toBeLessThan(1);
   });
 });

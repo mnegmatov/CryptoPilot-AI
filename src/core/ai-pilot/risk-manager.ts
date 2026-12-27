@@ -25,6 +25,8 @@ export const AI_PILOT_RISK_LIMITS = {
   lossStreakPauseBars: 3, // 12h
   maxQuoteAgeMs: 25 * 60 * 1000,
   correlationBlockThreshold: 0.85,
+  correlationSoftScaleThreshold: 0.75,
+  correlationHardBlockThreshold: 0.90,
 } as const;
 
 export interface RiskCheckInput {
@@ -40,6 +42,8 @@ export interface RiskCheckInput {
   quoteTimestamp: number;
   isHighVolBar: boolean;
   externalRadar?: ExternalRadarSnapshot | null;
+  maxOpenPairwiseCorr?: number | null;
+  mostCorrelatedOpenAsset?: string | null;
 }
 
 export interface RiskCheckResult {
@@ -77,7 +81,11 @@ export function evaluateNewEntryRisk(input: RiskCheckInput): RiskCheckResult {
     effectiveRiskScale: 0,
   });
 
-  const { account, asset, direction, entryPrice, stopDist, regime, btcCorrelation, candleTimestamp, now, quoteTimestamp, isHighVolBar, externalRadar } = input;
+  const {
+    account, asset, direction, entryPrice, stopDist, regime, btcCorrelation,
+    candleTimestamp, now, quoteTimestamp, isHighVolBar, externalRadar,
+    maxOpenPairwiseCorr, mostCorrelatedOpenAsset,
+  } = input;
   const L = AI_PILOT_RISK_LIMITS;
 
   if (account.emergencyStop) {
@@ -142,11 +150,27 @@ export function evaluateNewEntryRisk(input: RiskCheckInput): RiskCheckResult {
     return deny(`Достигнут недельный лимит убытка (${(L.maxWeeklyLossPct * 100).toFixed(1)}%)`);
   }
 
-  // Correlation control: avoid stacking 2 highly correlated same-direction bets
+  // Correlation control: pairwise portfolio matrix hard-blocks >= 0.90 and scales down >= 0.75
   let corrScale = 1.0;
+  let pairwiseScaled = false;
   const sameDirOpen = account.positions.filter((p) => p.direction === direction);
-  if (sameDirOpen.length > 0 && Math.abs(btcCorrelation) >= L.correlationBlockThreshold) {
-    corrScale = 0.65; // Scale down risk rather than concentrating correlated beta
+  if (sameDirOpen.length > 0) {
+    if (
+      typeof maxOpenPairwiseCorr === "number" &&
+      Number.isFinite(maxOpenPairwiseCorr)
+    ) {
+      if (maxOpenPairwiseCorr >= L.correlationHardBlockThreshold) {
+        return deny(
+          `Высокая корреляция с открытой позицией ${mostCorrelatedOpenAsset ?? "портфеля"} (ρ=${maxOpenPairwiseCorr.toFixed(2)} ≥ ${L.correlationHardBlockThreshold.toFixed(2)}) — дублирующая ставка заблокирована`
+        );
+      }
+      if (maxOpenPairwiseCorr >= L.correlationSoftScaleThreshold) {
+        corrScale = 0.65;
+        pairwiseScaled = true;
+      }
+    } else if (Math.abs(btcCorrelation) >= L.correlationBlockThreshold) {
+      corrScale = 0.65;
+    }
   }
 
   // Automatic drawdown de-risking (never increases risk after a loss!)
@@ -205,7 +229,9 @@ export function evaluateNewEntryRisk(input: RiskCheckInput): RiskCheckResult {
       : ddScale < 1
         ? `Риск снижен до ${actualRiskPercent.toFixed(2)}% (автозащита при просадке ${(dd * 100).toFixed(1)}%)`
         : corrScale < 1
-          ? `Риск снижен до ${actualRiskPercent.toFixed(2)}% (корреляционный контроль к BTC)`
+          ? pairwiseScaled
+            ? `Риск снижен до ${actualRiskPercent.toFixed(2)}% (корреляция с ${mostCorrelatedOpenAsset ?? "портфелем"} ρ=${(maxOpenPairwiseCorr ?? 0).toFixed(2)})`
+            : `Риск снижен до ${actualRiskPercent.toFixed(2)}% (корреляционный контроль к BTC)`
           : `Одобрено Risk Manager (риск ${actualRiskPercent.toFixed(2)}%)`,
     qty,
     notional,

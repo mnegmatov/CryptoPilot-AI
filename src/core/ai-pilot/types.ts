@@ -55,6 +55,22 @@ export interface AiPilotFeatures {
   rel_strength_18: number;
   body_ratio: number;
   direction_num: number;
+  // Optional live external features consumed by challenger-v2 when present
+  fng_score?: number;
+  fng_chg_7d?: number;
+  stablecoin_mcap_chg_7d?: number;
+  stablecoin_mcap_chg_30d?: number;
+  vix_level?: number;
+  vix_chg_5d?: number;
+  dxy_ret_5d?: number;
+  dxy_ret_20d?: number;
+  nasdaq_ret_5d?: number;
+  nasdaq_ret_20d?: number;
+  us10y_level?: number;
+  us10y_chg_5d?: number;
+  funding_rate_latest?: number;
+  funding_rate_mean_7d?: number;
+  funding_rate_zscore?: number;
 }
 
 export interface CompactTreeNode {
@@ -291,7 +307,7 @@ export interface AiPilotAccount {
   streakPauseUntil: number;
   emergencyStop: boolean;
   emergencyStopReason?: string;
-  activeModelVersion: "champion-v1" | "challenger-v1";
+  activeModelVersion: "champion-v1" | "challenger-v1" | "challenger-v2";
   filterMode?: AiPilotFilterMode;
   status: AiPilotRuntimeStatus;
   statusMessageRu: string;

@@ -200,9 +200,8 @@ export function AiPilotView() {
     }
   }, [acc, load]);
 
-  const handleSwitchModel = useCallback(async () => {
-    if (!acc) return;
-    const targetVersion = acc.activeModelVersion === "champion-v1" ? "challenger-v1" : "champion-v1";
+  const handleSwitchModel = useCallback(async (targetVersion: "champion-v1" | "challenger-v1" | "challenger-v2") => {
+    if (!acc || targetVersion === acc.activeModelVersion) return;
     if (!window.confirm(`Переключить активную модель AI Pilot с ${acc.activeModelVersion} на ${targetVersion}? История сделок сохранится.`)) {
       return;
     }
@@ -577,6 +576,7 @@ export function AiPilotView() {
                   <span>Совокупный риск</span><span className="font-mono text-[#F3F4F6] text-right">макс. 1,00%</span>
                   <span>Позиции / плечо</span><span className="font-mono text-[#F3F4F6] text-right">макс. 2 / без плеча</span>
                   <span>Дневной / недельный стоп</span><span className="font-mono text-[#F3F4F6] text-right">1,5% / 4,0%</span>
+                  <span>Корреляционный контроль</span><span className="font-mono text-[#F3F4F6] text-right">блок ≥0,90 / ×0,65 ≥0,75</span>
                   <span>Лимит макс. просадки</span><span className="font-mono text-[#F3F4F6] text-right">10,0%</span>
                   <span>Комиссии / проскальзывание / funding</span>
                   <span className="font-mono text-[#F3F4F6] text-right">
@@ -629,17 +629,20 @@ export function AiPilotView() {
                     : "Модель соответствует базовым критериям валидации и продолжает наблюдаться в forward-тесте."}
                 </p>
                 <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#24272E]">
-                  <button
-                    type="button"
-                    onClick={handleSwitchModel}
-                    disabled={busyAction !== null}
-                    className="min-h-[34px] px-2.5 flex items-center gap-1.5 rounded border border-[#323640] bg-[#1A1D22] hover:border-[#F59E0B]/60 text-[11px] text-[#CBD5E1] transition-colors disabled:opacity-50"
-                  >
-                    <Repeat className="h-3.5 w-3.5" />
-                    {acc.activeModelVersion === "champion-v1"
-                      ? "Переключить на challenger-v1"
-                      : "Вернуть champion-v1"}
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <Repeat className="h-3.5 w-3.5 text-[#8E95A2]" />
+                    <select
+                      value={acc.activeModelVersion}
+                      onChange={(e) => handleSwitchModel(e.target.value as "champion-v1" | "challenger-v1" | "challenger-v2")}
+                      disabled={busyAction !== null}
+                      aria-label="Активная модель AI Pilot"
+                      className="min-h-[34px] px-2 rounded border border-[#323640] bg-[#1A1D22] text-[11px] font-mono text-[#CBD5E1] focus:border-[#F59E0B] focus:outline-none disabled:opacity-50"
+                    >
+                      <option value="champion-v1">champion-v1 (Price)</option>
+                      <option value="challenger-v1">challenger-v1 (RF)</option>
+                      <option value="challenger-v2">challenger-v2 (External)</option>
+                    </select>
+                  </div>
                   <button
                     type="button"
                     onClick={handleToggleFilterMode}

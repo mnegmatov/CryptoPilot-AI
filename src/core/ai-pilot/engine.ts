@@ -4,6 +4,7 @@ import type { Candle } from "../types";
 import type { ExternalRadarSnapshot } from "../external/types";
 import { BOT_UNIVERSE } from "../paper/universe";
 import { computeAiPilotBarContext, REGIME_LABELS_RU } from "./features";
+import { evaluatePortfolioCorrelation } from "./correlation";
 import { runModelInference, validateArtifact } from "./inference";
 import { computeDriftMetrics } from "./monitoring";
 import { AI_PILOT_RISK_LIMITS, evaluateNewEntryRisk } from "./risk-manager";
@@ -35,19 +36,32 @@ function readModelFile(fileName: string): ModelArtifact | null {
   }
 }
 
-export function loadModels(activeVersion: "champion-v1" | "challenger-v1" = "champion-v1"): {
+export function loadModels(activeVersion: "champion-v1" | "challenger-v1" | "challenger-v2" = "champion-v1"): {
   active: ModelArtifact | null;
   shadow: ModelArtifact | null;
   champion: ModelArtifact | null;
   challenger: ModelArtifact | null;
+  challengerV2: ModelArtifact | null;
 } {
   const champion = readModelFile("champion-v1.json");
   const challenger = readModelFile("challenger-v1.json");
+  const challengerV2 = readModelFile("challenger-v2.json");
+  const active =
+    activeVersion === "challenger-v2"
+      ? challengerV2 ?? champion
+      : activeVersion === "challenger-v1"
+        ? challenger
+        : champion;
+  const shadow =
+    activeVersion === "champion-v1"
+      ? challengerV2 ?? challenger
+      : challenger;
   return {
-    active: activeVersion === "challenger-v1" ? challenger : champion,
-    shadow: activeVersion === "challenger-v1" ? champion : challenger,
+    active,
+    shadow,
     champion,
     challenger,
+    challengerV2,
   };
 }
 
@@ -225,7 +239,7 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
   }
 
   const models = opts.overrideModel !== undefined
-    ? { active: opts.overrideModel, shadow: null, champion: opts.overrideModel, challenger: null }
+    ? { active: opts.overrideModel, shadow: null, champion: opts.overrideModel, challenger: null, challengerV2: null }
     : loadModels(account.activeModelVersion);
 
   const modelAvailable = Boolean(models.active && validateArtifact(models.active));
@@ -362,6 +376,10 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
 
   // 3. Evaluate market regime, signals, AI filter, and Risk Manager per asset
   const btcClosed = opts.feeds["BTCUSDT"]?.slice(0, -1);
+  const closedFeedsMap: Record<string, Candle[]> = {};
+  for (const [sym, bars] of Object.entries(opts.feeds)) {
+    if (bars && bars.length >= 22) closedFeedsMap[sym] = bars.slice(0, -1);
+  }
   const featureSnapshots: number[][] = [];
   const nextMin = nextCheckMinutes(now);
 
@@ -428,12 +446,17 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
 
     if (!existingOpen && candidates.length > 0 && !alreadyProcessed) {
       // Multi-candidate ranking: prefer regime-allowed candidates, then highest calibrated probability
+      const liveExternalFeats = {
+        funding_rate_latest: typeof fundingRateVal === "number" && Number.isFinite(fundingRateVal) ? fundingRateVal : undefined,
+        fng_score: typeof opts.externalRadar?.fearGreed?.score === "number" ? opts.externalRadar.fearGreed.score : undefined,
+      };
       const evaluated = candidates.map((c, idx) => {
         const cDir = computeAiPilotBarContext(closedBars, c.direction, asset === "BTCUSDT" ? undefined : btcClosed) ?? ctx;
-        const cInf = runModelInference(models.active, cDir.features, ctx.regime, c.direction);
+        const enrichedFeatures = { ...cDir.features, ...liveExternalFeats };
+        const cInf = runModelInference(models.active, enrichedFeatures, ctx.regime, c.direction);
         const cRegimeOk = selectRegimeAllowed(c.direction, ctx.regime);
         const cScore = cInf.winProbability ?? cInf.rawScore;
-        return { cand: c, ctxDir: cDir, inf: cInf, regimeOk: cRegimeOk, score: cScore, idx };
+        return { cand: c, ctxDir: cDir, enrichedFeatures, inf: cInf, regimeOk: cRegimeOk, score: cScore, idx };
       });
       evaluated.sort((a, b) => {
         if (a.regimeOk !== b.regimeOk) return a.regimeOk ? -1 : 1;
@@ -441,8 +464,8 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
         return a.idx - b.idx;
       });
       const best = evaluated[0];
-      const { cand, ctxDir, inf, regimeOk } = best;
-      const shadowInf = models.shadow ? runModelInference(models.shadow, ctxDir.features, ctx.regime, cand.direction) : null;
+      const { cand, ctxDir, enrichedFeatures, inf, regimeOk } = best;
+      const shadowInf = models.shadow ? runModelInference(models.shadow, enrichedFeatures, ctx.regime, cand.direction) : null;
 
       if (shadowInf && shadowInf.available && inf.available) {
         account.challengerSummary.shadowObservations += 1;
@@ -457,6 +480,7 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
       telemetry.winProbability = inf.available ? inf.winProbability : null;
       telemetry.calibrated = inf.calibrated;
 
+      const pairCorr = evaluatePortfolioCorrelation(asset, cand.direction, account.positions, closedFeedsMap);
       const riskCheck = evaluateNewEntryRisk({
         account,
         asset,
@@ -470,6 +494,8 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
         quoteTimestamp: forming.timestamp + FOUR_HOURS_MS > now ? now : forming.timestamp + FOUR_HOURS_MS,
         isHighVolBar: isHighVol,
         externalRadar: opts.externalRadar ?? null,
+        maxOpenPairwiseCorr: pairCorr.maxSameDirCorr,
+        mostCorrelatedOpenAsset: pairCorr.mostCorrelatedAsset,
       });
 
       const factors = inf.topFactors.map((f) => `${f.labelRu}: ${f.contribution >= 0 ? "+" : ""}${f.contribution.toFixed(2)}`);
