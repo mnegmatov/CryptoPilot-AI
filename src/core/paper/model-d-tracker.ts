@@ -2,6 +2,7 @@ import { Candle, MarketContextData, PaperPosition, TradingSignal } from "../type
 import { calculateATR, calculateEMA } from "../quant/indicators";
 import { generateModelDSignalFrom4hCandles } from "../signals/generator";
 import { PaperTradingWallet, getGlobalPaperWallet } from "./wallet";
+import { roundPrice } from "./universe";
 
 export interface ModelDTelemetry {
   symbol: string;
@@ -83,17 +84,17 @@ export function computeModelDTelemetry(symbol: string, candles4h: Candle[]): Mod
     symbol,
     currentPrice,
     lastClosedClose,
-    ema20: Number(ema20.toFixed(2)),
-    ema50: Number(ema50.toFixed(2)),
-    ema200: Number(ema200.toFixed(2)),
-    atr14: Number(atr14.toFixed(2)),
+    ema20: roundPrice(ema20),
+    ema50: roundPrice(ema50),
+    ema200: roundPrice(ema200),
+    atr14: roundPrice(atr14),
     trend4h,
     isMacroBull,
     isMacroBear,
     isTrendBull,
     isTrendBear,
-    swingTrailingLevelLong: Number(swingTrailingLevelLong.toFixed(2)),
-    swingTrailingLevelShort: Number(swingTrailingLevelShort.toFixed(2)),
+    swingTrailingLevelLong: roundPrice(swingTrailingLevelLong),
+    swingTrailingLevelShort: roundPrice(swingTrailingLevelShort),
     lastClosedBarTime: closedCandles[closedCandles.length - 1]?.timestamp ?? 0,
   };
 }

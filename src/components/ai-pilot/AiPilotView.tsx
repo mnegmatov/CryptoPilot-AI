@@ -596,14 +596,14 @@ export function AiPilotView() {
               <div className="rounded-lg border border-[#24272E] bg-[#131518] p-4 flex flex-col justify-between min-h-[96px]">
                 <div className="text-[11px] text-[#8E95A2] flex items-center">
                   <span>Открытый риск</span>
-                  <MetricTooltip title="Открытый риск" text="Совокупный риск открытых позиций до стоп-лосса. Жёсткий лимит — 1,0% капитала." />
+                  <MetricTooltip title="Открытый риск" text="Совокупный риск открытых позиций до стоп-лосса. Жёсткий лимит — 2,0% капитала." />
                 </div>
                 <div>
                   <div className="font-mono tabular-nums text-lg sm:text-xl font-semibold text-[#F59E0B] truncate">
                     {openRiskPct.toFixed(2)}%
                   </div>
                   <div className="text-[11px] text-[#7C8494] font-mono">
-                    лимит 1,00% · поз. {acc.positions.length}/2
+                    лимит 2,00% · поз. {acc.positions.length}/4
                   </div>
                 </div>
               </div>
@@ -652,8 +652,8 @@ export function AiPilotView() {
                 </h3>
                 <div className="grid grid-cols-2 gap-y-1.5 gap-x-4 text-[#AEB6C3] pt-1">
                   <span>Базовый / макс. риск</span><span className="font-mono text-[#F3F4F6] text-right">0,25% / 0,50%</span>
-                  <span>Совокупный риск</span><span className="font-mono text-[#F3F4F6] text-right">макс. 1,00%</span>
-                  <span>Позиции / плечо</span><span className="font-mono text-[#F3F4F6] text-right">макс. 2 / без плеча</span>
+                  <span>Совокупный риск</span><span className="font-mono text-[#F3F4F6] text-right">макс. 2,00%</span>
+                  <span>Позиции / плечо</span><span className="font-mono text-[#F3F4F6] text-right">макс. 4 / без плеча</span>
                   <span>Дневной / недельный стоп</span><span className="font-mono text-[#F3F4F6] text-right">1,5% / 4,0%</span>
                   <span>Корреляционный контроль</span><span className="font-mono text-[#F3F4F6] text-right">блок ≥0,90 / ×0,65 ≥0,75</span>
                   <span>Лимит макс. просадки</span><span className="font-mono text-[#F3F4F6] text-right">10,0%</span>

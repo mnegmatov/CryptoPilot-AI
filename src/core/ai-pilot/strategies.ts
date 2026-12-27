@@ -17,8 +17,13 @@ export function fmtAdaptivePrice(price: number): string {
   return price.toLocaleString("ru-RU", { minimumFractionDigits: 4, maximumFractionDigits: 6 });
 }
 
-export function selectRegimeAllowed(direction: TradeDirection, regime: MarketRegime): boolean {
+export function selectRegimeAllowed(
+  direction: TradeDirection,
+  regime: MarketRegime,
+  strategy?: StrategyCandidate["strategy"]
+): boolean {
   if (regime === "EXTREME_RISK" || regime === "UNKNOWN") return false;
+  if (strategy === "BreakoutV2" && regime === "SIDEWAYS") return true;
   if (direction === "LONG") return regime === "STRONG_BULL" || regime === "BULL" || regime === "HIGH_VOLATILITY";
   return regime === "STRONG_BEAR" || regime === "BEAR" || regime === "HIGH_VOLATILITY";
 }

@@ -5,6 +5,7 @@ import { computeModelDTelemetry, ModelDTelemetry } from "./model-d-tracker";
 import { getRedisClient, PAPER_STORAGE_KEY, getPaperAccount, mutatePaperAccount, PersistentPaperAccount } from "./storage";
 import { PaperTradingWallet } from "./wallet";
 import { allowEntry } from "./risk";
+import { MAX_BOT_OPEN_POSITIONS } from "./universe";
 
 export interface ModelDExecutionCycleReport {
   symbol: string;
@@ -44,8 +45,8 @@ export class PaperTradingService {
     }
   ): Promise<{ position: PaperPosition; account: PersistentPaperAccount }> {
     const { result, account } = await mutatePaperAccount((acc) => {
-      if (acc.positions.filter((p) => p.status === "OPEN").length >= 2) {
-        throw new Error("Maximum open positions limit reached (2)");
+      if (acc.positions.filter((p) => p.status === "OPEN").length >= MAX_BOT_OPEN_POSITIONS) {
+        throw new Error(`Maximum open positions limit reached (${MAX_BOT_OPEN_POSITIONS})`);
       }
       const allowed = allowEntry(
         acc.equity,

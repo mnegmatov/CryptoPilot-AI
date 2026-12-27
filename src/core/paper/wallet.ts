@@ -1,6 +1,7 @@
 import { archiveCycle } from "../paper/archive";
 import { allowEntry } from "./risk";
 import { crossedStop } from "./observed-stop";
+import { MAX_BOT_OPEN_POSITIONS, MAX_BOT_OPEN_RISK_FRACTION, roundPrice } from "./universe";
 import fs from "fs";
 import path from "path";
 import { Candle, PaperAccount, PaperPosition, TradingSignal } from "../types";
@@ -126,8 +127,8 @@ export class PaperTradingWallet {
 
     const basePrice = orderType === "MARKET" ? signal.currentPrice : signal.entryRange.ideal;
     const entryPrice = isShort
-      ? Number((basePrice * (1 - SLIPPAGE_RATE)).toFixed(2))
-      : Number((basePrice * (1 + SLIPPAGE_RATE)).toFixed(2));
+      ? roundPrice(basePrice * (1 - SLIPPAGE_RATE))
+      : roundPrice(basePrice * (1 + SLIPPAGE_RATE));
 
     const stopLoss = signal.stopLoss;
     const stopDistance = Math.abs(entryPrice - stopLoss);
@@ -168,7 +169,7 @@ export class PaperTradingWallet {
     const isModelD = signal.strategyVersion === "MODEL_D";
     // Model D has NO fixed Take Profit (exits strictly by trailing stop)
     const defaultTP = isModelD
-      ? (isShort ? Number((entryPrice * 0.1).toFixed(2)) : Number((entryPrice * 10).toFixed(2)))
+      ? (isShort ? roundPrice(entryPrice * 0.1) : roundPrice(entryPrice * 10))
       : isShort
       ? signal.takeProfitTargets[1]?.price || entryPrice * 0.94
       : signal.takeProfitTargets[1]?.price || entryPrice * 1.06;
@@ -244,11 +245,11 @@ export class PaperTradingWallet {
     const used = account.positions.reduce((sum,p) => sum + p.notionalValue, 0);
     const risk = account.positions.reduce((sum,p) => sum + Math.max(0,
       (p.type === "LONG" ? p.entryPrice - p.stopLoss : p.stopLoss - p.entryPrice) * p.sizeUnits), 0);
-    const budget = Math.min(account.equity * Math.min(0.005, riskFraction), account.equity * 0.01 - risk);
+    const budget = Math.min(account.equity * Math.min(0.005, riskFraction), account.equity * MAX_BOT_OPEN_RISK_FRACTION - risk);
     const free = account.balance - used;
-    if (budget <= 0 || free <= 0 || account.positions.length >= 2) return;
+    if (budget <= 0 || free <= 0 || account.positions.length >= MAX_BOT_OPEN_POSITIONS) return;
     const side = signal.stance === "SHORT" ? -1 : 1;
-    const entry = Number((signal.currentPrice * (1 + side * SLIPPAGE_RATE)).toFixed(2));
+    const entry = roundPrice(signal.currentPrice * (1 + side * SLIPPAGE_RATE));
     const distance = side * (entry - signal.stopLoss);
     if (distance <= 0) return;
     const units = Math.floor(Math.min(budget / distance, free / (entry * (1 + TAKER_FEE_RATE))) * 10000) / 10000;
@@ -306,14 +307,14 @@ export class PaperTradingWallet {
             const swingLow = Math.min(...slice.map((c) => c.low));
             const effectiveStop = Math.max(pos.stopLoss, pos.trailingStopPrice ?? 0, pos.initialStopLoss ?? 0);
             if (swingLow > effectiveStop) {
-              pos.stopLoss = Number(swingLow.toFixed(2));
+              pos.stopLoss = roundPrice(swingLow);
               pos.trailingStopPrice = pos.stopLoss;
             }
           } else {
             const swingHigh = Math.max(...slice.map((c) => c.high));
             const effectiveStop = Math.min(pos.stopLoss, pos.trailingStopPrice ?? Infinity, pos.initialStopLoss ?? Infinity);
             if (swingHigh < effectiveStop) {
-              pos.stopLoss = Number(swingHigh.toFixed(2));
+              pos.stopLoss = roundPrice(swingHigh);
               pos.trailingStopPrice = pos.stopLoss;
             }
           }
@@ -321,13 +322,13 @@ export class PaperTradingWallet {
       } else if (pos.trailingStopType === "CHANDELIER_ATR" && currentATR && currentATR > 0) {
         const mult = pos.chandelierMultiplier ?? 2.5;
         if (pos.type === "LONG") {
-          const chandelierStop = Number((pos.highestHigh! - mult * currentATR).toFixed(2));
+          const chandelierStop = roundPrice(pos.highestHigh! - mult * currentATR);
           if (chandelierStop > pos.stopLoss) {
             pos.stopLoss = chandelierStop;
             pos.trailingStopPrice = chandelierStop;
           }
         } else {
-          const chandelierStop = Number((pos.lowestLow! + mult * currentATR).toFixed(2));
+          const chandelierStop = roundPrice(pos.lowestLow! + mult * currentATR);
           if (chandelierStop < pos.stopLoss) {
             pos.stopLoss = chandelierStop;
             pos.trailingStopPrice = chandelierStop;
@@ -440,7 +441,7 @@ export class PaperTradingWallet {
           const swingLow = Math.min(...slice.map((c) => c.low));
           const effectiveStop = Math.max(pos.stopLoss, pos.trailingStopPrice ?? 0, pos.initialStopLoss ?? 0);
           if (swingLow > effectiveStop) {
-            pos.stopLoss = Number(swingLow.toFixed(2));
+            pos.stopLoss = roundPrice(swingLow);
             pos.trailingStopPrice = pos.stopLoss;
             updatedPositions.push(pos);
           }
@@ -448,7 +449,7 @@ export class PaperTradingWallet {
           const swingHigh = Math.max(...slice.map((c) => c.high));
           const effectiveStop = Math.min(pos.stopLoss, pos.trailingStopPrice ?? Infinity, pos.initialStopLoss ?? Infinity);
           if (swingHigh < effectiveStop) {
-            pos.stopLoss = Number(swingHigh.toFixed(2));
+            pos.stopLoss = roundPrice(swingHigh);
             pos.trailingStopPrice = pos.stopLoss;
             updatedPositions.push(pos);
           }

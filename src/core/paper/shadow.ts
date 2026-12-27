@@ -4,6 +4,7 @@ import { acquireRedisLease, commitWithLease } from "../storage/redis-lock";
 import type { Candle } from "../types";
 import { createInitialAccount, getRedisClient, type PersistentPaperAccount } from "./storage";
 import { PaperTradingWallet } from "./wallet";
+import { roundPrice } from "./universe";
 
 const key = "cryptopilot:shadow:cross20:v1";
 const step = 14400000;
@@ -44,7 +45,7 @@ export function replayCross(account: ShadowAccount, feeds: Record<string,Candle[
     const pos = model ? wallet.openModelD(signal,current,5,0.005) :
       wallet.openModelD({...signal, asset, stance:short?"SHORT":"BUY", type:short?"SHORT":"LONG",
         id:"Cross20-"+mode+"-"+asset+"-"+current.timestamp, currentPrice:current.close,
-        stopLoss:Number(stop.toFixed(2))}, current,20,0.004);
+        stopLoss: roundPrice(stop) }, current,20,0.004);
     if (pos) {
       if (!model) pos.strategyVersion = "Cross20";
       account.signals[asset] = "OPENED";

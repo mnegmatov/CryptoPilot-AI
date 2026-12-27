@@ -3,8 +3,12 @@ import { runFinalOosEvaluations } from "../research/simulation/runner";
 import fs from "fs";
 import path from "path";
 
+const hasHistoricalCsvs = ["BTCUSDT", "ETHUSDT", "SOLUSDT"].every((sym) =>
+  fs.existsSync(path.resolve(process.cwd(), "data/historical", `${sym}_4h_2021_present.csv`))
+);
+
 describe("Phase 4 Execution: Final Out-of-Sample (OOS) & Multi-Year Evaluation (T017–T019)", () => {
-  it("unseals and evaluates OOS holdout and full multi-year series for BTC, ETH, and SOL", () => {
+  it.skipIf(!hasHistoricalCsvs)("unseals and evaluates OOS holdout and full multi-year series for BTC, ETH, and SOL", () => {
     const telemetry = runFinalOosEvaluations();
 
     expect(telemetry).toBeDefined();

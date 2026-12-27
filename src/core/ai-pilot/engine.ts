@@ -454,7 +454,7 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
         const cDir = computeAiPilotBarContext(closedBars, c.direction, asset === "BTCUSDT" ? undefined : btcClosed) ?? ctx;
         const enrichedFeatures = { ...cDir.features, ...liveExternalFeats };
         const cInf = runModelInference(models.active, enrichedFeatures, ctx.regime, c.direction);
-        const cRegimeOk = selectRegimeAllowed(c.direction, ctx.regime);
+        const cRegimeOk = selectRegimeAllowed(c.direction, ctx.regime, c.strategy);
         const cScore = cInf.winProbability ?? cInf.rawScore;
         return { cand: c, ctxDir: cDir, enrichedFeatures, inf: cInf, regimeOk: cRegimeOk, score: cScore, idx };
       });
@@ -644,11 +644,22 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
   if (!modelAvailable) {
     status = "MODEL_UNAVAILABLE";
     statusMsg = "Модель AI недоступна — новые входы заблокированы, открытые позиции сопровождаются.";
-  } else if (account.emergencyStop || account.currentDrawdownPct >= AI_PILOT_RISK_LIMITS.maxDrawdownPct * 100) {
+  } else if (
+    account.emergencyStop ||
+    account.currentDrawdownPct >= AI_PILOT_RISK_LIMITS.maxDrawdownPct * 100 ||
+    now < account.streakPauseUntil
+  ) {
     status = "RISK_PAUSED";
+    const pauseUntilStr = new Date(account.streakPauseUntil).toLocaleTimeString("ru-RU", {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "UTC",
+    });
     statusMsg = account.emergencyStop
       ? `Emergency Stop активен (${account.emergencyStopReason || "вручную"}). Сопровождение открытых позиций продолжается.`
-      : "Достигнут лимит просадки 10% — новые входы остановлены, открытые позиции сопровождаются.";
+      : account.currentDrawdownPct >= AI_PILOT_RISK_LIMITS.maxDrawdownPct * 100
+        ? "Достигнут лимит просадки 10% — новые входы остановлены, открытые позиции сопровождаются."
+        : `Пауза после серии убытков (до ${pauseUntilStr} UTC). Новые входы временно приостановлены, открытые позиции сопровождаются.`;
   } else if (Object.keys(account.telemetries).length < 3) {
     status = "DEGRADED";
     statusMsg = "Получены данные не по всем активам — AI Pilot работает в ограниченном режиме.";
@@ -683,15 +694,29 @@ export async function getAiPilotDashboardState() {
   const account = await getAiPilotAccount();
   const now = Date.now();
   const stale = account.lastSuccessfulCycleAt > 0 && now - account.lastSuccessfulCycleAt > 25 * 60_000;
+  const isStreakPaused = !stale && account.cycleCount > 0 && now < account.streakPauseUntil;
   const effectiveStatus: AiPilotRuntimeStatus =
     account.cycleCount === 0
       ? "WAITING"
       : stale
         ? "OFFLINE"
-        : account.status;
+        : isStreakPaused && account.status === "WAITING"
+          ? "RISK_PAUSED"
+          : account.status;
+  const pauseUntilStr = isStreakPaused
+    ? new Date(account.streakPauseUntil).toLocaleTimeString("ru-RU", {
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "UTC",
+      })
+    : null;
+  const effectiveStatusMessageRu =
+    effectiveStatus === "RISK_PAUSED" && isStreakPaused && account.status === "WAITING"
+      ? `Пауза после серии убытков (до ${pauseUntilStr} UTC). Новые входы временно приостановлены, открытые позиции сопровождаются.`
+      : account.statusMessageRu;
   const models = loadModels(account.activeModelVersion);
   return {
-    account: { ...account, status: effectiveStatus },
+    account: { ...account, status: effectiveStatus, statusMessageRu: effectiveStatusMessageRu },
     fresh: !stale && account.cycleCount > 0,
     riskLimits: AI_PILOT_RISK_LIMITS,
     modelMeta: models.active

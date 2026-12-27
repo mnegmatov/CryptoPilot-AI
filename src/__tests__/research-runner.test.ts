@@ -3,8 +3,12 @@ import { runDevAndValidationEvaluations } from "../research/simulation/runner";
 import fs from "fs";
 import path from "path";
 
+const hasHistoricalCsvs = ["BTCUSDT", "ETHUSDT", "SOLUSDT"].every((sym) =>
+  fs.existsSync(path.resolve(process.cwd(), "data/historical", `${sym}_4h_2021_present.csv`))
+);
+
 describe("Phase 3 Execution: In-Sample & Validation Evaluation (T016)", () => {
-  it("runs simulation and analytics for BTC, ETH, and SOL on In-Sample and Validation", () => {
+  it.skipIf(!hasHistoricalCsvs)("runs simulation and analytics for BTC, ETH, and SOL on In-Sample and Validation", () => {
     const telemetry = runDevAndValidationEvaluations();
 
     expect(telemetry).toBeDefined();

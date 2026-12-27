@@ -9,8 +9,8 @@ export const AI_PILOT_RISK_LIMITS = {
   initialCapital: 10_000,
   baseRiskPct: 0.0025, // 0.25%
   maxRiskPct: 0.005, // 0.50%
-  maxOpenRiskPct: 0.01, // 1.00%
-  maxOpenPositions: 2,
+  maxOpenRiskPct: 0.02, // 2.00%
+  maxOpenPositions: 4,
   maxDailyLossPct: 0.015, // 1.50%
   maxWeeklyLossPct: 0.04, // 4.00%
   maxDrawdownPct: 0.10, // 10.0%
@@ -187,7 +187,7 @@ export function evaluateNewEntryRisk(input: RiskCheckInput): RiskCheckResult {
   const maxAllowedRisk = account.equity * L.maxOpenRiskPct - openRisk;
   const riskBudget = Math.min(account.equity * targetRiskPct, maxAllowedRisk);
   if (riskBudget <= 0) {
-    return deny("Исчерпан лимит совокупного открытого риска (1,0%)");
+    return deny(`Исчерпан лимит совокупного открытого риска (${(L.maxOpenRiskPct * 100).toFixed(1).replace(".", ",")}%)`);
   }
 
   // Reserve round-trip fees + adverse slippage in effective stop distance

@@ -97,17 +97,31 @@ describe("AI Pilot Independent Risk Manager", () => {
     expect(r2.riskDollar).toBeLessThan(r1.riskDollar);
   });
 
-  it("blocks more than 2 open positions and duplicate symbol pyramiding", () => {
+  it("allows up to maxOpenPositions (4) and blocks the 5th position and duplicate symbol pyramiding", () => {
     const now = 1_700_000_000_000;
     const acc = createInitialAiPilotAccount(now);
     acc.positions = [
       { id: "p1", asset: "BTCUSDT", direction: "LONG", riskDollar: 20, notional: 1000 } as any,
       { id: "p2", asset: "ETHUSDT", direction: "LONG", riskDollar: 20, notional: 1000 } as any,
     ];
-    const r = evaluateNewEntryRisk({
+    acc.cash = 8000;
+    const third = evaluateNewEntryRisk({
       account: acc, asset: "SOLUSDT", direction: "LONG", entryPrice: 150, stopDist: 5,
-      regime: "BULL", btcCorrelation: 0.9, candleTimestamp: now - 14_400_000, now, quoteTimestamp: now, isHighVolBar: false,
+      regime: "BULL", btcCorrelation: 0.5, candleTimestamp: now - 14_400_000, now, quoteTimestamp: now, isHighVolBar: false,
     });
-    expect(r.allowed).toBe(false);
+    expect(third.allowed).toBe(true);
+
+    acc.positions.push(
+      { id: "p3", asset: "SOLUSDT", direction: "LONG", riskDollar: 20, notional: 1000 } as any,
+      { id: "p4", asset: "LINKUSDT", direction: "LONG", riskDollar: 20, notional: 1000 } as any,
+    );
+    acc.cash = 6000;
+    const fifth = evaluateNewEntryRisk({
+      account: acc, asset: "LTCUSDT", direction: "LONG", entryPrice: 80, stopDist: 3,
+      regime: "BULL", btcCorrelation: 0.5, candleTimestamp: now - 14_400_000, now, quoteTimestamp: now, isHighVolBar: false,
+    });
+    expect(fifth.allowed).toBe(false);
+    expect(AI_PILOT_RISK_LIMITS.maxOpenPositions).toBe(4);
+    expect(AI_PILOT_RISK_LIMITS.maxOpenRiskPct).toBe(0.02);
   });
 });

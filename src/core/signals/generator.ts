@@ -9,6 +9,7 @@ import {
 } from "../types";
 import { extractTechnicalIndicators } from "../quant/indicators";
 import { analyzeMarketStructure } from "../quant/structure";
+import { roundPrice } from "../paper/universe";
 
 export interface SignalGeneratorOptions {
   strategyVersion?: "V1" | "V2" | "V3" | "MODEL_D"; // default: "V2"
@@ -978,12 +979,12 @@ export function generateModelDTradingSignal(
     if (!isMacroBull && !isMacroBear) invalidationConditions.push("4H цена не определилась относительно 4H EMA200");
     if (!isTrendBull && !isTrendBear) invalidationConditions.push("4H EMA20 и EMA50 не показывают направленного тренда");
     if (isMacroBull && isTrendBull && prevLow > indicators.ema20) {
-      invalidationConditions.push(`Ожидание отката цены к 4H EMA20 ($${indicators.ema20.toFixed(2)})`);
+      invalidationConditions.push(`Ожидание отката цены к 4H EMA20 ($${roundPrice(indicators.ema20)})`);
     }
     if (isMacroBear && isTrendBear && options.enableShorts === false) {
       invalidationConditions.push("Модель работает в режиме Long-only (шорты отключены)");
     } else if (isMacroBear && isTrendBear && prevHigh < indicators.ema20) {
-      invalidationConditions.push(`Ожидание отката цены вверх к 4H EMA20 ($${indicators.ema20.toFixed(2)})`);
+      invalidationConditions.push(`Ожидание отката цены вверх к 4H EMA20 ($${roundPrice(indicators.ema20)})`);
     }
   }
 
@@ -999,12 +1000,12 @@ export function generateModelDTradingSignal(
 
   if (setupType === "LONG") {
     idealEntry = currentPrice;
-    entryMin = Number((idealEntry - atr * 0.2).toFixed(2));
-    entryMax = Number((idealEntry + atr * 0.1).toFixed(2));
+    entryMin = roundPrice(idealEntry - atr * 0.2);
+    entryMax = roundPrice(idealEntry + atr * 0.1);
 
     const rawSL = idealEntry - 2.5 * atr;
     const maxSL = idealEntry * 0.94; // max 6% stop distance
-    stopLoss = Number(Math.max(rawSL, maxSL).toFixed(2));
+    stopLoss = roundPrice(Math.max(rawSL, maxSL));
 
     const riskAmount = idealEntry - stopLoss;
     stopLossPercentage = Number(((riskAmount / idealEntry) * 100).toFixed(2));
@@ -1012,19 +1013,19 @@ export function generateModelDTradingSignal(
     invalidationConditions.push("Выход по структурному трейлингу (минимум последних 5 закрытых 4H свечей)");
   } else if (setupType === "SHORT") {
     idealEntry = currentPrice;
-    entryMin = Number((idealEntry - atr * 0.1).toFixed(2));
-    entryMax = Number((idealEntry + atr * 0.2).toFixed(2));
+    entryMin = roundPrice(idealEntry - atr * 0.1);
+    entryMax = roundPrice(idealEntry + atr * 0.2);
 
     const rawSL = idealEntry + 2.5 * atr;
     const maxSL = idealEntry * 1.06; // max 6% stop distance
-    stopLoss = Number(Math.min(rawSL, maxSL).toFixed(2));
+    stopLoss = roundPrice(Math.min(rawSL, maxSL));
 
     const riskAmount = stopLoss - idealEntry;
     stopLossPercentage = Number(((riskAmount / idealEntry) * 100).toFixed(2));
     invalidationConditions.push(`Срабатывание стоп-лосса $${stopLoss.toLocaleString()} (2.5×ATR14)`);
     invalidationConditions.push("Выход по структурному трейлингу (максимум последних 5 закрытых 4H свечей)");
   } else {
-    stopLoss = Number((currentPrice * 0.96).toFixed(2));
+    stopLoss = roundPrice(currentPrice * 0.96);
   }
 
   // Model D has NO fixed Take Profit (Let Winners Run)
@@ -1033,7 +1034,7 @@ export function generateModelDTradingSignal(
   const takeProfitTargets: TakeProfitTarget[] = setupType === "LONG" ? [
     {
       level: 1,
-      price: Number((idealEntry + riskAmount * 3.0).toFixed(2)),
+      price: roundPrice(idealEntry + riskAmount * 3.0),
       percentage: Number((((riskAmount * 3.0) / idealEntry) * 100).toFixed(2)),
       rewardRisk: 3.0,
       description: "Ориентир +3.0R (сопровождение по 5-свечному свингу)",
@@ -1042,7 +1043,7 @@ export function generateModelDTradingSignal(
     },
     {
       level: 2,
-      price: Number((idealEntry + riskAmount * 6.0).toFixed(2)),
+      price: roundPrice(idealEntry + riskAmount * 6.0),
       percentage: Number((((riskAmount * 6.0) / idealEntry) * 100).toFixed(2)),
       rewardRisk: 6.0,
       description: "Ориентир +6.0R (макро-раннер)",
@@ -1052,7 +1053,7 @@ export function generateModelDTradingSignal(
   ] : setupType === "SHORT" ? [
     {
       level: 1,
-      price: Number((idealEntry - riskAmount * 3.0).toFixed(2)),
+      price: roundPrice(idealEntry - riskAmount * 3.0),
       percentage: Number((((riskAmount * 3.0) / idealEntry) * 100).toFixed(2)),
       rewardRisk: 3.0,
       description: "Ориентир +3.0R (сопровождение по 5-свечному свингу)",
@@ -1061,7 +1062,7 @@ export function generateModelDTradingSignal(
     },
     {
       level: 2,
-      price: Number((idealEntry - riskAmount * 6.0).toFixed(2)),
+      price: roundPrice(idealEntry - riskAmount * 6.0),
       percentage: Number((((riskAmount * 6.0) / idealEntry) * 100).toFixed(2)),
       rewardRisk: 6.0,
       description: "Ориентир +6.0R (макро-шорт)",
@@ -1071,7 +1072,7 @@ export function generateModelDTradingSignal(
   ] : [
     {
       level: 1,
-      price: Number((currentPrice * 1.05).toFixed(2)),
+      price: roundPrice(currentPrice * 1.05),
       percentage: 5.0,
       rewardRisk: 1.5,
       description: "Ожидание формирования 4H отката и отскока Model D",
@@ -1158,11 +1159,11 @@ export function generateModelDSignalFrom4hCandles(
   signal.currentPrice = livePrice;
 
   if (signal.stance === "BUY") {
-    const stopLoss = Number(Math.max(livePrice - 2.5 * atr, livePrice * 0.94).toFixed(2));
+    const stopLoss = roundPrice(Math.max(livePrice - 2.5 * atr, livePrice * 0.94));
     const riskAmount = Math.abs(livePrice - stopLoss);
     signal.entryRange = {
-      min: Number((livePrice - atr * 0.2).toFixed(2)),
-      max: Number((livePrice + atr * 0.1).toFixed(2)),
+      min: roundPrice(livePrice - atr * 0.2),
+      max: roundPrice(livePrice + atr * 0.1),
       ideal: livePrice,
     };
     signal.stopLoss = stopLoss;
@@ -1171,16 +1172,16 @@ export function generateModelDSignalFrom4hCandles(
       const rMultiple = index === 0 ? 3.0 : 6.0;
       return {
         ...target,
-        price: Number((livePrice + riskAmount * rMultiple).toFixed(2)),
+        price: roundPrice(livePrice + riskAmount * rMultiple),
         percentage: Number(((riskAmount * rMultiple / livePrice) * 100).toFixed(2)),
       };
     });
   } else if (signal.stance === "SHORT") {
-    const stopLoss = Number(Math.min(livePrice + 2.5 * atr, livePrice * 1.06).toFixed(2));
+    const stopLoss = roundPrice(Math.min(livePrice + 2.5 * atr, livePrice * 1.06));
     const riskAmount = Math.abs(stopLoss - livePrice);
     signal.entryRange = {
-      min: Number((livePrice - atr * 0.1).toFixed(2)),
-      max: Number((livePrice + atr * 0.2).toFixed(2)),
+      min: roundPrice(livePrice - atr * 0.1),
+      max: roundPrice(livePrice + atr * 0.2),
       ideal: livePrice,
     };
     signal.stopLoss = stopLoss;
@@ -1189,14 +1190,14 @@ export function generateModelDSignalFrom4hCandles(
       const rMultiple = index === 0 ? 3.0 : 6.0;
       return {
         ...target,
-        price: Number((livePrice - riskAmount * rMultiple).toFixed(2)),
+        price: roundPrice(livePrice - riskAmount * rMultiple),
         percentage: Number(((riskAmount * rMultiple / livePrice) * 100).toFixed(2)),
       };
     });
   } else {
     signal.entryRange = {
-      min: Number((livePrice - atr * 0.2).toFixed(2)),
-      max: Number((livePrice + atr * 0.2).toFixed(2)),
+      min: roundPrice(livePrice - atr * 0.2),
+      max: roundPrice(livePrice + atr * 0.2),
       ideal: livePrice,
     };
   }

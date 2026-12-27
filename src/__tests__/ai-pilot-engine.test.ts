@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { AI_PILOT_UNIVERSE, runAiPilotCycleInMemory } from "../core/ai-pilot/engine";
 import { createInitialAiPilotAccount, resetAiPilotAccount, setCustomAiPilotRedisClient, AI_PILOT_STORAGE_KEY } from "../core/ai-pilot/storage";
 import { runModelInference, validateArtifact } from "../core/ai-pilot/inference";
+import { selectRegimeAllowed } from "../core/ai-pilot/strategies";
 import type { Candle } from "../core/types";
 import type { AiPilotFeatures, ModelArtifact } from "../core/ai-pilot/types";
 import type { Redis } from "@upstash/redis";
@@ -404,5 +405,35 @@ describe("AI Pilot Engine & Persistence", () => {
     expect(inf.available).toBe(true);
     expect(inf.rawScore).toBeGreaterThan(0);
     expect(inf.rawScore).toBeLessThan(1);
+  });
+
+  it("allows BreakoutV2 in SIDEWAYS regime while blocking trend pullback strategies", () => {
+    expect(selectRegimeAllowed("LONG", "SIDEWAYS", "BreakoutV2")).toBe(true);
+    expect(selectRegimeAllowed("SHORT", "SIDEWAYS", "BreakoutV2")).toBe(true);
+    expect(selectRegimeAllowed("LONG", "SIDEWAYS", "ModelD")).toBe(false);
+    expect(selectRegimeAllowed("SHORT", "SIDEWAYS", "Cross20")).toBe(false);
+    expect(selectRegimeAllowed("LONG", "EXTREME_RISK", "BreakoutV2")).toBe(false);
+  });
+
+  it("reports RISK_PAUSED with pause expiry time during active loss-streak cooldown", () => {
+    const startTs = 1_700_000_000_000;
+    const bars = makeUptrendCandles(230, startTs);
+    const now = bars[bars.length - 1].timestamp + 5 * 60_000;
+    const acc = createInitialAiPilotAccount(now);
+    acc.streakPauseUntil = now + 4 * 3_600_000;
+
+    const champPath = path.join(process.cwd(), "src", "core", "ai-pilot", "models", "champion-v1.json");
+    const realModel = JSON.parse(fs.readFileSync(champPath, "utf-8")) as ModelArtifact;
+
+    const res = runAiPilotCycleInMemory(acc, {
+      feeds: { BTCUSDT: bars },
+      now,
+      overrideModel: realModel,
+    });
+
+    expect(res.status).toBe("RISK_PAUSED");
+    expect(acc.status).toBe("RISK_PAUSED");
+    expect(acc.statusMessageRu).toContain("Пауза после серии убытков");
+    expect(acc.statusMessageRu).toContain("UTC");
   });
 });

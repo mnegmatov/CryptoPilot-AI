@@ -1,6 +1,6 @@
 import { allowEntry } from "../paper/risk";
 import { crossedStop } from "../paper/observed-stop";
-import { BOT_UNIVERSE, CORE_BOT_SYMBOLS } from "../paper/universe";
+import { BOT_UNIVERSE, CORE_BOT_SYMBOLS, MAX_BOT_OPEN_POSITIONS, MAX_BOT_OPEN_RISK_FRACTION } from "../paper/universe";
 import { Candle } from "../types";
 import { fetchBinanceKlines, fetchBinance24hrTicker, fetchBinanceBatchTickers } from "../data/binance";
 import { validateCandles } from "../data/market-feed";
@@ -405,7 +405,7 @@ export class BreakoutPaperService {
               const allowed = allowEntry(currentEquity, account.stats.peakEquity,
                 account.tradeHistory.map(t => ({time: t.exitTimestamp, pnl: t.netPnl})), now);
               const openRisk = account.positions.reduce((sum,p) => sum + p.riskDollar, 0);
-              if (!allowed || openRisk + riskDollar > currentEquity * 0.01 || account.positions.length >= 2 || account.cash < requiredCapital) {
+              if (!allowed || openRisk + riskDollar > currentEquity * MAX_BOT_OPEN_RISK_FRACTION || account.positions.length >= MAX_BOT_OPEN_POSITIONS || account.cash < requiredCapital) {
                 console.warn(
                   `[BreakoutPaper] Exposure or cash limit prevents opening ${symbol} position. Required: $${requiredCapital.toFixed(2)}, Available cash: $${account.cash.toFixed(2)}. Skipping entry.`
                 );

@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { newShortBook, replayShorts } from "../core/paper/shorts";
 import { compareAccount } from "../core/paper/comparison";
-import { BOT_UNIVERSE } from "../core/paper/universe";
+import { BOT_UNIVERSE, MAX_BOT_OPEN_POSITIONS, roundPrice } from "../core/paper/universe";
 import { BREAKOUT_UNIVERSE } from "../core/breakout-paper/service";
 
 const now = Date.parse("2026-12-22T20:00:00Z");
@@ -49,7 +49,7 @@ it("ignores long setups and rejects stale feeds",async()=>{
   await expect(replayShorts(b,data)).rejects.toThrow("stale");
 });
 
-it("shares 13-coin BOT_UNIVERSE across all bots and trades newly added altcoins within max-2 cap", async () => {
+it("shares 13-coin BOT_UNIVERSE across all bots and trades newly added altcoins within max-4 cap", async () => {
   expect(BOT_UNIVERSE).toHaveLength(13);
   expect(BREAKOUT_UNIVERSE).toEqual(BOT_UNIVERSE);
 
@@ -77,8 +77,46 @@ it("shares 13-coin BOT_UNIVERSE across all bots and trades newly added altcoins 
   await replayShorts(b, expanded);
 
   for (const acc of [b.cross, b.model, b.breakout]) {
-    expect(acc.positions.length).toBeLessThanOrEqual(2);
+    expect(acc.positions.length).toBeLessThanOrEqual(MAX_BOT_OPEN_POSITIONS);
   }
   expect(b.breakout.positions.length).toBeGreaterThanOrEqual(1);
   expect(b.breakout.positions.every((p) => ["XRPUSDT", "DOGEUSDT", "SUIUSDT"].includes(p.asset))).toBe(true);
+});
+
+it("preserves sub-dollar price precision for DOGEUSDT and ADAUSDT across Cross20, Model D, and Breakout", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(now);
+
+  expect(roundPrice(0.049312)).toBe(0.04931);
+  expect(roundPrice(0.128145)).toBe(0.12815);
+
+  const makeDropSeries = (base: number) =>
+    Array.from({ length: 220 }, (_, i) => {
+      const close = i >= 218 ? base * 0.94 : base;
+      return {
+        timestamp: now + (i - 219) * 14400000,
+        open: i === 219 ? close : base,
+        close,
+        high: Math.max(i === 219 ? close : base, close) + base * 0.012,
+        low: Math.min(i === 219 ? close : base, close) - base * 0.012,
+        volume: i === 218 ? 5000 : 1000,
+      };
+    });
+
+  const subDollarFeeds = {
+    DOGEUSDT: makeDropSeries(0.0493),
+    ADAUSDT: makeDropSeries(0.1281),
+  };
+
+  const b = newShortBook();
+  await replayShorts(b, subDollarFeeds);
+
+  for (const acc of [b.cross, b.model, b.breakout]) {
+    expect(acc.positions.length).toBe(2);
+    for (const pos of acc.positions) {
+      const stop = "stopPrice" in pos ? pos.stopPrice : pos.stopLoss;
+      expect(pos.entryPrice).not.toBe(stop);
+      expect(Math.abs(pos.entryPrice - stop)).toBeGreaterThan(0);
+    }
+  }
 });
