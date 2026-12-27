@@ -12,6 +12,7 @@ import { rateLimitDistributed } from "@/core/http/rate-limit";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
+export const maxDuration = 60;
 
 const NO_CACHE = { "Cache-Control": "no-store, no-cache, must-revalidate" };
 

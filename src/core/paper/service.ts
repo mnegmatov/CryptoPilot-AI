@@ -179,6 +179,112 @@ export class PaperTradingService {
    * 5. Opens up to 0.5% risk position if signal is BUY and asset is not currently in market.
    * 6. Persists all changes under atomic lock.
    */
+  /**
+   * Batched automated Model D execution cycle under a SINGLE distributed Redis lock.
+   * Precomputes telemetry and signals outside the lock, then observes stops and
+   * opens eligible positions for every symbol in one atomic commit.
+   */
+  public static async executeModelDAutoCycleBatch(
+    entries: Array<{ symbol: string; candles4h: Candle[]; context: MarketContextData }>,
+    autoTrade: boolean = true
+  ): Promise<{
+    reports: Record<string, Omit<ModelDExecutionCycleReport, "account">>;
+    account: PersistentPaperAccount;
+  }> {
+    const prepared: Array<{
+      symbol: string;
+      candles4h: Candle[];
+      telemetry: ModelDTelemetry;
+      signal: TradingSignal;
+    }> = [];
+
+    for (const entry of entries) {
+      if (entry.candles4h.length < 51) {
+        throw new Error(`Insufficient 4H candles for Model D auto cycle (${entry.symbol}: minimum 51 required)`);
+      }
+      const telemetry = computeModelDTelemetry(entry.symbol, entry.candles4h);
+      const signal = generateModelDSignalFrom4hCandles(entry.symbol, entry.candles4h, entry.context);
+      prepared.push({ symbol: entry.symbol, candles4h: entry.candles4h, telemetry, signal });
+    }
+
+    if (prepared.length === 0) {
+      return { reports: {}, account: await getPaperAccount() };
+    }
+
+    const { result, account } = await mutatePaperAccount((acc) => {
+      const wallet = new PaperTradingWallet(acc, false);
+      const batchReports: Record<string, Omit<ModelDExecutionCycleReport, "account">> = {};
+
+      if (!acc.lastProcessedCandles) {
+        acc.lastProcessedCandles = {};
+      }
+
+      for (const item of prepared) {
+        const { symbol, candles4h, telemetry, signal } = item;
+        const { closedPositions, trailingUpdated } = wallet.observeModelD(symbol, candles4h, telemetry.atr14);
+
+        // Duplicate closed bar check: last completed bar before active bar
+        const lastClosedBar = candles4h[candles4h.length - 2];
+        const lastClosedBarTimestamp = lastClosedBar?.timestamp;
+        const normSymbol = symbol.replace("/", "").toUpperCase();
+
+        const prevProcessed = Math.max(
+          acc.lastProcessedCandles[normSymbol] ?? 0,
+          acc.lastProcessedCandles[symbol] ?? 0
+        );
+        const alreadyProcessed =
+          lastClosedBarTimestamp !== undefined && prevProcessed >= lastClosedBarTimestamp;
+
+        let openedPosition: PaperPosition | undefined;
+        let skippedDuplicateCandle = false;
+
+        const hasOpenPosition = acc.positions.some(
+          (p) => p.asset.replace("/", "").toUpperCase() === normSymbol && p.status === "OPEN"
+        );
+
+        if (autoTrade && signal.stance === "BUY" && !alreadyProcessed) {
+          // Mark the completed signal candle as processed even when a position is
+          // already open. This prevents a same-bar re-entry after an intra-candle
+          // trailing-stop exit.
+          if (lastClosedBarTimestamp !== undefined) {
+            acc.lastProcessedCandles[normSymbol] = lastClosedBarTimestamp;
+          }
+
+          if (!hasOpenPosition && !closedPositions.length) {
+            openedPosition = wallet.openModelD(signal, candles4h[candles4h.length - 1]);
+          }
+        } else if (autoTrade && signal.stance === "BUY" && alreadyProcessed) {
+          skippedDuplicateCandle = true;
+        }
+
+        const activePosition = acc.positions.find(
+          (p) => p.asset.replace("/", "").toUpperCase() === normSymbol && p.status === "OPEN"
+        );
+
+        batchReports[symbol] = {
+          symbol,
+          signal,
+          telemetry,
+          trailingUpdated,
+          closedPositions,
+          openedPosition,
+          activePosition,
+          skippedDuplicateCandle,
+        };
+      }
+
+      return {
+        result: batchReports,
+        modified: true,
+      };
+    });
+
+    return {
+      reports: result,
+      account,
+    };
+  }
+
   public static async executeModelDAutoCycle(
     symbol: string,
     candles4h: Candle[],
@@ -189,76 +295,13 @@ export class PaperTradingService {
       throw new Error("Insufficient 4H candles for Model D auto cycle (minimum 51 required)");
     }
 
-    // 1. Compute deterministic telemetry and signal
-    const telemetry = computeModelDTelemetry(symbol, candles4h);
-    const signal = generateModelDSignalFrom4hCandles(symbol, candles4h, context);
-
-    // 2. Execute mutation under atomic lock
-    const { result, account } = await mutatePaperAccount((acc) => {
-      const wallet = new PaperTradingWallet(acc, false);
-
-      const { closedPositions, trailingUpdated } = wallet.observeModelD(symbol, candles4h, telemetry.atr14);
-
-      // Duplicate closed bar check: last completed bar before active bar
-      const lastClosedBar = candles4h[candles4h.length - 2];
-      const lastClosedBarTimestamp = lastClosedBar?.timestamp;
-
-      const normSymbol = symbol.replace("/", "").toUpperCase();
-
-      if (!acc.lastProcessedCandles) {
-        acc.lastProcessedCandles = {};
-      }
-
-      const prevProcessed = Math.max(
-        acc.lastProcessedCandles[normSymbol] ?? 0,
-        acc.lastProcessedCandles[symbol] ?? 0
-      );
-      const alreadyProcessed =
-        lastClosedBarTimestamp !== undefined && prevProcessed >= lastClosedBarTimestamp;
-
-      let openedPosition: PaperPosition | undefined;
-      let skippedDuplicateCandle = false;
-
-      const hasOpenPosition = acc.positions.some(
-        (p) => p.asset.replace("/", "").toUpperCase() === normSymbol && p.status === "OPEN"
-      );
-
-      if (autoTrade && signal.stance === "BUY" && !alreadyProcessed) {
-        // Mark the completed signal candle as processed even when a position is
-        // already open. This prevents a same-bar re-entry after an intra-candle
-        // trailing-stop exit.
-        if (lastClosedBarTimestamp !== undefined) {
-          acc.lastProcessedCandles[normSymbol] = lastClosedBarTimestamp;
-        }
-
-        if (!hasOpenPosition && !closedPositions.length) {
-          openedPosition = wallet.openModelD(signal, candles4h[candles4h.length - 1]);
-        }
-      } else if (autoTrade && signal.stance === "BUY" && alreadyProcessed) {
-        skippedDuplicateCandle = true;
-      }
-
-      const activePosition = acc.positions.find(
-        (p) => p.asset.replace("/", "") === normSymbol && p.status === "OPEN"
-      );
-
-      return {
-        result: {
-          symbol,
-          signal,
-          telemetry,
-          trailingUpdated,
-          closedPositions,
-          openedPosition,
-          activePosition,
-          skippedDuplicateCandle,
-        },
-        modified: true,
-      };
-    });
+    const { reports, account } = await this.executeModelDAutoCycleBatch(
+      [{ symbol, candles4h, context }],
+      autoTrade
+    );
 
     return {
-      ...result,
+      ...reports[symbol],
       account,
     };
   }

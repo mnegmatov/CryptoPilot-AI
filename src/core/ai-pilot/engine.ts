@@ -363,6 +363,21 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
             pos.trailingStopPrice = sw;
           }
         }
+      } else if (pos.exitMode === "atr_trail") {
+        const mult = pos.atrMult > 0 ? pos.atrMult : 2.8;
+        if (pos.direction === "LONG") {
+          const trail = pos.highestSinceEntry - mult * ctx.atr14;
+          if (trail > pos.stopPrice) {
+            pos.stopPrice = trail;
+            pos.trailingStopPrice = trail;
+          }
+        } else {
+          const trail = pos.lowestSinceEntry + mult * ctx.atr14;
+          if (trail < pos.stopPrice) {
+            pos.stopPrice = trail;
+            pos.trailingStopPrice = trail;
+          }
+        }
       }
     }
 
@@ -673,21 +688,51 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
   return { opened, closed, decisionsThisCycle, status };
 }
 
+export interface AiPilotCycleExecutionReport {
+  status: string;
+  opened: AiPilotPosition[];
+  closed: AiPilotClosedTrade[];
+  account: AiPilotAccount | null;
+  error?: string;
+}
+
+export async function updateAiPilotWithReport(
+  feeds: Record<string, Candle[]>,
+  fundingRates: Record<string, number | null> = {},
+  intrabarFeeds15m: Record<string, Candle[]> = {},
+  externalRadar: ExternalRadarSnapshot | null = null
+): Promise<AiPilotCycleExecutionReport> {
+  try {
+    const { result, account } = await mutateAiPilotAccount((acc) => {
+      const r = runAiPilotCycleInMemory(acc, { feeds, fundingRates, intrabarFeeds15m, externalRadar });
+      return { result: r, modified: true };
+    });
+    return {
+      status: result.status.toLowerCase(),
+      opened: result.opened,
+      closed: result.closed,
+      account,
+    };
+  } catch (err: any) {
+    const msg = err?.message || "unknown";
+    return {
+      status: `error:${msg}`,
+      opened: [],
+      closed: [],
+      account: null,
+      error: msg,
+    };
+  }
+}
+
 export async function updateAiPilot(
   feeds: Record<string, Candle[]>,
   fundingRates: Record<string, number | null> = {},
   intrabarFeeds15m: Record<string, Candle[]> = {},
   externalRadar: ExternalRadarSnapshot | null = null
 ): Promise<string> {
-  try {
-    const { result } = await mutateAiPilotAccount((account) => {
-      const r = runAiPilotCycleInMemory(account, { feeds, fundingRates, intrabarFeeds15m, externalRadar });
-      return { result: r, modified: true };
-    });
-    return result.status.toLowerCase();
-  } catch (err: any) {
-    return `error:${err?.message || "unknown"}`;
-  }
+  const report = await updateAiPilotWithReport(feeds, fundingRates, intrabarFeeds15m, externalRadar);
+  return report.status;
 }
 
 export async function getAiPilotDashboardState() {

@@ -2,10 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { BreakoutPaperService } from "@/core/breakout-paper/service";
 import { verifyCronAuthorization } from "@/core/security/cron-auth";
 import { getRequestId, logError, logInfo, logWarn } from "@/core/observability/logger";
+import { formatBotCycleAlert, sendTelegramAlert } from "@/core/observability/telegram";
 import { isLockContentionError } from "@/core/storage/redis-lock";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
+export const maxDuration = 60;
 
 /**
  * Protected execution endpoint for Model Breakout V2-AD paper trading.
@@ -35,6 +37,23 @@ async function handleBreakoutCron(request: NextRequest) {
       closed: report.closedTradesThisCycle.length,
       durationMs: Date.now() - startedAt,
     });
+
+    // Non-fatal Telegram summary alert on Breakout opens/closes
+    try {
+      const alertText = formatBotCycleAlert({
+        opened: report.openedPositionsThisCycle.map(
+          (p) => `Breakout ${p.direction} ${p.asset} @ ${p.entryPrice}`
+        ),
+        closed: report.closedTradesThisCycle.map(
+          (t) => `Breakout ${t.direction} ${t.asset} (${t.exitReason}) PnL ${t.netPnl >= 0 ? "+" : ""}$${t.netPnl.toFixed(2)}`
+        ),
+      });
+      if (alertText) {
+        await sendTelegramAlert(alertText);
+      }
+    } catch {
+      // Never fail cron on Telegram alert error
+    }
 
     return NextResponse.json({
       success: true,

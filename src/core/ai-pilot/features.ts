@@ -32,6 +32,7 @@ export interface ComputedBarContext {
   bbMiddle: number;
   bbLower: number;
   bbWidth: number;
+  prevBbWidthPctRank: number;
   hh20Prev: number;
   ll20Prev: number;
   hh10Prev: number;
@@ -98,6 +99,7 @@ export function computeAiPilotBarContext(
   const natr14 = natrSeries[i];
   const natrPctRank = pctRank(natrSeries, 180, 30);
   const bbWidthPctRank = pctRank(bb.bandwidth, 120, 20);
+  const prevBbWidthPctRank = pctRank(bb.bandwidth.slice(0, i), 120, 20);
 
   const bu = bb.upper[i];
   const bm = bb.middle[i];
@@ -275,6 +277,7 @@ export function computeAiPilotBarContext(
     bbMiddle: bm,
     bbLower: bl,
     bbWidth: bb.bandwidth[i],
+    prevBbWidthPctRank,
     hh20Prev,
     ll20Prev,
     hh10Prev,

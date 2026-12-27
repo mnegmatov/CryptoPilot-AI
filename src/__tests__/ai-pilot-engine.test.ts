@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { AI_PILOT_UNIVERSE, runAiPilotCycleInMemory } from "../core/ai-pilot/engine";
 import { createInitialAiPilotAccount, resetAiPilotAccount, setCustomAiPilotRedisClient, AI_PILOT_STORAGE_KEY } from "../core/ai-pilot/storage";
 import { runModelInference, validateArtifact } from "../core/ai-pilot/inference";
-import { selectRegimeAllowed } from "../core/ai-pilot/strategies";
+import { generateCandidates, selectRegimeAllowed } from "../core/ai-pilot/strategies";
+import type { ComputedBarContext } from "../core/ai-pilot/features";
 import type { Candle } from "../core/types";
 import type { AiPilotFeatures, ModelArtifact } from "../core/ai-pilot/types";
 import type { Redis } from "@upstash/redis";
@@ -435,5 +436,136 @@ describe("AI Pilot Engine & Persistence", () => {
     expect(acc.status).toBe("RISK_PAUSED");
     expect(acc.statusMessageRu).toContain("Пауза после серии убытков");
     expect(acc.statusMessageRu).toContain("UTC");
+  });
+
+  it("triggers Vol_Compression_Breakout on BB squeeze + volume surge and allows it in SIDEWAYS", () => {
+    expect(selectRegimeAllowed("LONG", "SIDEWAYS", "Vol_Compression_Breakout")).toBe(true);
+    expect(selectRegimeAllowed("SHORT", "SIDEWAYS", "Vol_Compression_Breakout")).toBe(true);
+    expect(selectRegimeAllowed("LONG", "EXTREME_RISK", "Vol_Compression_Breakout")).toBe(false);
+
+    const baseCtx: ComputedBarContext = {
+      features: {} as AiPilotFeatures,
+      regime: "SIDEWAYS",
+      ema20: 100,
+      ema50: 100,
+      ema100: 100,
+      ema200: 100,
+      prevEma20: 100,
+      prevEma50: 100,
+      atr14: 2,
+      natr14: 2,
+      rsi14: 55,
+      adx14: 18,
+      plusDI: 20,
+      minusDI: 18,
+      bbUpper: 103,
+      bbMiddle: 100,
+      bbLower: 97,
+      bbWidth: 0.06,
+      prevBbWidthPctRank: 0.12,
+      hh20Prev: 110,
+      ll20Prev: 90,
+      hh10Prev: 108,
+      ll10Prev: 92,
+      volRatioInc: 1.0,
+      volRatioPrev: 1.45,
+      close: 104.5,
+      prevClose: 100,
+      open: 100.5,
+      high: 105,
+      low: 100,
+      timestamp: 1_700_000_000_000,
+    };
+
+    const longCands = generateCandidates(baseCtx);
+    const vcbLong = longCands.find((c) => c.strategy === "Vol_Compression_Breakout");
+    expect(vcbLong).toBeDefined();
+    expect(vcbLong?.direction).toBe("LONG");
+    expect(vcbLong?.exitMode).toBe("atr_trail");
+    expect(vcbLong?.atrMult).toBe(2.8);
+
+    const shortCands = generateCandidates({ ...baseCtx, close: 95.5, low: 95, high: 100 });
+    const vcbShort = shortCands.find((c) => c.strategy === "Vol_Compression_Breakout");
+    expect(vcbShort).toBeDefined();
+    expect(vcbShort?.direction).toBe("SHORT");
+    expect(vcbShort?.exitMode).toBe("atr_trail");
+
+    // No trigger without compression or without volume
+    expect(
+      generateCandidates({ ...baseCtx, prevBbWidthPctRank: 0.5 }).some(
+        (c) => c.strategy === "Vol_Compression_Breakout"
+      )
+    ).toBe(false);
+    expect(
+      generateCandidates({ ...baseCtx, volRatioPrev: 1.0 }).some(
+        (c) => c.strategy === "Vol_Compression_Breakout"
+      )
+    ).toBe(false);
+  });
+
+  it("ratchets atr_trail trailing stops monotonically in AI Pilot engine", () => {
+    const startTs = 1_700_000_000_000;
+    const bars = makeUptrendCandles(230, startTs);
+    const lastPrice = bars[bars.length - 1].close;
+    const now = bars[bars.length - 1].timestamp + 10 * 60_000;
+    const acc = createInitialAiPilotAccount(now);
+    acc.cash = 9000;
+    acc.positions.push({
+      id: "atr_trail_long",
+      asset: "BTCUSDT",
+      direction: "LONG",
+      strategy: "Vol_Compression_Breakout",
+      entryTimestamp: now - 3_600_000,
+      entryBarTimestamp: bars[bars.length - 2].timestamp,
+      entryPrice: lastPrice - 10,
+      currentPrice: lastPrice,
+      stopPrice: 1, // low enough that highestSinceEntry - 2.8*ATR definitely exceeds it
+      initialStopPrice: 1,
+      trailingStopPrice: null,
+      exitMode: "atr_trail",
+      atrMult: 2.8,
+      qty: 1,
+      notional: 1000,
+      riskDollar: 10,
+      riskPercent: 0.25,
+      openFee: 0.1,
+      slippagePaid: 0.1,
+      fundingAccrued: 0,
+      lastFundingTimestamp: now,
+      unrealizedPnl: 10,
+      unrealizedPnlPercent: 1,
+      highestSinceEntry: lastPrice + 2,
+      lowestSinceEntry: lastPrice - 10,
+      regimeAtEntry: "SIDEWAYS",
+      modelVersion: "test",
+      aiScore: 0.5,
+      aiCalibrated: false,
+      entryReason: "test atr_trail",
+    });
+
+    runAiPilotCycleInMemory(acc, {
+      feeds: { BTCUSDT: bars },
+      now,
+      overrideModel: null,
+    });
+
+    const pos = acc.positions[0];
+    expect(pos).toBeDefined();
+    expect(pos.trailingStopPrice).not.toBeNull();
+    expect(pos.stopPrice).toBeGreaterThan(1);
+    const ratchetedStop = pos.stopPrice;
+
+    // On a slight pullback still above the trailing stop, atr_trail must NEVER move the LONG stop downwards
+    const lowerBars = bars.map((b, i) =>
+      i === bars.length - 1 ? { ...b, close: lastPrice - 1, high: lastPrice, low: lastPrice - 1 } : b
+    );
+    pos.highestSinceEntry = lastPrice + 1;
+    runAiPilotCycleInMemory(acc, {
+      feeds: { BTCUSDT: lowerBars },
+      now: now + 60_000,
+      overrideModel: null,
+    });
+    expect(acc.positions[0]).toBeDefined();
+    expect(acc.positions[0].stopPrice).toBeGreaterThanOrEqual(ratchetedStop);
   });
 });

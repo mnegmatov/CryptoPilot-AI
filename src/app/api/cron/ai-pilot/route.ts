@@ -1,13 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { AI_PILOT_UNIVERSE, getAiPilotDashboardState, updateAiPilot } from "@/core/ai-pilot/engine";
+import { AI_PILOT_UNIVERSE, getAiPilotDashboardState, updateAiPilotWithReport } from "@/core/ai-pilot/engine";
 import { getAiPilotAccount } from "@/core/ai-pilot/storage";
 import { getExternalRadarSnapshot } from "@/core/external/radar";
+import { mirrorLongTradesToTestnet } from "@/core/execution/mirror";
 import { getMarketCandles } from "@/core/data/market-feed";
 import { fetchBinanceFundingRate } from "@/core/data/binance";
 import { verifyCronAuthorization } from "@/core/security/cron-auth";
+import { logWarn } from "@/core/observability/logger";
+import { formatBotCycleAlert, sendTelegramAlert } from "@/core/observability/telegram";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
+export const maxDuration = 60;
 
 async function handle(request: NextRequest) {
   const auth = await verifyCronAuthorization(request);
@@ -45,7 +49,61 @@ async function handle(request: NextRequest) {
     }),
   ]);
   const externalRadar = await externalRadarPromise;
-  const status = await updateAiPilot(feeds, funding, intrabarFeeds15m, externalRadar);
+  const report = await updateAiPilotWithReport(feeds, funding, intrabarFeeds15m, externalRadar);
+  const status = report.status;
+
+  // Opt-in Binance Spot Testnet LONG mirror (non-fatal)
+  if (report.opened.length > 0 || report.closed.length > 0) {
+    try {
+      await mirrorLongTradesToTestnet({
+        botId: "aipilot",
+        opened: report.opened.map((p) => ({
+          symbol: p.asset,
+          direction: p.direction,
+          quantity: p.qty,
+          entryPrice: p.entryPrice,
+          stopPrice: p.stopPrice,
+          candleTimestamp: p.entryBarTimestamp,
+        })),
+        closed: report.closed.map((t) => ({
+          symbol: t.asset,
+          direction: t.direction,
+          quantity: t.qty,
+          exitPrice: t.exitPrice,
+          candleTimestamp: t.exitTimestamp,
+        })),
+      });
+    } catch (mirrorErr) {
+      logWarn("execution.testnet.mirror_failed", {
+        botId: "aipilot",
+        error: mirrorErr instanceof Error ? mirrorErr.message : String(mirrorErr),
+      });
+    }
+  }
+
+  // Non-fatal Telegram summary alert
+  try {
+    const alerts: string[] = [];
+    if (externalRadar?.riskLevel === "CRITICAL") {
+      alerts.push("External Radar: CRITICAL риск на рынке");
+    }
+    if (report.account?.status === "RISK_PAUSED") {
+      alerts.push(`AI Pilot: RISK_PAUSED (${report.account.statusMessageRu})`);
+    }
+    const alertText = formatBotCycleAlert({
+      opened: report.opened.map((p) => `AI Pilot ${p.direction} ${p.asset} (${p.strategy}) @ ${p.entryPrice}`),
+      closed: report.closed.map(
+        (t) => `AI Pilot ${t.direction} ${t.asset} (${t.exitReason}) PnL ${t.netPnl >= 0 ? "+" : ""}$${t.netPnl.toFixed(2)}`
+      ),
+      alerts,
+    });
+    if (alertText) {
+      await sendTelegramAlert(alertText);
+    }
+  } catch {
+    // Never fail cron on Telegram alert error
+  }
+
   const state = await getAiPilotDashboardState();
   return NextResponse.json({ success: !status.startsWith("error:"), status, account: state.account });
 }

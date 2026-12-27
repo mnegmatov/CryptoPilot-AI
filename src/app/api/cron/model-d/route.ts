@@ -3,9 +3,11 @@ import { updateShadow, readShadow } from "@/core/paper/shadow";
 import { recordAllBotsEquitySnapshot } from "@/core/paper/equity-history";
 import { BOT_UNIVERSE, CORE_BOT_SYMBOLS } from "@/core/paper/universe";
 import { BreakoutPaperService } from "@/core/breakout-paper/service";
-import { AI_PILOT_UNIVERSE, updateAiPilot } from "@/core/ai-pilot/engine";
+import { AI_PILOT_UNIVERSE, updateAiPilotWithReport } from "@/core/ai-pilot/engine";
 import { getAiPilotAccount } from "@/core/ai-pilot/storage";
 import { getExternalRadarSnapshot } from "@/core/external/radar";
+import { mirrorLongTradesToTestnet } from "@/core/execution/mirror";
+import { formatBotCycleAlert, sendTelegramAlert } from "@/core/observability/telegram";
 import { fetchBinanceFundingRate } from "@/core/data/binance";
 import { fetchFearAndGreedIndex } from "@/core/data/sentiment";
 import type { Candle, MarketContextData } from "@/core/types";
@@ -18,6 +20,7 @@ import { isLockContentionError } from "@/core/storage/redis-lock";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
+export const maxDuration = 60;
 
 const MONITORED_SYMBOLS = BOT_UNIVERSE;
 
@@ -89,87 +92,154 @@ async function handleModelDCron(request: NextRequest) {
       ),
     ]);
 
+    const batchEntries: Array<{ symbol: string; candles4h: Candle[]; context: MarketContextData }> = [];
+
     for (const symbol of MONITORED_SYMBOLS) {
-      const symbolStartedAt = Date.now();
-      try {
-        const candles4h = prefetchedCandles[symbol];
-        if (!candles4h) {
-          results[symbol] = {
-            success: false,
-            error: fetchErrors[symbol] || "Failed to fetch 4H candles",
-          };
-          logError("cron.model_d.symbol_failed", {
-            requestId,
-            symbol,
-            error: results[symbol].error,
-            durationMs: Date.now() - symbolStartedAt,
-          });
-          continue;
-        }
-        const context = buildMarketContext(fng, prefetchedFunding[symbol] ?? null);
-
-        if (candles4h.length < 51) {
-          results[symbol] = {
-            success: false,
-            error: "Insufficient 4H candles (<51, including the forming candle)",
-          };
-          logWarn("cron.model_d.insufficient_candles", {
-            requestId,
-            symbol,
-            candles: candles4h.length,
-          });
-          continue;
-        }
-
-        feeds[symbol] = candles4h;
-        const report = await PaperTradingService.executeModelDAutoCycle(
-          symbol,
-          candles4h,
-          context,
-          true
-        );
-
+      const candles4h = prefetchedCandles[symbol];
+      if (!candles4h) {
         results[symbol] = {
-          success: true,
-          trend: report.telemetry.trend4h,
-          currentPrice: report.telemetry.currentPrice,
-          signalStance: report.signal.stance,
-          trailingUpdated: report.trailingUpdated,
-          closedCount: report.closedPositions.length,
-          opened: report.openedPosition ? report.openedPosition.id : null,
-          skippedDuplicateCandle: report.skippedDuplicateCandle,
+          success: false,
+          error: fetchErrors[symbol] || "Failed to fetch 4H candles",
         };
-
-        logInfo("cron.model_d.symbol_completed", {
-          requestId,
-          symbol,
-          stance: report.signal.stance,
-          opened: Boolean(report.openedPosition),
-          closed: report.closedPositions.length,
-          durationMs: Date.now() - symbolStartedAt,
-        });
-      } catch (assetErr: any) {
-        if (isLockContentionError(assetErr)) {
-          hadLockContention = true;
-          results[symbol] = {
-            success: false,
-            locked: true,
-            error: "Another execution cycle holds the paper-trading lock",
-          };
-          logWarn("cron.model_d.symbol_locked", { requestId, symbol });
-          continue;
-        }
-
         logError("cron.model_d.symbol_failed", {
           requestId,
           symbol,
-          error: assetErr?.message || String(assetErr),
-          durationMs: Date.now() - symbolStartedAt,
+          error: results[symbol].error,
         });
+        continue;
+      }
+
+      if (candles4h.length < 51) {
         results[symbol] = {
           success: false,
-          error: assetErr.message || "Execution error",
+          error: "Insufficient 4H candles (<51, including the forming candle)",
         };
+        logWarn("cron.model_d.insufficient_candles", {
+          requestId,
+          symbol,
+          candles: candles4h.length,
+        });
+        continue;
+      }
+
+      feeds[symbol] = candles4h;
+      const context = buildMarketContext(fng, prefetchedFunding[symbol] ?? null);
+      batchEntries.push({ symbol, candles4h, context });
+    }
+
+    const modelDOpened: Array<{
+      symbol: string;
+      direction: "LONG" | "SHORT";
+      quantity: number;
+      entryPrice: number;
+      stopPrice: number;
+      candleTimestamp: number;
+      id: string;
+    }> = [];
+    const modelDClosed: Array<{
+      symbol: string;
+      direction: "LONG" | "SHORT";
+      quantity: number;
+      exitPrice: number;
+      candleTimestamp: number;
+      pnl: number;
+    }> = [];
+
+    if (batchEntries.length > 0) {
+      const batchStartedAt = Date.now();
+      try {
+        const { reports } = await PaperTradingService.executeModelDAutoCycleBatch(batchEntries, true);
+
+        for (const entry of batchEntries) {
+          const report = reports[entry.symbol];
+          if (!report) continue;
+
+          results[entry.symbol] = {
+            success: true,
+            trend: report.telemetry.trend4h,
+            currentPrice: report.telemetry.currentPrice,
+            signalStance: report.signal.stance,
+            trailingUpdated: report.trailingUpdated,
+            closedCount: report.closedPositions.length,
+            opened: report.openedPosition ? report.openedPosition.id : null,
+            skippedDuplicateCandle: report.skippedDuplicateCandle,
+          };
+
+          if (report.openedPosition) {
+            modelDOpened.push({
+              id: report.openedPosition.id,
+              symbol: report.openedPosition.asset,
+              direction: report.openedPosition.type,
+              quantity: report.openedPosition.sizeUnits,
+              entryPrice: report.openedPosition.entryPrice,
+              stopPrice: report.openedPosition.stopLoss,
+              candleTimestamp: entry.candles4h[entry.candles4h.length - 2]?.timestamp ?? report.openedPosition.openedAt,
+            });
+          }
+
+          for (const closed of report.closedPositions) {
+            modelDClosed.push({
+              symbol: closed.asset,
+              direction: closed.type,
+              quantity: closed.sizeUnits,
+              exitPrice: closed.exitPrice ?? closed.currentPrice,
+              candleTimestamp: closed.closedAt ?? Date.now(),
+              pnl: closed.realizedPnl,
+            });
+          }
+
+          logInfo("cron.model_d.symbol_completed", {
+            requestId,
+            symbol: entry.symbol,
+            stance: report.signal.stance,
+            opened: Boolean(report.openedPosition),
+            closed: report.closedPositions.length,
+            durationMs: Date.now() - batchStartedAt,
+          });
+        }
+      } catch (batchErr: any) {
+        if (isLockContentionError(batchErr)) {
+          hadLockContention = true;
+          for (const entry of batchEntries) {
+            results[entry.symbol] = {
+              success: false,
+              locked: true,
+              error: "Another execution cycle holds the paper-trading lock",
+            };
+          }
+          logWarn("cron.model_d.symbol_locked", { requestId, symbols: batchEntries.length });
+        } else {
+          const message = batchErr?.message || String(batchErr);
+          for (const entry of batchEntries) {
+            results[entry.symbol] = {
+              success: false,
+              error: message,
+            };
+          }
+          logError("cron.model_d.batch_failed", {
+            requestId,
+            error: message,
+            symbols: batchEntries.length,
+            durationMs: Date.now() - batchStartedAt,
+          });
+        }
+      }
+    }
+
+    // Opt-in Binance Spot Testnet LONG mirror for Model D (non-fatal)
+    if (modelDOpened.length > 0 || modelDClosed.length > 0) {
+      try {
+        await mirrorLongTradesToTestnet({
+          botId: "modeld",
+          opened: modelDOpened,
+          closed: modelDClosed,
+        });
+      } catch (mirrorErr) {
+        logWarn("execution.testnet.mirror_failed", {
+          requestId,
+          botId: "modeld",
+          error: mirrorErr instanceof Error ? mirrorErr.message : String(mirrorErr),
+        });
       }
     }
 
@@ -202,6 +272,9 @@ async function handleModelDCron(request: NextRequest) {
     // Isolated Bot #7 (AI Pilot) execution reusing all prefetched 13-coin feeds & funding.
     // Never fails or blocks the 6 existing bots.
     let aiPilotStatus = "skipped";
+    const aiOpenedLines: string[] = [];
+    const aiClosedLines: string[] = [];
+    const alertLines: string[] = [];
     if (Object.keys(validFeeds).length > 0) {
       try {
         const aiFeeds: Record<string, Candle[]> = { ...validFeeds };
@@ -238,11 +311,73 @@ async function handleModelDCron(request: NextRequest) {
           }),
         ]);
         const externalRadar = await externalRadarPromise;
-        aiPilotStatus = await updateAiPilot(aiFeeds, aiFunding, aiIntrabar15m, externalRadar);
+        const aiReport = await updateAiPilotWithReport(aiFeeds, aiFunding, aiIntrabar15m, externalRadar);
+        aiPilotStatus = aiReport.status;
+
+        if (externalRadar?.riskLevel === "CRITICAL") {
+          alertLines.push("External Radar: CRITICAL риск на рынке");
+        }
+        if (aiReport.account?.status === "RISK_PAUSED") {
+          alertLines.push(`AI Pilot: RISK_PAUSED (${aiReport.account.statusMessageRu})`);
+        }
+        for (const p of aiReport.opened) {
+          aiOpenedLines.push(`AI Pilot ${p.direction} ${p.asset} (${p.strategy}) @ ${p.entryPrice}`);
+        }
+        for (const t of aiReport.closed) {
+          aiClosedLines.push(`AI Pilot ${t.direction} ${t.asset} (${t.exitReason}) PnL ${t.netPnl >= 0 ? "+" : ""}$${t.netPnl.toFixed(2)}`);
+        }
+
+        // Opt-in Binance Spot Testnet LONG mirror for AI Pilot (non-fatal)
+        if (aiReport.opened.length > 0 || aiReport.closed.length > 0) {
+          try {
+            await mirrorLongTradesToTestnet({
+              botId: "aipilot",
+              opened: aiReport.opened.map((p) => ({
+                symbol: p.asset,
+                direction: p.direction,
+                quantity: p.qty,
+                entryPrice: p.entryPrice,
+                stopPrice: p.stopPrice,
+                candleTimestamp: p.entryBarTimestamp,
+              })),
+              closed: aiReport.closed.map((t) => ({
+                symbol: t.asset,
+                direction: t.direction,
+                quantity: t.qty,
+                exitPrice: t.exitPrice,
+                candleTimestamp: t.exitTimestamp,
+              })),
+            });
+          } catch (mirrorErr) {
+            logWarn("execution.testnet.mirror_failed", {
+              requestId,
+              botId: "aipilot",
+              error: mirrorErr instanceof Error ? mirrorErr.message : String(mirrorErr),
+            });
+          }
+        }
       } catch (err) {
         aiPilotStatus = "failed";
         logError("cron.ai_pilot.failed", { requestId, error: err instanceof Error ? err.message : String(err) });
       }
+    }
+
+    // Non-fatal Telegram summary alert on meaningful events
+    try {
+      const openedLines = [
+        ...modelDOpened.map((p) => `Model D ${p.direction} ${p.symbol} @ ${p.entryPrice}`),
+        ...aiOpenedLines,
+      ];
+      const closedLines = [
+        ...modelDClosed.map((t) => `Model D ${t.direction} ${t.symbol} PnL ${t.pnl >= 0 ? "+" : ""}$${t.pnl.toFixed(2)}`),
+        ...aiClosedLines,
+      ];
+      const alertText = formatBotCycleAlert({ opened: openedLines, closed: closedLines, alerts: alertLines });
+      if (alertText) {
+        await sendTelegramAlert(alertText);
+      }
+    } catch {
+      // Never fail cron on Telegram alert error
     }
 
     // Record compact multi-bot equity snapshot non-fatally for 7-bot comparison charts

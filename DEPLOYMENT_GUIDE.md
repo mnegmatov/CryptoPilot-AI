@@ -11,6 +11,11 @@
 | `QSTASH_CURRENT_SIGNING_KEY` | Опционально | HMAC-проверка подписи QStash |
 | `QSTASH_NEXT_SIGNING_KEY` | Опционально | Ротация ключа QStash |
 | `GEMINI_API_KEY` | Опционально | Нарративные объяснения в терминале (не участвует в ордерах) |
+| `TELEGRAM_BOT_TOKEN` | Опционально | Токен бота Telegram для уведомлений об открытиях, закрытиях и рисках |
+| `TELEGRAM_CHAT_ID` | Опционально | ID чата/канала Telegram для доставки уведомлений |
+| `EXECUTION_MODE` | Опционально | `paper` (по умолчанию) или `binance_testnet` (`live` заблокирован в коде) |
+| `BINANCE_TESTNET_API_KEY` | Опционально | Ключ Binance Spot Testnet для зеркалирования LONG-сделок |
+| `BINANCE_TESTNET_API_SECRET` | Опционально | Секрет Binance Spot Testnet для зеркалирования LONG-сделок |
 
 ## 2. Изолированные ключи Redis
 
@@ -37,7 +42,7 @@ curl -X POST https://crypto-pilot-ai-beta.vercel.app/api/ai-pilot \
   -d '{"action":"rollback_model","targetVersion":"challenger-v1","reason":"Manual rollback"}'
 ```
 
-## 5. Локальные проверки перед публикацией
+## 5. Локальные проверки и быстрый офлайн-прогон
 
 ```bash
 npx tsc --noEmit
@@ -45,4 +50,5 @@ npx next lint
 npm test
 ml_prediction/.venv/bin/pytest research/ai_pilot/tests -q
 npm run build
+npm run replay:bots -- --days=90
 ```

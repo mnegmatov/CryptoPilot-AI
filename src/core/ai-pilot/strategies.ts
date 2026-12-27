@@ -2,7 +2,7 @@ import type { ComputedBarContext } from "./features";
 import type { MarketRegime, TradeDirection } from "./types";
 
 export interface StrategyCandidate {
-  strategy: "ModelD" | "Cross20" | "BreakoutV2" | "ADX_Trend";
+  strategy: "ModelD" | "Cross20" | "BreakoutV2" | "Vol_Compression_Breakout";
   direction: TradeDirection;
   stopDist: number;
   exitMode: "swing5" | "swing20" | "channel10" | "atr_trail";
@@ -23,7 +23,12 @@ export function selectRegimeAllowed(
   strategy?: StrategyCandidate["strategy"]
 ): boolean {
   if (regime === "EXTREME_RISK" || regime === "UNKNOWN") return false;
-  if (strategy === "BreakoutV2" && regime === "SIDEWAYS") return true;
+  if (
+    (strategy === "BreakoutV2" || strategy === "Vol_Compression_Breakout") &&
+    regime === "SIDEWAYS"
+  ) {
+    return true;
+  }
   if (direction === "LONG") return regime === "STRONG_BULL" || regime === "BULL" || regime === "HIGH_VOLATILITY";
   return regime === "STRONG_BEAR" || regime === "BEAR" || regime === "HIGH_VOLATILITY";
 }
@@ -34,7 +39,7 @@ export function selectRegimeAllowed(
  */
 export function generateCandidates(ctx: ComputedBarContext): StrategyCandidate[] {
   const cands: StrategyCandidate[] = [];
-  const { close: c, low: l, high: h, ema20: e20, prevEma20: pe20, ema50: e50, prevEma50: pe50, ema200: e200, atr14: atr, adx14: adx, plusDI, minusDI, hh20Prev, ll20Prev, volRatioInc } = ctx;
+  const { close: c, low: l, high: h, ema20: e20, prevEma20: pe20, ema50: e50, prevEma50: pe50, ema200: e200, atr14: atr, hh20Prev, ll20Prev, volRatioInc, volRatioPrev, prevBbWidthPctRank, bbUpper, bbLower } = ctx;
 
   // 1. Model D — 4H trend pullback to EMA20
   if (c > e200 && e20 > e50 && l <= e20 && c > e20) {
@@ -101,25 +106,25 @@ export function generateCandidates(ctx: ComputedBarContext): StrategyCandidate[]
     }
   }
 
-  // 4. ADX Trend pullback
-  if (adx >= 25) {
-    if (plusDI > minusDI && c > e50 && ctx.prevClose <= pe20 && c >= e20) {
+  // 4. Vol_Compression_Breakout — Bollinger Band squeeze breakout + volume >= 1.2x
+  if (Number.isFinite(prevBbWidthPctRank) && prevBbWidthPctRank < 0.25 && volRatioPrev >= 1.2) {
+    if (c > bbUpper) {
       cands.push({
-        strategy: "ADX_Trend",
+        strategy: "Vol_Compression_Breakout",
         direction: "LONG",
-        stopDist: 2.5 * atr,
-        exitMode: "swing5",
-        atrMult: 2.5,
-        reasonRu: `ADX Trend: сильный импульс (ADX ${adx.toFixed(1)}, +DI > −DI) и возврат выше EMA20`,
+        stopDist: 2.0 * atr,
+        exitMode: "atr_trail",
+        atrMult: 2.8,
+        reasonRu: `Vol Compression Breakout: выход из сжатия BB (${(prevBbWidthPctRank * 100).toFixed(0)}%-й перцентиль) вверх выше ${fmtAdaptivePrice(bbUpper)} при объёме ${volRatioPrev.toFixed(2)}×`,
       });
-    } else if (minusDI > plusDI && c < e50 && ctx.prevClose >= pe20 && c <= e20) {
+    } else if (c < bbLower) {
       cands.push({
-        strategy: "ADX_Trend",
+        strategy: "Vol_Compression_Breakout",
         direction: "SHORT",
-        stopDist: 2.5 * atr,
-        exitMode: "swing5",
-        atrMult: 2.5,
-        reasonRu: `ADX Trend: сильное снижение (ADX ${adx.toFixed(1)}, −DI > +DI) и уход ниже EMA20`,
+        stopDist: 2.0 * atr,
+        exitMode: "atr_trail",
+        atrMult: 2.8,
+        reasonRu: `Vol Compression Breakout: выход из сжатия BB (${(prevBbWidthPctRank * 100).toFixed(0)}%-й перцентиль) вниз ниже ${fmtAdaptivePrice(bbLower)} при объёме ${volRatioPrev.toFixed(2)}×`,
       });
     }
   }
