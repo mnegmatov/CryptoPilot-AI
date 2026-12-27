@@ -4,32 +4,39 @@ import path from "path";
 
 describe("Mobile Responsive Redesign Specification Validation", () => {
   const headerPath = path.resolve(process.cwd(), "src/components/layout/Header.tsx");
+  const bottomNavPath = path.resolve(process.cwd(), "src/components/layout/MobileBottomNav.tsx");
   const breakoutPath = path.resolve(process.cwd(), "src/components/breakout-paper/BreakoutPaperView.tsx");
   const equityChartPath = path.resolve(process.cwd(), "src/components/breakout-paper/BreakoutEquityChart.tsx");
   const globalsCssPath = path.resolve(process.cwd(), "src/app/globals.css");
 
   const headerContent = fs.readFileSync(headerPath, "utf-8");
+  const bottomNavContent = fs.readFileSync(bottomNavPath, "utf-8");
   const breakoutContent = fs.readFileSync(breakoutPath, "utf-8");
   const equityChartContent = fs.readFileSync(equityChartPath, "utf-8");
   const globalsCssContent = fs.readFileSync(globalsCssPath, "utf-8");
 
   describe("1. Header & Mobile Navigation", () => {
-    it("provides a mobile horizontal scroll bar with no-scrollbar utility", () => {
-      expect(headerContent).toContain("overflow-x-auto no-scrollbar");
-      expect(headerContent).toContain("md:hidden");
+    it("provides a fixed 4-column mobile bottom navigation bar and no-scrollbar utility", () => {
+      expect(bottomNavContent).toContain("md:hidden");
+      expect(bottomNavContent).toContain("grid-cols-4");
+      expect(bottomNavContent).toContain("min-h-[54px]");
       expect(globalsCssContent).toContain(".no-scrollbar");
     });
 
-    it("enforces minimum 44px touch targets on mobile tabs and controls", () => {
+    it("enforces minimum 44px touch targets on mobile header controls and bottom nav", () => {
       expect(headerContent).toContain("min-h-[44px]");
       expect(headerContent).toContain("min-w-[44px]");
     });
 
     it("presents full readable 4-tab Carbon navigation names", () => {
       expect(headerContent).toContain("Терминал");
-      expect(headerContent).toContain("Авто-боты");
-      expect(headerContent).toContain("Бэктест");
-      expect(headerContent).toContain("ML Lab");
+      expect(headerContent).toContain("Боты");
+      expect(headerContent).toContain("Тесты");
+      expect(headerContent).toContain("Справка");
+      expect(bottomNavContent).toContain("Терминал");
+      expect(bottomNavContent).toContain("Боты");
+      expect(bottomNavContent).toContain("Тесты");
+      expect(bottomNavContent).toContain("Справка");
     });
 
     it("preserves desktop navigation intact on >= md screens", () => {
@@ -37,7 +44,7 @@ describe("Mobile Responsive Redesign Specification Validation", () => {
       expect(headerContent).toContain("Terminal");
       expect(headerContent).toContain("Zap");
       expect(headerContent).toContain("BarChart3");
-      expect(headerContent).toContain("Brain");
+      expect(headerContent).toContain("BookOpen");
     });
   });
 

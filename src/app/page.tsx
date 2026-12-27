@@ -2,13 +2,11 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { BacktestView } from "@/components/backtest/BacktestView";
-import { AutoBotsView, BotStrategy } from "@/components/bots/AutoBotsView";
-import { AiPilotView } from "@/components/ai-pilot/AiPilotView";
-import { ComparisonView } from "@/components/comparison/ComparisonView";
-import { LearnView } from "@/components/learn/LearnView";
+import { AutoBotsView, BotView } from "@/components/bots/AutoBotsView";
 import { Header, NavTab } from "@/components/layout/Header";
-import { MLLabView } from "@/components/ml-lab/MLLabView";
+import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
+import { LearnView } from "@/components/learn/LearnView";
+import { ResearchHubView, ResearchTab } from "@/components/research/ResearchHubView";
 import { CommandPalette } from "@/components/terminal/CommandPalette";
 import { SignalDossier } from "@/components/terminal/SignalDossier";
 import { LiveCandleTick, TradingViewChart } from "@/components/terminal/TradingViewChart";
@@ -19,9 +17,19 @@ import { adminFetch } from "@/lib/admin-fetch";
 
 type StanceMap = Record<string, "BUY" | "SHORT" | "WAIT" | "AVOID">;
 
+const BOT_TAB_PARAM: Record<BotView, string> = {
+  overview: "comparison",
+  "ai-pilot": "ai-pilot",
+  cross20: "cross20",
+  breakout: "breakout-paper",
+  "model-d": "paper",
+  shorts: "shorts",
+};
+
 export default function TerminalPage() {
   const [activeTab, setActiveTab] = useState<NavTab>("terminal");
-  const [activeBotStrategy, setActiveBotStrategy] = useState<BotStrategy>("cross20");
+  const [activeBotView, setActiveBotView] = useState<BotView>("overview");
+  const [activeResearchTab, setActiveResearchTab] = useState<ResearchTab>("backtest");
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -30,24 +38,34 @@ export default function TerminalPage() {
     if (symbolParam && /^[A-Z0-9]{5,20}$/.test(symbolParam)) {
       setSelectedSymbol(symbolParam);
     }
-    if (
-      tabParam === "terminal" ||
-      tabParam === "ai-pilot" ||
-      tabParam === "comparison" ||
-      tabParam === "learn" ||
-      tabParam === "backtest" ||
-      tabParam === "ml-lab"
-    ) {
-      setActiveTab(tabParam);
-    } else if (tabParam === "bots" || tabParam === "cross20" || tabParam === "shorts") {
+    if (tabParam === "terminal" || !tabParam) {
+      setActiveTab("terminal");
+    } else if (tabParam === "comparison" || tabParam === "bots") {
       setActiveTab("bots");
-      setActiveBotStrategy(tabParam === "shorts" ? "shorts" : "cross20");
+      setActiveBotView("overview");
+    } else if (tabParam === "ai-pilot") {
+      setActiveTab("bots");
+      setActiveBotView("ai-pilot");
+    } else if (tabParam === "cross20") {
+      setActiveTab("bots");
+      setActiveBotView("cross20");
+    } else if (tabParam === "shorts") {
+      setActiveTab("bots");
+      setActiveBotView("shorts");
     } else if (tabParam === "paper") {
       setActiveTab("bots");
-      setActiveBotStrategy("model-d");
+      setActiveBotView("model-d");
     } else if (tabParam === "breakout-paper") {
       setActiveTab("bots");
-      setActiveBotStrategy("breakout");
+      setActiveBotView("breakout");
+    } else if (tabParam === "backtest" || tabParam === "research") {
+      setActiveTab("research");
+      setActiveResearchTab("backtest");
+    } else if (tabParam === "ml-lab") {
+      setActiveTab("research");
+      setActiveResearchTab("ml-lab");
+    } else if (tabParam === "learn") {
+      setActiveTab("learn");
     }
   }, []);
 
@@ -56,16 +74,19 @@ export default function TerminalPage() {
   useEffect(() => {
     if (!navigationReady) return;
     const url = new URL(window.location.href);
-    const botTabs = {"model-d":"paper", breakout:"breakout-paper", cross20:"cross20", shorts:"shorts"};
-    const tab = activeTab === "bots" ? botTabs[activeBotStrategy] : activeTab;
+    const tab =
+      activeTab === "bots"
+        ? BOT_TAB_PARAM[activeBotView]
+        : activeTab === "research"
+          ? activeResearchTab
+          : activeTab;
     if (tab === "terminal") url.searchParams.delete("tab");
     else url.searchParams.set("tab", tab);
     if (url.href !== window.location.href) window.history.replaceState(null, "", url);
-  }, [navigationReady, activeTab, activeBotStrategy]);
+  }, [navigationReady, activeTab, activeBotView, activeResearchTab]);
 
   const [selectedSymbol, setSelectedSymbol] = useState("BTCUSDT");
   const [timeframe, setTimeframe] = useState<Timeframe>("1h");
-  const [mobileSection, setMobileSection] = useState<"chart" | "watchlist" | "signal">("chart");
 
   const [watchlist, setWatchlist] = useState<WatchlistAsset[]>([]);
   const [marketContext, setMarketContext] = useState<MarketContextData | null>(null);
@@ -84,14 +105,33 @@ export default function TerminalPage() {
   const [loadingSignal, setLoadingSignal] = useState(true);
   const [signalError, setSignalError] = useState<string | null>(null);
   const [signalStatuses, setSignalStatuses] = useState<StanceMap>({});
+  const [paperEquity, setPaperEquity] = useState<number>(10000);
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isChartExpanded, setIsChartExpanded] = useState(false);
+  const [isMobileWatchlistOpen, setIsMobileWatchlistOpen] = useState(false);
   const [isMobileSheetExpanded, setIsMobileSheetExpanded] = useState(false);
 
   const lastWatchlistTickRef = useRef<number>(0);
 
-  // Global Keyboard Shortcuts (1-4 timeframe, ⌘K search toggle, Escape close overlays)
+  const fetchPaperEquity = useCallback(async () => {
+    try {
+      const res = await fetch("/api/paper", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.success && typeof data.account?.equity === "number" && data.account.equity >= 100) {
+        setPaperEquity(data.account.equity);
+      }
+    } catch {
+      // Fallback to $10,000 quietly
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchPaperEquity();
+  }, [fetchPaperEquity]);
+
+  // Global Keyboard Shortcuts (1-4 timeframe, ⌘K search toggle, Escape close overlays/focus)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) {
@@ -100,34 +140,42 @@ export default function TerminalPage() {
         return;
       }
 
-      const activeTag = (document.activeElement?.tagName || "").toLowerCase();
-      const isInputActive =
-        activeTag === "input" || activeTag === "textarea" || activeTag === "select";
-
       if (e.key === "Escape") {
-        setIsSearchOpen(false);
-        setIsMobileSheetExpanded(false);
+        if (isSearchOpen) setIsSearchOpen(false);
+        else if (isMobileWatchlistOpen) setIsMobileWatchlistOpen(false);
+        else if (isMobileSheetExpanded) setIsMobileSheetExpanded(false);
+        else if (isChartExpanded && !document.querySelector('[role="dialog"]')) {
+          setIsChartExpanded(false);
+        }
         return;
       }
 
-      if (isInputActive || activeTab !== "terminal") return;
+      const activeTag = (document.activeElement?.tagName || "").toLowerCase();
+      const isInputActive =
+        activeTag === "input" || activeTag === "textarea" || activeTag === "select";
+      const hasDialogOpen = Boolean(document.querySelector('[role="dialog"]'));
+
+      if (
+        isInputActive ||
+        hasDialogOpen ||
+        isSearchOpen ||
+        isMobileWatchlistOpen ||
+        activeTab !== "terminal"
+      ) {
+        return;
+      }
 
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
-      if (e.key === "1") {
-        setTimeframe("15m");
-      } else if (e.key === "2") {
-        setTimeframe("1h");
-      } else if (e.key === "3") {
-        setTimeframe("4h");
-      } else if (e.key === "4") {
-        setTimeframe("1d");
-      }
+      if (e.key === "1") setTimeframe("15m");
+      else if (e.key === "2") setTimeframe("1h");
+      else if (e.key === "3") setTimeframe("4h");
+      else if (e.key === "4") setTimeframe("1d");
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activeTab]);
+  }, [activeTab, isSearchOpen, isMobileWatchlistOpen, isMobileSheetExpanded, isChartExpanded]);
 
   // 1. Fetch Watchlist & Market Context
   const fetchMarketOverview = useCallback(async () => {
@@ -146,20 +194,15 @@ export default function TerminalPage() {
         const errorMsg = data.error || "Не удалось загрузить рыночные данные";
         setWatchlistError(errorMsg);
         setWatchlist((prev) => {
-          if (prev.length > 0) {
-            setIsWatchlistStale(true);
-          }
+          if (prev.length > 0) setIsWatchlistStale(true);
           return prev;
         });
       }
     } catch (err: any) {
-      console.error("Market overview error:", err);
       const errorMsg = err.message || "Ошибка подключения к рыночному шлюзу";
       setWatchlistError(errorMsg);
       setWatchlist((prev) => {
-        if (prev.length > 0) {
-          setIsWatchlistStale(true);
-        }
+        if (prev.length > 0) setIsWatchlistStale(true);
         return prev;
       });
     } finally {
@@ -173,7 +216,7 @@ export default function TerminalPage() {
     return () => clearInterval(interval);
   }, [fetchMarketOverview]);
 
-  // Lightly prefetch signal statuses for top pairs so watchlist shows real badges immediately
+  // Lightly prefetch signal statuses for top pairs
   useEffect(() => {
     let active = true;
     const topPairs = ["ETHUSDT", "SOLUSDT", "BNBUSDT"];
@@ -183,9 +226,7 @@ export default function TerminalPage() {
         .then((data) => {
           if (active && data.success && data.signal?.stance) {
             setSignalStatuses((prev) =>
-              prev[sym] === data.signal.stance
-                ? prev
-                : { ...prev, [sym]: data.signal.stance }
+              prev[sym] === data.signal.stance ? prev : { ...prev, [sym]: data.signal.stance }
             );
           }
         })
@@ -212,7 +253,7 @@ export default function TerminalPage() {
       const res = await fetch(`/api/candles?symbol=${symbol}&timeframe=${tf}&limit=180`);
       const data = await res.json();
       if (id !== candleRequest.current) return;
-      if (data.success && Array.isArray(data.candles) && data.candles.length > 0) {
+      if (data.success && Array.isArray(data.candles)) {
         setLoadedSeries(symbol + tf);
         setCandles(data.candles);
         setCandlesError(null);
@@ -221,14 +262,13 @@ export default function TerminalPage() {
       }
     } catch (err: any) {
       if (id !== candleRequest.current) return;
-      console.error("Candles fetch error:", err);
       setCandlesError(err.message || "Сетевая ошибка при получении свечей");
     } finally {
       if (id === candleRequest.current) setLoadingCandles(false);
     }
   }, []);
 
-  // Real-time Binance WebSocket streaming for live chart candle, header price, and watchlist row
+  // Real-time Binance WebSocket streaming
   useEffect(() => {
     if (!navigationReady || activeTab !== "terminal") return;
     let ws: WebSocket | null = null;
@@ -276,9 +316,7 @@ export default function TerminalPage() {
                 lastWatchlistTickRef.current = now;
                 setWatchlist((prev) =>
                   prev.map((item) =>
-                    item.symbol === selectedSymbol
-                      ? { ...item, lastPrice: currentPrice }
-                      : item
+                    item.symbol === selectedSymbol ? { ...item, lastPrice: currentPrice } : item
                   )
                 );
               }
@@ -321,10 +359,10 @@ export default function TerminalPage() {
     };
   }, [navigationReady, activeTab, selectedSymbol, timeframe]);
 
-  // 3. Fetch Signal & AI Thesis
-  const fetchSignal = useCallback(async (symbol: string) => {
+  // 3. Fetch Signal & AI Thesis (keep existing signal for same symbol while refreshing)
+  const fetchSignal = useCallback(async (symbol: string, preserveExisting = false) => {
     const id = ++signalRequest.current;
-    setSignal(null);
+    if (!preserveExisting) setSignal(null);
     setLoadingSignal(true);
     setSignalError(null);
     try {
@@ -340,7 +378,6 @@ export default function TerminalPage() {
       }
     } catch (err: any) {
       if (id !== signalRequest.current) return;
-      console.error("Signal fetch error:", err);
       setSignalError(err.message || "Ошибка соединения с генератором сигналов");
     } finally {
       if (id === signalRequest.current) setLoadingSignal(false);
@@ -356,19 +393,24 @@ export default function TerminalPage() {
       }
     }, 30000);
     const requests = candleRequest;
-    return () => { clearInterval(timer); requests.current++; };
+    return () => {
+      clearInterval(timer);
+      requests.current++;
+    };
   }, [navigationReady, activeTab, selectedSymbol, timeframe, fetchCandles]);
 
   useEffect(() => {
     if (!navigationReady || activeTab !== "terminal") return;
-    void fetchSignal(selectedSymbol);
+    void fetchSignal(selectedSymbol, false);
     const requests = signalRequest;
-    return () => { requests.current++; };
+    return () => {
+      requests.current++;
+    };
   }, [navigationReady, activeTab, selectedSymbol, fetchSignal]);
 
   const handleSelectSymbol = (symbol: string) => {
     setSelectedSymbol(symbol);
-    setMobileSection("chart");
+    setIsMobileWatchlistOpen(false);
   };
 
   const selectedAsset = useMemo(
@@ -377,13 +419,26 @@ export default function TerminalPage() {
   );
 
   const chartCandles = loadedSeries === selectedSymbol + timeframe ? candles : [];
-  const chartTick = liveTick?.symbol === selectedSymbol && liveTick.timeframe === timeframe &&
-    liveTick.time >= (chartCandles.at(-1)?.timestamp ?? 0) / 1000 ? liveTick : null;
+  const chartTick =
+    liveTick?.symbol === selectedSymbol &&
+    liveTick.timeframe === timeframe &&
+    liveTick.time >= (chartCandles.at(-1)?.timestamp ?? 0) / 1000
+      ? liveTick
+      : null;
   const chartPrice = chartTick?.close ?? chartCandles.at(-1)?.close;
 
-  // Handle Deploying Paper Trade
-  const handleDeployPaperTrade = async (riskPct: number, orderType: "MARKET" | "LIMIT") => {
-    if (!signal || signal.asset.replace("/", "") !== selectedSymbol || !["BUY","SHORT"].includes(signal.stance)) return;
+  // Handle Deploying Paper Trade (stays in Terminal with action button to open position)
+  const handleDeployPaperTrade = async (
+    riskPct: number,
+    orderType: "MARKET" | "LIMIT"
+  ): Promise<boolean> => {
+    if (
+      !signal ||
+      signal.asset.replace("/", "") !== selectedSymbol ||
+      !["BUY", "SHORT"].includes(signal.stance)
+    ) {
+      return false;
+    }
 
     try {
       const res = await adminFetch("/api/paper", {
@@ -399,18 +454,51 @@ export default function TerminalPage() {
 
       const data = await res.json();
       if (data.success) {
+        if (typeof data.account?.equity === "number" && data.account.equity >= 100) {
+          setPaperEquity(data.account.equity);
+        } else {
+          void fetchPaperEquity();
+        }
         toast.success(
-          `Демо-ордер открыт: ${signal.asset} по $${data.position.entryPrice.toLocaleString()} (риск ${riskPct}%).`
+          `Демо-ордер открыт: ${signal.asset} по $${data.position.entryPrice.toLocaleString("ru-RU")} (риск ${riskPct}%).`,
+          {
+            action: {
+              label: "Открыть позицию →",
+              onClick: () => {
+                setActiveBotView("model-d");
+                setActiveTab("bots");
+              },
+            },
+          }
         );
-        setActiveBotStrategy("model-d");
-        setActiveTab("bots");
-      } else {
-        toast.error(data.error || "Не удалось открыть демо-позицию.");
+        return true;
       }
+      toast.error(data.error || "Не удалось открыть демо-позицию.");
+      return false;
     } catch (err: any) {
       toast.error(err.message || "Ошибка отправки демо-ордера");
+      return false;
     }
   };
+
+  const watchlistProps = {
+    assets:
+      chartPrice && !candlesError
+        ? watchlist.map((asset) =>
+            asset.symbol === selectedSymbol ? { ...asset, lastPrice: chartPrice } : asset
+          )
+        : watchlist,
+    selectedSymbol,
+    onSelectSymbol: handleSelectSymbol,
+    signalStatuses,
+    loading: loadingMarket,
+    isStale: isWatchlistStale,
+    lastUpdated: lastMarketUpdate,
+    error: watchlistError,
+    onRetry: fetchMarketOverview,
+  };
+
+  const activeSignal = signal?.asset.replace("/", "") === selectedSymbol ? signal : null;
 
   return (
     <div className="h-screen h-[100dvh] bg-[#0C0D0F] flex flex-col font-sans overflow-hidden">
@@ -425,132 +513,137 @@ export default function TerminalPage() {
       {/* Main View Router */}
       <main className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {activeTab === "terminal" && (
-          <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-            {/* Mobile Section Switcher (< 1024px) */}
-            <div className="flex lg:hidden bg-[#0C0D0F] border-b border-[#24272E] p-2 gap-1.5 shrink-0 z-10">
-              {(
-                [
-                  { id: "chart", label: "График" },
-                  {
-                    id: "watchlist",
-                    label: `Инструменты${watchlist.length > 0 ? ` (${watchlist.length})` : ""}`,
-                  },
-                  { id: "signal", label: "Сигнал" },
-                ] as const
-              ).map(({ id, label }) => {
-                const isActive = mobileSection === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setMobileSection(id)}
-                    className={`flex-1 py-2 px-1 sm:px-2.5 min-h-[44px] rounded-md text-xs font-medium flex items-center justify-center transition-colors whitespace-nowrap active:scale-[0.98] ${
-                      isActive
-                        ? "bg-[#1A1D22] text-[#F59E0B] border border-[#F59E0B]/40"
-                        : "text-[#8E95A2] hover:text-[#F3F4F6] border border-transparent hover:bg-[#131518]"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
+          <div className="flex-1 min-h-0 flex flex-col lg:flex-row w-full overflow-hidden">
+            {/* Desktop Left Watchlist */}
+            <div
+              className={`hidden h-full min-h-0 ${
+                isChartExpanded ? "lg:hidden" : "lg:flex lg:flex-none lg:w-[252px]"
+              } shrink-0`}
+            >
+              <Watchlist {...watchlistProps} />
             </div>
 
-            {/* 3-Column Swiss Grid Workspace (>= 1024px) */}
-            <div className="flex-1 min-h-0 flex flex-col lg:flex-row w-full overflow-hidden">
-              {/* Left Watchlist */}
-              <div
-                className={`h-full min-h-0 ${
-                  mobileSection === "watchlist" ? "flex flex-col flex-1" : "hidden"
-                } ${isChartExpanded ? "lg:hidden" : "lg:flex lg:flex-none lg:w-[248px]"} shrink-0`}
-              >
-                <Watchlist
-                  assets={chartPrice && !candlesError ? watchlist.map(asset =>
-                    asset.symbol === selectedSymbol ? {...asset, lastPrice:chartPrice} : asset
-                  ) : watchlist}
-                  selectedSymbol={selectedSymbol}
-                  onSelectSymbol={handleSelectSymbol}
-                  signalStatuses={signalStatuses}
-                  loading={loadingMarket}
-                  isStale={isWatchlistStale}
-                  lastUpdated={lastMarketUpdate}
-                  error={watchlistError}
-                  onRetry={fetchMarketOverview}
-                />
-              </div>
-
-              {/* Center Candlestick Chart */}
-              <div
-                className={`h-full min-h-0 ${
-                  mobileSection === "chart" ? "flex flex-col flex-1" : "hidden"
-                } lg:flex lg:flex-1 min-w-0`}
-              >
-                <TradingViewChart
-                  key={selectedSymbol + timeframe}
-                  symbol={selectedSymbol}
-                  timeframe={timeframe}
-                  onTimeframeChange={setTimeframe}
-                  candles={chartCandles}
-                  liveTick={chartTick}
-                  signal={signal?.asset.replace("/", "") === selectedSymbol ? signal : null}
-                  change24h={selectedAsset?.lastPrice ? selectedAsset.change24h : undefined}
-                  loading={loadingCandles || (!candlesError && !chartCandles.length)}
-                  error={candlesError}
-                  onRetry={() => fetchCandles(selectedSymbol, timeframe)}
-                  isExpanded={isChartExpanded}
-                  onToggleExpand={() => setIsChartExpanded((prev) => !prev)}
-                />
-              </div>
-
-              {/* Right Execution Panel */}
-              <div
-                className={`h-full min-h-0 ${
-                  mobileSection === "signal" ? "flex flex-col flex-1" : "hidden"
-                } ${isChartExpanded ? "lg:hidden" : "lg:flex lg:flex-none lg:w-[340px]"} shrink-0`}
-              >
-                <SignalDossier
-                  key={selectedSymbol}
-                  signal={signal?.asset.replace("/", "") === selectedSymbol ? signal : null}
-                  loading={loadingSignal}
-                  error={signalError}
-                  onRetry={() => fetchSignal(selectedSymbol)}
-                  onDeployPaperTrade={handleDeployPaperTrade}
-                  isExpanded={isMobileSheetExpanded}
-                  onToggleExpand={() => setIsMobileSheetExpanded((prev) => !prev)}
-                />
-              </div>
+            {/* Center Candlestick Chart (always visible on mobile & desktop!) */}
+            <div className="flex-1 min-h-0 flex flex-col min-w-0">
+              <TradingViewChart
+                key={selectedSymbol + timeframe}
+                symbol={selectedSymbol}
+                timeframe={timeframe}
+                onTimeframeChange={setTimeframe}
+                candles={chartCandles}
+                liveTick={chartTick}
+                signal={activeSignal}
+                change24h={selectedAsset?.lastPrice ? selectedAsset.change24h : undefined}
+                loading={loadingCandles}
+                error={candlesError}
+                onRetry={() => fetchCandles(selectedSymbol, timeframe)}
+                onOpenMobileWatchlist={() => setIsMobileWatchlistOpen(true)}
+                isExpanded={isChartExpanded}
+                onToggleExpand={() => setIsChartExpanded((prev) => !prev)}
+              />
             </div>
+
+            {/* Desktop Right Signal Dossier */}
+            <div
+              className={`hidden h-full min-h-0 ${
+                isChartExpanded ? "lg:hidden" : "lg:flex lg:flex-none lg:w-[344px]"
+              } shrink-0`}
+            >
+              <SignalDossier
+                key={`desktop-${selectedSymbol}`}
+                signal={activeSignal}
+                accountEquity={paperEquity}
+                loading={loadingSignal}
+                error={signalError}
+                onRetry={() => fetchSignal(selectedSymbol, Boolean(activeSignal))}
+                onDeployPaperTrade={handleDeployPaperTrade}
+              />
+            </div>
+
+            {/* Mobile Signal Peek Bar / Expandable Bottom Sheet (< lg) */}
+            <div className="lg:hidden shrink-0">
+              <SignalDossier
+                key={`mobile-${selectedSymbol}`}
+                signal={activeSignal}
+                accountEquity={paperEquity}
+                loading={loadingSignal}
+                error={signalError}
+                onRetry={() => fetchSignal(selectedSymbol, Boolean(activeSignal))}
+                onDeployPaperTrade={handleDeployPaperTrade}
+                isMobileSheet
+                isExpanded={isMobileSheetExpanded}
+                onToggleExpand={() => setIsMobileSheetExpanded((prev) => !prev)}
+              />
+            </div>
+
+            {/* Mobile Slide-Over Watchlist Drawer (< lg) */}
+            {isMobileWatchlistOpen && (
+              <div className="fixed inset-0 z-50 lg:hidden flex">
+                <div
+                  className="absolute inset-0 bg-black/65 backdrop-blur-[1px]"
+                  onClick={() => setIsMobileWatchlistOpen(false)}
+                />
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Выбор торговой пары"
+                  className="relative z-10 w-[86vw] max-w-[320px] h-full bg-[#131518] border-r border-[#323640] shadow-2xl flex flex-col"
+                >
+                  <Watchlist
+                    {...watchlistProps}
+                    onCloseMobileDrawer={() => setIsMobileWatchlistOpen(false)}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         )}
 
-        {activeTab === "ai-pilot" && <AiPilotView />}
-
         {activeTab === "bots" && (
           <AutoBotsView
-            strategy={activeBotStrategy}
-            onStrategyChange={setActiveBotStrategy}
+            view={activeBotView}
+            onViewChange={setActiveBotView}
             watchlist={watchlist}
             marketTime={isWatchlistStale ? null : lastMarketUpdate}
           />
         )}
 
-        {activeTab === "comparison" && <ComparisonView />}
+        {activeTab === "research" && (
+          <ResearchHubView
+            activeTab={activeResearchTab}
+            onTabChange={setActiveResearchTab}
+            initialSymbol={selectedSymbol}
+          />
+        )}
 
-        {activeTab === "backtest" && <BacktestView initialSymbol={selectedSymbol} />}
-
-        {activeTab === "ml-lab" && <MLLabView />}
-
-        {activeTab === "learn" && <LearnView />}
+        {activeTab === "learn" && (
+          <LearnView
+            onNavigateBot={(botView) => {
+              setActiveBotView(botView);
+              setActiveTab("bots");
+            }}
+          />
+        )}
       </main>
 
-      {/* ⌘K Command Palette */}
+      {/* Mobile Bottom Navigation Bar (< md) */}
+      <MobileBottomNav activeTab={activeTab} setActiveTab={setActiveTab} />
+
+      {/* ⌘K / Ctrl+K Command Palette */}
       <CommandPalette
         isOpen={isSearchOpen}
         onClose={() => setIsSearchOpen(false)}
+        watchlist={watchlist}
+        signalStatuses={signalStatuses}
         onSelectSymbol={(sym) => {
           setSelectedSymbol(sym);
           setActiveTab("terminal");
-          setMobileSection("chart");
+          setIsSearchOpen(false);
+        }}
+        onNavigate={({ tab, botView, researchTab }) => {
+          setActiveTab(tab);
+          if (botView) setActiveBotView(botView);
+          if (researchTab) setActiveResearchTab(researchTab);
           setIsSearchOpen(false);
         }}
       />

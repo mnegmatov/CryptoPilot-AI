@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, AlertTriangle, Brain, Download, OctagonX, Play, RefreshCw, Repeat, RotateCcw, ShieldCheck } from "lucide-react";
+import { Activity, AlertTriangle, Download, OctagonX, Play, RefreshCw, Repeat, RotateCcw, ShieldCheck, Sparkles } from "lucide-react";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { fmtExitReason, fmtMoney, fmtSignedMoney, pnlColor } from "@/lib/format";
 import { AiPilotCharts } from "./AiPilotCharts";
 import { ExternalRadarPanel } from "./ExternalRadarPanel";
 import { TradeArchive } from "@/components/paper/TradeArchive";
@@ -12,15 +14,6 @@ import { adminFetch } from "@/lib/admin-fetch";
 import type { AiPilotAccount, AiPilotRuntimeStatus } from "@/core/ai-pilot/types";
 import type { ExecutionReadinessStatus } from "@/core/execution/types";
 import type { ExternalRadarSnapshot } from "@/core/external/types";
-
-const money = (v: number) =>
-  v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-const signedMoney = (v: number) =>
-  (v >= 0.005 ? "+" : "") + money(Math.abs(v) < 0.005 ? 0 : v);
-
-const pnlColor = (v: number) =>
-  Math.abs(v) < 0.005 ? "text-[#F3F4F6]" : v > 0 ? "text-[#10B981]" : "text-[#F43F5E]";
 
 const fmtDate = (ts?: number) =>
   ts ? new Date(ts).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" }) : "—";
@@ -32,13 +25,6 @@ const STATUS_META: Record<AiPilotRuntimeStatus, { label: string; cls: string }> 
   OFFLINE: { label: "OFFLINE", cls: "bg-[#F43F5E]/15 text-[#F43F5E] border-[#F43F5E]/40" },
   RISK_PAUSED: { label: "RISK PAUSED", cls: "bg-[#F43F5E]/20 text-[#F43F5E] border-[#F43F5E]/50" },
   MODEL_UNAVAILABLE: { label: "MODEL UNAVAILABLE", cls: "bg-[#F43F5E]/20 text-[#F43F5E] border-[#F43F5E]/50" },
-};
-
-const EXIT_REASON_RU: Record<string, string> = {
-  STOP_LOSS: "Стоп-лосс",
-  TRAILING_STOP: "Трейлинг-стоп",
-  CHANNEL_EXIT: "Выход из канала",
-  MANUAL_CLOSE: "Вручную",
 };
 
 type SubSection = "overview" | "radar" | "market" | "positions" | "history" | "decisions" | "charts";
@@ -78,6 +64,13 @@ export function AiPilotView() {
   const [error, setError] = useState<string | null>(null);
   const [section, setSection] = useState<SubSection>("overview");
   const [busyAction, setBusyAction] = useState<null | "cycle" | "emergency_stop" | "rollback_model" | "reset" | "set_filter_mode">(null);
+  const [confirmState, setConfirmState] = useState<null | {
+    title: string;
+    description: string;
+    confirmLabel: string;
+    variant: "danger" | "warning" | "primary";
+    onConfirm: () => Promise<void>;
+  }>(null);
   const [executionStatus, setExecutionStatus] = useState<ExecutionReadinessStatus | null>(null);
   const [refreshingRadar, setRefreshingRadar] = useState(false);
 
@@ -170,12 +163,7 @@ export function AiPilotView() {
     }
   }, [load]);
 
-  const handleToggleEmergencyStop = useCallback(async () => {
-    if (!acc) return;
-    const enable = !acc.emergencyStop;
-    if (enable && !window.confirm("Активировать Emergency Stop? Новые входы будут остановлены, открытые позиции продолжат сопровождаться.")) {
-      return;
-    }
+  const runEmergencyStop = useCallback(async (enable: boolean) => {
     setBusyAction("emergency_stop");
     try {
       const res = await adminFetch("/api/ai-pilot", {
@@ -197,36 +185,59 @@ export function AiPilotView() {
       toast.error(e?.message || "Ошибка переключения Emergency Stop");
     } finally {
       setBusyAction(null);
+      setConfirmState(null);
     }
-  }, [acc, load]);
+  }, [load]);
 
-  const handleSwitchModel = useCallback(async (targetVersion: "champion-v1" | "challenger-v1" | "challenger-v2") => {
-    if (!acc || targetVersion === acc.activeModelVersion) return;
-    if (!window.confirm(`Переключить активную модель AI Pilot с ${acc.activeModelVersion} на ${targetVersion}? История сделок сохранится.`)) {
+  const handleToggleEmergencyStop = useCallback(() => {
+    if (!acc) return;
+    const enable = !acc.emergencyStop;
+    if (enable) {
+      setConfirmState({
+        title: "Активировать Emergency Stop?",
+        description: "Новые входы AI Pilot будут остановлены. Открытые позиции продолжат сопровождаться по стопам.",
+        confirmLabel: "Остановить входы",
+        variant: "danger",
+        onConfirm: () => runEmergencyStop(true),
+      });
       return;
     }
-    setBusyAction("rollback_model");
-    try {
-      const res = await adminFetch("/api/ai-pilot", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "rollback_model",
-          targetVersion,
-          reason: "Переключение из панели AI Pilot",
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        throw new Error(json.error || "Не удалось переключить модель");
-      }
-      toast.success(`Активная модель переключена на ${targetVersion}`);
-      await load();
-    } catch (e: any) {
-      toast.error(e?.message || "Ошибка переключения модели");
-    } finally {
-      setBusyAction(null);
-    }
+    void runEmergencyStop(false);
+  }, [acc, runEmergencyStop]);
+
+  const handleSwitchModel = useCallback((targetVersion: "champion-v1" | "challenger-v1" | "challenger-v2") => {
+    if (!acc || targetVersion === acc.activeModelVersion) return;
+    setConfirmState({
+      title: `Переключить модель на ${targetVersion}?`,
+      description: `Активная модель сменится с ${acc.activeModelVersion} на ${targetVersion}. История сделок сохранится.`,
+      confirmLabel: "Переключить",
+      variant: "warning",
+      onConfirm: async () => {
+        setBusyAction("rollback_model");
+        try {
+          const res = await adminFetch("/api/ai-pilot", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "rollback_model",
+              targetVersion,
+              reason: "Переключение из панели AI Pilot",
+            }),
+          });
+          const json = await res.json();
+          if (!res.ok || !json.success) {
+            throw new Error(json.error || "Не удалось переключить модель");
+          }
+          toast.success(`Активная модель переключена на ${targetVersion}`);
+          await load();
+        } catch (e: any) {
+          toast.error(e?.message || "Ошибка переключения модели");
+        } finally {
+          setBusyAction(null);
+          setConfirmState(null);
+        }
+      },
+    });
   }, [acc, load]);
 
   const handleRefreshRadar = useCallback(async () => {
@@ -246,56 +257,68 @@ export function AiPilotView() {
     }
   }, []);
 
-  const handleToggleFilterMode = useCallback(async () => {
+  const handleToggleFilterMode = useCallback(() => {
     if (!acc) return;
     const currentMode = acc.filterMode ?? "ml_filter";
     const nextMode = currentMode === "ml_filter" ? "ml_shadow_only" : "ml_filter";
     const label = nextMode === "ml_shadow_only" ? "Base + Regime (ML в тени)" : "ML-фильтр активен";
-    if (!window.confirm(`Переключить режим фильтрации AI Pilot на «${label}»?`)) {
-      return;
-    }
-    setBusyAction("set_filter_mode");
-    try {
-      const res = await adminFetch("/api/ai-pilot", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "set_filter_mode", filterMode: nextMode }),
-      });
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        throw new Error(json.error || "Не удалось переключить режим фильтра");
-      }
-      toast.success(`Режим фильтрации изменён: ${label}`);
-      await load();
-    } catch (e: any) {
-      toast.error(e?.message || "Ошибка переключения режима фильтра");
-    } finally {
-      setBusyAction(null);
-    }
+    setConfirmState({
+      title: "Изменить режим фильтрации?",
+      description: `AI Pilot переключится на режим «${label}».`,
+      confirmLabel: "Применить",
+      variant: "warning",
+      onConfirm: async () => {
+        setBusyAction("set_filter_mode");
+        try {
+          const res = await adminFetch("/api/ai-pilot", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "set_filter_mode", filterMode: nextMode }),
+          });
+          const json = await res.json();
+          if (!res.ok || !json.success) {
+            throw new Error(json.error || "Не удалось переключить режим фильтра");
+          }
+          toast.success(`Режим фильтрации изменён: ${label}`);
+          await load();
+        } catch (e: any) {
+          toast.error(e?.message || "Ошибка переключения режима фильтра");
+        } finally {
+          setBusyAction(null);
+          setConfirmState(null);
+        }
+      },
+    });
   }, [acc, load]);
 
-  const handleReset = useCallback(async () => {
-    if (!window.confirm("Сбросить виртуальный счёт AI Pilot к $10 000? Текущий цикл и сделки будут сохранены в архив.")) {
-      return;
-    }
-    setBusyAction("reset");
-    try {
-      const res = await adminFetch("/api/ai-pilot", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "reset" }),
-      });
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        throw new Error(json.error || "Не удалось сбросить счёт AI Pilot");
-      }
-      toast.success("Счёт AI Pilot сброшен к $10 000 (предыдущий цикл в архиве)");
-      await load();
-    } catch (e: any) {
-      toast.error(e?.message || "Ошибка сброса счёта");
-    } finally {
-      setBusyAction(null);
-    }
+  const handleReset = useCallback(() => {
+    setConfirmState({
+      title: "Сбросить цикл AI Pilot?",
+      description: "Виртуальный счёт вернётся к $10 000. Текущий цикл и все сделки сохранятся в архив.",
+      confirmLabel: "Сбросить цикл",
+      variant: "danger",
+      onConfirm: async () => {
+        setBusyAction("reset");
+        try {
+          const res = await adminFetch("/api/ai-pilot", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "reset" }),
+          });
+          const json = await res.json();
+          if (!res.ok || !json.success) {
+            throw new Error(json.error || "Не удалось сбросить счёт AI Pilot");
+          }
+          toast.success("Счёт AI Pilot сброшен к $10 000 (предыдущий цикл в архиве)");
+          await load();
+        } catch (e: any) {
+          toast.error(e?.message || "Ошибка сброса счёта");
+        } finally {
+          setBusyAction(null);
+          setConfirmState(null);
+        }
+      },
+    });
   }, [load]);
 
   const filteredTrades = useMemo(() => {
@@ -338,8 +361,16 @@ export function AiPilotView() {
 
   if (loading) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-[#0C0D0F] text-xs text-[#8E95A2] p-8">
-        Загрузка AI Pilot…
+      <div className="flex-1 overflow-y-auto bg-[#0C0D0F] p-4 sm:p-6">
+        <div className="mx-auto max-w-7xl space-y-4 animate-pulse">
+          <div className="h-12 bg-[#131518] border border-[#24272E] rounded-lg" />
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="h-24 bg-[#131518] border border-[#24272E] rounded-lg" />
+            ))}
+          </div>
+          <div className="h-44 bg-[#131518] border border-[#24272E] rounded-lg" />
+        </div>
       </div>
     );
   }
@@ -389,7 +420,7 @@ export function AiPilotView() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-[#24272E] pb-4">
           <div className="space-y-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <Brain className="h-5 w-5 text-[#F59E0B] shrink-0" />
+              <Sparkles className="h-5 w-5 text-[#F59E0B] shrink-0" />
               <h1 className="text-lg font-semibold tracking-tight">AI Pilot · Бот №7</h1>
               <span className={`text-[10px] font-mono px-2 py-0.5 rounded border ${statusInfo.cls}`}>
                 {statusInfo.label}
@@ -400,13 +431,12 @@ export function AiPilotView() {
                 </span>
               )}
               <span className="text-[10px] font-mono px-2 py-0.5 rounded border border-[#24272E] bg-[#131518] text-[#8E95A2]">
-                PAPER ONLY
+                DEMO
               </span>
             </div>
             <p className="text-xs text-[#8E95A2]">
               Модель: <span className="font-mono text-[#CBD5E1]">{data?.modelMeta?.version ?? "не загружена"}</span>
-              {" · "}Последняя проверка:{" "}
-              <span className="font-mono text-[#CBD5E1]">{fmtDate(acc.lastSuccessfulCycleAt)}</span>
+              {" · "}Проверка: <span className="font-mono text-[#CBD5E1]">{fmtDate(acc.lastSuccessfulCycleAt)}</span>
               {" · "}Циклов: <span className="font-mono text-[#CBD5E1]">{acc.cycleCount}</span>
               {acc.missedCyclesEstimate > 0 && (
                 <span className="text-[#F59E0B]"> · пропущено ~{acc.missedCyclesEstimate}</span>
@@ -418,7 +448,7 @@ export function AiPilotView() {
               type="button"
               onClick={handleRunCycle}
               disabled={busyAction !== null}
-              className="min-h-[40px] px-3 flex items-center gap-1.5 rounded-md bg-[#F59E0B] hover:bg-[#F59E0B]/90 text-[#0C0D0F] font-semibold text-xs transition-colors disabled:opacity-50"
+              className="min-h-[44px] sm:min-h-[38px] px-3.5 flex items-center gap-1.5 rounded-md bg-[#F59E0B] hover:bg-[#FBBF24] text-[#0C0D0F] font-semibold text-xs transition-colors disabled:opacity-50 active:scale-[0.98]"
             >
               <Play className="h-3.5 w-3.5" />
               {busyAction === "cycle" ? "Запуск…" : "Запустить цикл"}
@@ -427,7 +457,7 @@ export function AiPilotView() {
               type="button"
               onClick={handleToggleEmergencyStop}
               disabled={busyAction !== null}
-              className={`min-h-[40px] px-3 flex items-center gap-1.5 rounded-md border text-xs font-medium transition-colors disabled:opacity-50 ${
+              className={`min-h-[44px] sm:min-h-[38px] px-3 flex items-center gap-1.5 rounded-md border text-xs font-medium transition-colors disabled:opacity-50 active:scale-[0.98] ${
                 acc.emergencyStop
                   ? "bg-[#F43F5E]/20 border-[#F43F5E]/60 text-[#F43F5E] hover:bg-[#F43F5E]/30"
                   : "bg-[#131518] border-[#24272E] text-[#CBD5E1] hover:border-[#F43F5E]/60 hover:text-[#F43F5E]"
@@ -440,69 +470,48 @@ export function AiPilotView() {
               type="button"
               onClick={load}
               aria-label="Обновить AI Pilot"
-              className="min-h-[40px] px-3 flex items-center gap-1.5 rounded-md bg-[#131518] hover:bg-[#1A1D22] border border-[#24272E] text-xs text-[#CBD5E1] transition-colors"
+              className="min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-0 sm:px-3 flex items-center justify-center gap-1.5 rounded-md bg-[#131518] hover:bg-[#1A1D22] border border-[#24272E] text-xs text-[#CBD5E1] transition-colors active:scale-95"
             >
               <RefreshCw className="h-3.5 w-3.5" />
-              Обновить
+              <span className="hidden sm:inline">Обновить</span>
             </button>
           </div>
         </div>
 
         {error && (
-          <div className="rounded-md border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-3 py-2 text-xs text-[#F59E0B]">
+          <div role="alert" className="rounded-md border border-[#F59E0B]/40 bg-[#F59E0B]/10 px-3 py-2 text-xs text-[#F59E0B]">
             Ошибка обновления: {error}. Показан последний сохранённый снимок.
           </div>
         )}
 
-        {/* C. What the bot is doing right now */}
-        <section className="rounded-lg border border-[#24272E] bg-[#131518] p-4 space-y-2">
+        {/* Compact Status Ribbon */}
+        <section className="rounded-lg border border-[#24272E] bg-[#131518] px-3.5 py-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-[13px] font-semibold flex items-center gap-2">
-              <Activity className="h-4 w-4 text-[#F59E0B]" />
-              Что сейчас делает бот
-            </h2>
-            <span className="text-[11px] text-[#8E95A2]">
-              Проверка каждые 10 мин · внутрибарный контроль стопов по 15m свечам
-            </span>
-          </div>
-          <p className="text-xs leading-relaxed text-[#E5E7EB]">{acc.statusMessageRu}</p>
-          {(data?.externalRadar ?? acc.externalRadar) && (() => {
-            const r = (data?.externalRadar ?? acc.externalRadar)!;
-            const rCls = r.riskLevel === "CRITICAL"
-              ? "border-[#F43F5E]/50 bg-[#F43F5E]/10 text-[#F43F5E]"
-              : r.riskLevel === "ELEVATED"
-                ? "border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#F59E0B]"
-                : "border-[#24272E] bg-[#0C0D0F] text-[#AEB6C3]";
-            return (
-              <div className={`flex flex-wrap items-center justify-between gap-2 rounded border px-3 py-2 text-[11px] ${rCls}`}>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-mono font-semibold">РАДАР: {r.riskLevel}</span>
-                  <span>·</span>
-                  <span>{r.summaryRu}</span>
-                  {r.fearGreed.score !== null && (
-                    <span className="font-mono text-[#CBD5E1]">· F&G {r.fearGreed.score}/100</span>
-                  )}
-                </div>
+            <div className="flex items-start gap-2 min-w-0 flex-1">
+              <Activity className="h-4 w-4 text-[#F59E0B] shrink-0 mt-0.5" />
+              <p className="text-xs leading-relaxed text-[#E5E7EB]">{acc.statusMessageRu}</p>
+            </div>
+            {(data?.externalRadar ?? acc.externalRadar) && (() => {
+              const r = (data?.externalRadar ?? acc.externalRadar)!;
+              const rCls = r.riskLevel === "CRITICAL"
+                ? "border-[#F43F5E]/50 bg-[#F43F5E]/10 text-[#F43F5E]"
+                : r.riskLevel === "ELEVATED"
+                  ? "border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#F59E0B]"
+                  : "border-[#24272E] bg-[#0C0D0F] text-[#CBD5E1]";
+              return (
                 <button
                   type="button"
                   onClick={() => setSection("radar")}
-                  className="font-medium underline underline-offset-2 hover:text-[#F3F4F6] shrink-0"
+                  className={`min-h-[34px] px-2.5 rounded border text-[11px] font-mono flex items-center gap-1.5 shrink-0 hover:border-[#F59E0B]/60 transition-colors ${rCls}`}
                 >
-                  Подробнее
+                  <span className="font-semibold">РАДАР: {r.riskLevel}</span>
+                  {r.fearGreed.score !== null && <span>· F&G {r.fearGreed.score}</span>}
+                  <span className="underline underline-offset-2 font-sans">Подробнее</span>
                 </button>
-              </div>
-            );
-          })()}
+              );
+            })()}
+          </div>
           <AutoClock lastUpdated={acc.lastSuccessfulCycleAt} />
-          {telemetries.length > 0 && (
-            <div className="grid gap-2 md:grid-cols-2 lg:grid-cols-3 pt-2 border-t border-[#24272E]">
-              {telemetries.map((t) => (
-                <p key={t.asset} className="text-[11px] leading-relaxed text-[#AEB6C3] border-l-2 border-[#323640] pl-2.5">
-                  {t.humanSummaryRu}
-                </p>
-              ))}
-            </div>
-          )}
         </section>
 
         {/* Sub-navigation */}
@@ -510,8 +519,8 @@ export function AiPilotView() {
           {(
             [
               ["overview", "Обзор"],
-              ["radar", "Внешний радар"],
-              ["market", `Состояние рынка (${telemetries.length})`],
+              ["radar", "Радар"],
+              ["market", `Рынок (${telemetries.length})`],
               ["positions", `Позиции (${acc.positions.length})`],
               ["history", `История (${trades.length})`],
               ["decisions", `Журнал ИИ (${acc.decisions.length})`],
@@ -521,8 +530,9 @@ export function AiPilotView() {
             <button
               key={id}
               type="button"
+              aria-pressed={section === id}
               onClick={() => setSection(id)}
-              className={`min-h-[38px] px-3 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors border ${
+              className={`min-h-[40px] sm:min-h-[34px] px-3 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors border active:scale-[0.98] ${
                 section === id
                   ? "bg-[#1A1D22] text-[#F59E0B] border-[#F59E0B]/40"
                   : "bg-[#131518] text-[#8E95A2] border-[#24272E] hover:text-[#F3F4F6]"
@@ -533,35 +543,104 @@ export function AiPilotView() {
           ))}
         </div>
 
-        {/* A. Overview */}
+        {/* A. Focused Overview: 4 Hero KPIs + Secondary Strip */}
         {section === "overview" && (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-              {[
-                { label: "Капитал (USDT)", value: `$${money(acc.equity)}`, cls: "text-[#F3F4F6]", tip: "Текущая виртуальная стоимость счёта с учётом открытых позиций, комиссий и funding." },
-                { label: "Общая прибыль", value: `${signedMoney(totalProfit)} USDT`, cls: pnlColor(totalProfit), tip: "Разница между текущим капиталом и стартовыми 10 000 USDT." },
-                { label: "Доходность", value: `${totalRetPct >= 0 ? "+" : ""}${totalRetPct.toFixed(2)}%`, cls: pnlColor(totalRetPct) },
-                { label: "За день", value: signedMoney(dayPnl), cls: pnlColor(dayPnl) },
-                { label: "За неделю", value: signedMoney(weekPnl), cls: pnlColor(weekPnl) },
-                { label: "За месяц", value: signedMoney(monthPnl), cls: pnlColor(monthPnl) },
-                { label: "Реализовано", value: signedMoney(closedRealized), cls: pnlColor(closedRealized) },
-                { label: "Нереализовано", value: signedMoney(acc.unrealizedPnl), cls: pnlColor(acc.unrealizedPnl) },
-                { label: "Текущая просадка", value: `${acc.currentDrawdownPct.toFixed(2)}%`, cls: acc.currentDrawdownPct > 5 ? "text-[#F43F5E]" : "text-[#F3F4F6]", tip: "Снижение капитала от исторического пика текущего цикла." },
-                { label: "Макс. просадка", value: `${acc.maxDrawdownPct.toFixed(2)}%`, cls: acc.maxDrawdownPct > 8 ? "text-[#F43F5E]" : "text-[#F3F4F6]", tip: "Лимит Risk Manager: 10% (при достижении новые входы останавливаются)." },
-                { label: "Открытых позиций", value: `${acc.positions.length} / 2`, cls: "text-[#F3F4F6]" },
-                { label: "Закрытых сделок", value: `${trades.length}`, cls: "text-[#F3F4F6]" },
-                { label: "Винрейт", value: winRate === null ? "Недостаточно данных" : `${winRate.toFixed(1)}%`, cls: "text-[#F3F4F6]" },
-                { label: "Profit Factor", value: profitFactor === null ? "—" : profitFactor.toFixed(2), cls: "text-[#F3F4F6]", tip: "Отношение суммы прибылей к модулю суммы убытков. Значение > 1,3 считается устойчивым ориентиром." },
-                { label: "Открытый риск", value: `${openRiskPct.toFixed(2)}% / 1,00%`, cls: "text-[#F59E0B]", tip: "Совокупный риск открытых позиций до стоп-лосса. Жёсткий лимит — 1,0% капитала." },
-              ].map((m) => (
-                <div key={m.label} className="rounded-lg border border-[#24272E] bg-[#131518] p-3">
-                  <div className="text-[11px] text-[#8E95A2] flex items-center">
-                    <span>{m.label}</span>
-                    {m.tip && <MetricTooltip title={m.label} text={m.tip} />}
-                  </div>
-                  <div className={`font-mono tabular-nums text-sm font-semibold mt-1 ${m.cls}`}>{m.value}</div>
+            {/* 4 Hero KPIs */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="rounded-lg border border-[#24272E] bg-[#131518] p-4 flex flex-col justify-between min-h-[96px]">
+                <div className="text-[11px] text-[#8E95A2] flex items-center">
+                  <span>Капитал</span>
+                  <MetricTooltip title="Капитал" text="Текущая виртуальная стоимость счёта с учётом открытых позиций, комиссий и funding." />
                 </div>
-              ))}
+                <div>
+                  <div className="font-mono tabular-nums text-lg sm:text-xl font-semibold text-[#F3F4F6] truncate">
+                    ${fmtMoney(acc.equity)}
+                  </div>
+                  <div className="text-[11px] text-[#7C8494] font-mono">
+                    старт ${fmtMoney(acc.initialBalance, 0)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-[#24272E] bg-[#131518] p-4 flex flex-col justify-between min-h-[96px]">
+                <div className="text-[11px] text-[#8E95A2] flex items-center">
+                  <span>Общий PnL</span>
+                  <MetricTooltip title="Общий PnL" text="Разница между текущим капиталом и стартовыми 10 000 USDT." />
+                </div>
+                <div>
+                  <div className={`font-mono tabular-nums text-lg sm:text-xl font-semibold truncate ${pnlColor(totalProfit)}`}>
+                    {fmtSignedMoney(totalProfit)}
+                  </div>
+                  <div className={`text-[11px] font-mono ${pnlColor(totalRetPct)}`}>
+                    {totalRetPct >= 0 ? "+" : ""}{totalRetPct.toFixed(2)}%
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-[#24272E] bg-[#131518] p-4 flex flex-col justify-between min-h-[96px]">
+                <div className="text-[11px] text-[#8E95A2] flex items-center">
+                  <span>Просадка</span>
+                  <MetricTooltip title="Просадка" text="Снижение от пика. Лимит Risk Manager — 10% (при достижении новые входы останавливаются)." />
+                </div>
+                <div>
+                  <div className={`font-mono tabular-nums text-lg sm:text-xl font-semibold truncate ${acc.currentDrawdownPct > 5 ? "text-[#F43F5E]" : "text-[#F3F4F6]"}`}>
+                    {acc.currentDrawdownPct.toFixed(2)}%
+                  </div>
+                  <div className="text-[11px] text-[#7C8494] font-mono">
+                    макс. {acc.maxDrawdownPct.toFixed(2)}% / 10%
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-[#24272E] bg-[#131518] p-4 flex flex-col justify-between min-h-[96px]">
+                <div className="text-[11px] text-[#8E95A2] flex items-center">
+                  <span>Открытый риск</span>
+                  <MetricTooltip title="Открытый риск" text="Совокупный риск открытых позиций до стоп-лосса. Жёсткий лимит — 1,0% капитала." />
+                </div>
+                <div>
+                  <div className="font-mono tabular-nums text-lg sm:text-xl font-semibold text-[#F59E0B] truncate">
+                    {openRiskPct.toFixed(2)}%
+                  </div>
+                  <div className="text-[11px] text-[#7C8494] font-mono">
+                    лимит 1,00% · поз. {acc.positions.length}/2
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Compact Secondary Metrics Strip */}
+            <div className="rounded-lg border border-[#24272E] bg-[#131518] p-3.5 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 text-xs">
+              <div>
+                <div className="text-[11px] text-[#8E95A2]">За день</div>
+                <div className={`font-mono tabular-nums font-medium mt-0.5 ${pnlColor(dayPnl)}`}>{fmtSignedMoney(dayPnl)}</div>
+              </div>
+              <div>
+                <div className="text-[11px] text-[#8E95A2]">За неделю</div>
+                <div className={`font-mono tabular-nums font-medium mt-0.5 ${pnlColor(weekPnl)}`}>{fmtSignedMoney(weekPnl)}</div>
+              </div>
+              <div>
+                <div className="text-[11px] text-[#8E95A2]">За месяц</div>
+                <div className={`font-mono tabular-nums font-medium mt-0.5 ${pnlColor(monthPnl)}`}>{fmtSignedMoney(monthPnl)}</div>
+              </div>
+              <div>
+                <div className="text-[11px] text-[#8E95A2]">Реализовано</div>
+                <div className={`font-mono tabular-nums font-medium mt-0.5 ${pnlColor(closedRealized)}`}>{fmtSignedMoney(closedRealized)}</div>
+              </div>
+              <div>
+                <div className="text-[11px] text-[#8E95A2]">Нереализовано</div>
+                <div className={`font-mono tabular-nums font-medium mt-0.5 ${pnlColor(acc.unrealizedPnl)}`}>{fmtSignedMoney(acc.unrealizedPnl)}</div>
+              </div>
+              <div>
+                <div className="text-[11px] text-[#8E95A2]">Закрыто</div>
+                <div className="font-mono tabular-nums font-medium mt-0.5 text-[#F3F4F6]">{trades.length}</div>
+              </div>
+              <div>
+                <div className="text-[11px] text-[#8E95A2]">WR / PF</div>
+                <div className="font-mono tabular-nums font-medium mt-0.5 text-[#F3F4F6]">
+                  {winRate === null ? "—" : `${winRate.toFixed(0)}%`} / {profitFactor === null ? "—" : profitFactor.toFixed(2)}
+                </div>
+              </div>
             </div>
 
             {/* Risk Manager & Model Monitoring */}
@@ -580,7 +659,7 @@ export function AiPilotView() {
                   <span>Лимит макс. просадки</span><span className="font-mono text-[#F3F4F6] text-right">10,0%</span>
                   <span>Комиссии / проскальзывание / funding</span>
                   <span className="font-mono text-[#F3F4F6] text-right">
-                    ${money(acc.feesPaid)} / ${money(acc.slippagePaid)} / ${acc.fundingPaid.toFixed(2)}
+                    ${fmtMoney(acc.feesPaid)} / ${fmtMoney(acc.slippagePaid)} / ${acc.fundingPaid.toFixed(2)}
                   </span>
                   <span>Режим исполнения</span>
                   <span className="font-mono text-[#10B981] text-right">
@@ -603,7 +682,7 @@ export function AiPilotView() {
                 <div className="grid grid-cols-2 gap-y-1.5 gap-x-4 text-[#AEB6C3] pt-1">
                   <span>Активная модель</span><span className="font-mono text-[#F59E0B] text-right">{acc.activeModelVersion}</span>
                   <span>Режим фильтрации</span>
-                  <span className={`font-mono text-right ${(acc.filterMode ?? "ml_filter") === "ml_shadow_only" ? "text-[#38BDF8]" : "text-[#10B981]"}`}>
+                  <span className={`font-mono text-right ${(acc.filterMode ?? "ml_filter") === "ml_shadow_only" ? "text-[#F59E0B]" : "text-[#10B981]"}`}>
                     {(acc.filterMode ?? "ml_filter") === "ml_shadow_only" ? "Base + Regime (ML в тени)" : "ML-фильтр активен"}
                   </span>
                   <span>Статус калибровки</span>
@@ -647,7 +726,7 @@ export function AiPilotView() {
                     type="button"
                     onClick={handleToggleFilterMode}
                     disabled={busyAction !== null}
-                    className="min-h-[34px] px-2.5 flex items-center gap-1.5 rounded border border-[#323640] bg-[#1A1D22] hover:border-[#38BDF8]/60 text-[11px] text-[#CBD5E1] transition-colors disabled:opacity-50"
+                    className="min-h-[40px] sm:min-h-[34px] px-2.5 flex items-center gap-1.5 rounded border border-[#323640] bg-[#1A1D22] hover:border-[#F59E0B]/60 text-[11px] text-[#CBD5E1] transition-colors disabled:opacity-50"
                   >
                     {(acc.filterMode ?? "ml_filter") === "ml_shadow_only"
                       ? "Включить ML-фильтр"
@@ -677,128 +756,213 @@ export function AiPilotView() {
           />
         )}
 
-        {/* B. Market State */}
+        {/* B. Market State: Mobile cards + Desktop table */}
         {section === "market" && (
-          <div className="rounded-lg border border-[#24272E] bg-[#131518] overflow-x-auto">
+          <div className="rounded-lg border border-[#24272E] bg-[#131518] overflow-hidden">
             {telemetries.length === 0 ? (
               <div className="p-8 text-center text-xs text-[#8E95A2]">
                 Ожидание первого серверного цикла для заполнения телеметрии рынка.
               </div>
             ) : (
-              <table className="w-full text-xs text-left min-w-[920px]">
-                <thead className="border-b border-[#24272E] text-[11px] text-[#8E95A2]">
-                  <tr>
-                    <th className="p-3">Актив</th>
-                    <th className="p-3">Цена</th>
-                    <th className="p-3">Режим</th>
-                    <th className="p-3">NATR / Объём</th>
-                    <th className="p-3">EMA20 / 50 / 200</th>
-                    <th className="p-3">RSI / ADX / ATR</th>
-                    <th className="p-3">Стратегия / Решение</th>
-                    <th className="p-3">Оценка</th>
-                    <th className="p-3">Условие / Причина</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#24272E]/70">
+              <>
+                <div className="md:hidden divide-y divide-[#24272E]/70">
                   {telemetries.map((t) => (
-                    <tr key={t.asset} className="hover:bg-[#1A1D22]/50">
-                      <td className="p-3 font-semibold">{t.asset.replace("USDT", "")}</td>
-                      <td className="p-3 font-mono tabular-nums">${money(t.price)}</td>
-                      <td className="p-3">
-                        <span className="text-[11px] text-[#CBD5E1]">{t.regimeLabelRu}</span>
-                        <div className="text-[10px] font-mono text-[#8E95A2]">{t.regime}</div>
-                      </td>
-                      <td className="p-3 font-mono tabular-nums">
-                        <div>{t.volatilityNatrPct.toFixed(2)}% / {t.volumeRatio.toFixed(2)}×</div>
-                        {typeof t.fundingRatePct === "number" && (
-                          <div className="text-[10px] text-[#8E95A2]">Funding: {t.fundingRatePct >= 0 ? "+" : ""}{t.fundingRatePct.toFixed(4)}%</div>
-                        )}
-                      </td>
-                      <td className="p-3 font-mono tabular-nums text-[11px] text-[#AEB6C3]">
-                        {money(t.ema20)} / {money(t.ema50)} / {money(t.ema200)}
-                      </td>
-                      <td className="p-3 font-mono tabular-nums">
-                        {t.rsi14} / {t.adx14} / {t.atr14.toFixed(2)}
-                      </td>
-                      <td className="p-3">
-                        <div className="font-medium">{t.selectedStrategy}</div>
-                        <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${t.action === "LONG" ? "border-[#10B981]/40 text-[#10B981]" : t.action === "SHORT" ? "border-[#F43F5E]/40 text-[#F43F5E]" : "border-[#323640] text-[#8E95A2]"}`}>
-                          {t.action}
-                        </span>
-                      </td>
-                      <td className="p-3 font-mono tabular-nums">
-                        {t.winProbability !== null
-                          ? `${(t.winProbability * 100).toFixed(1)}%`
-                          : t.modelScore !== null
-                            ? `${(t.modelScore * 100).toFixed(1)}% (не кал.)`
-                            : "—"}
-                      </td>
-                      <td className="p-3 max-w-[260px] text-[11px] text-[#AEB6C3]">
-                        {t.reasonRu}
-                        {t.distanceToLevelPct !== null && (
-                          <div className="text-[#F59E0B] font-mono mt-0.5">
-                            До ориентира: {t.distanceToLevelPct.toFixed(2)}%
+                    <div key={t.asset} className="p-3.5 space-y-2 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-sm text-[#F3F4F6]">{t.asset.replace("USDT", "")}</span>
+                            <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${t.action === "LONG" ? "border-[#10B981]/40 text-[#10B981]" : t.action === "SHORT" ? "border-[#F43F5E]/40 text-[#F43F5E]" : "border-[#323640] text-[#8E95A2]"}`}>
+                              {t.action}
+                            </span>
                           </div>
-                        )}
-                      </td>
-                    </tr>
+                          <div className="text-[11px] text-[#8E95A2] mt-0.5">{t.regimeLabelRu} · {t.selectedStrategy}</div>
+                        </div>
+                        <div className="text-right font-mono tabular-nums">
+                          <div className="text-sm font-semibold text-[#F3F4F6]">${fmtMoney(t.price)}</div>
+                          <div className="text-[11px] text-[#F59E0B]">
+                            {t.winProbability !== null
+                              ? `${(t.winProbability * 100).toFixed(1)}%`
+                              : t.modelScore !== null
+                                ? `${(t.modelScore * 100).toFixed(1)}%`
+                                : "—"}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums bg-[#0C0D0F] rounded p-2 border border-[#24272E]">
+                        <div>
+                          <span className="text-[#8E95A2] font-sans block">RSI / ADX</span>
+                          {t.rsi14} / {t.adx14}
+                        </div>
+                        <div>
+                          <span className="text-[#8E95A2] font-sans block">NATR</span>
+                          {t.volatilityNatrPct.toFixed(2)}%
+                        </div>
+                        <div className="text-right">
+                          <span className="text-[#8E95A2] font-sans block">Объём</span>
+                          {t.volumeRatio.toFixed(2)}×
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-[#CBD5E1] leading-relaxed">{t.humanSummaryRu || t.reasonRu}</p>
+                    </div>
                   ))}
-                </tbody>
-              </table>
+                </div>
+
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-xs text-left min-w-[920px]">
+                    <thead className="border-b border-[#24272E] text-[11px] text-[#8E95A2]">
+                      <tr>
+                        <th className="p-3">Актив</th>
+                        <th className="p-3">Цена</th>
+                        <th className="p-3">Режим</th>
+                        <th className="p-3">NATR / Объём</th>
+                        <th className="p-3">EMA20 / 50 / 200</th>
+                        <th className="p-3">RSI / ADX / ATR</th>
+                        <th className="p-3">Стратегия / Решение</th>
+                        <th className="p-3">Оценка</th>
+                        <th className="p-3">Условие / Причина</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#24272E]/70">
+                      {telemetries.map((t) => (
+                        <tr key={t.asset} className="hover:bg-[#1A1D22]/50">
+                          <td className="p-3 font-semibold">{t.asset.replace("USDT", "")}</td>
+                          <td className="p-3 font-mono tabular-nums">${fmtMoney(t.price)}</td>
+                          <td className="p-3">
+                            <span className="text-[11px] text-[#CBD5E1]">{t.regimeLabelRu}</span>
+                            <div className="text-[10px] font-mono text-[#8E95A2]">{t.regime}</div>
+                          </td>
+                          <td className="p-3 font-mono tabular-nums">
+                            <div>{t.volatilityNatrPct.toFixed(2)}% / {t.volumeRatio.toFixed(2)}×</div>
+                            {typeof t.fundingRatePct === "number" && (
+                              <div className="text-[10px] text-[#8E95A2]">Funding: {t.fundingRatePct >= 0 ? "+" : ""}{t.fundingRatePct.toFixed(4)}%</div>
+                            )}
+                          </td>
+                          <td className="p-3 font-mono tabular-nums text-[11px] text-[#AEB6C3]">
+                            {fmtMoney(t.ema20)} / {fmtMoney(t.ema50)} / {fmtMoney(t.ema200)}
+                          </td>
+                          <td className="p-3 font-mono tabular-nums">
+                            {t.rsi14} / {t.adx14} / {t.atr14.toFixed(2)}
+                          </td>
+                          <td className="p-3">
+                            <div className="font-medium">{t.selectedStrategy}</div>
+                            <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${t.action === "LONG" ? "border-[#10B981]/40 text-[#10B981]" : t.action === "SHORT" ? "border-[#F43F5E]/40 text-[#F43F5E]" : "border-[#323640] text-[#8E95A2]"}`}>
+                              {t.action}
+                            </span>
+                          </td>
+                          <td className="p-3 font-mono tabular-nums">
+                            {t.winProbability !== null
+                              ? `${(t.winProbability * 100).toFixed(1)}%`
+                              : t.modelScore !== null
+                                ? `${(t.modelScore * 100).toFixed(1)}% (не кал.)`
+                                : "—"}
+                          </td>
+                          <td className="p-3 max-w-[260px] text-[11px] text-[#AEB6C3]">
+                            {t.humanSummaryRu || t.reasonRu}
+                            {t.distanceToLevelPct !== null && (
+                              <div className="text-[#F59E0B] font-mono mt-0.5">
+                                До ориентира: {t.distanceToLevelPct.toFixed(2)}%
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         )}
 
-        {/* D. Open Positions */}
+        {/* D. Open Positions: Mobile cards + Desktop table */}
         {section === "positions" && (
           <div className="rounded-lg border border-[#24272E] bg-[#131518] p-4">
             {acc.positions.length === 0 ? (
-              <p className="text-xs text-[#8E95A2] py-6 text-center">Открытых позиций нет — AI Pilot находится в ожидании качественного сигнала.</p>
+              <p className="text-xs text-[#8E95A2] py-6 text-center">Открытых позиций нет — AI Pilot ждёт качественный сигнал.</p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left min-w-[880px]">
-                  <thead className="border-b border-[#24272E] text-[11px] text-[#8E95A2]">
-                    <tr>
-                      <th className="p-2.5">Актив / Сторона</th>
-                      <th className="p-2.5">Вход</th>
-                      <th className="p-2.5">Текущая</th>
-                      <th className="p-2.5">Размер</th>
-                      <th className="p-2.5">Стоп / Трейлинг</th>
-                      <th className="p-2.5">Риск</th>
-                      <th className="p-2.5">PnL</th>
-                      <th className="p-2.5">Комиссии / Funding</th>
-                      <th className="p-2.5">Стратегия и причина</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#24272E]/70">
-                    {acc.positions.map((p) => (
-                      <tr key={p.id}>
-                        <td className="p-2.5">
-                          <div className="font-semibold">{p.asset} · {p.direction}</div>
-                          <div className="text-[10px] text-[#8E95A2]">{fmtDate(p.entryTimestamp)}</div>
-                        </td>
-                        <td className="p-2.5 font-mono tabular-nums">${money(p.entryPrice)}</td>
-                        <td className="p-2.5 font-mono tabular-nums">${money(p.currentPrice)}</td>
-                        <td className="p-2.5 font-mono tabular-nums">{p.qty} (${money(p.notional)})</td>
-                        <td className="p-2.5 font-mono tabular-nums text-[#F43F5E]">
-                          ${money(p.stopPrice)}
-                          {p.trailingStopPrice && <div className="text-[10px] text-[#F59E0B]">тр. ${money(p.trailingStopPrice)}</div>}
-                        </td>
-                        <td className="p-2.5 font-mono tabular-nums">{p.riskPercent}% (${money(p.riskDollar)})</td>
-                        <td className={`p-2.5 font-mono tabular-nums font-semibold ${pnlColor(p.unrealizedPnl)}`}>
-                          {signedMoney(p.unrealizedPnl)} ({p.unrealizedPnlPercent.toFixed(2)}%)
-                        </td>
-                        <td className="p-2.5 font-mono tabular-nums text-[#AEB6C3]">
-                          ${money(p.openFee)} / ${p.fundingAccrued.toFixed(3)}
-                        </td>
-                        <td className="p-2.5 max-w-[240px] text-[11px] text-[#AEB6C3]">
-                          <b className="text-[#F3F4F6]">{p.strategy}</b> · {p.entryReason}
-                        </td>
+              <>
+                <div className="md:hidden space-y-2.5">
+                  {acc.positions.map((p) => (
+                    <div key={p.id} className="rounded-lg border border-[#24272E] bg-[#0C0D0F] p-3.5 space-y-2 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-semibold text-sm text-[#F3F4F6]">{p.asset} · {p.direction}</div>
+                          <div className="text-[11px] text-[#8E95A2]">{fmtDate(p.entryTimestamp)}</div>
+                        </div>
+                        <div className={`text-right font-mono tabular-nums font-semibold ${pnlColor(p.unrealizedPnl)}`}>
+                          <div>{fmtSignedMoney(p.unrealizedPnl)}</div>
+                          <div className="text-[11px]">{p.unrealizedPnlPercent.toFixed(2)}%</div>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-[11px] font-mono tabular-nums pt-2 border-t border-[#24272E]">
+                        <div>
+                          <span className="text-[#8E95A2] font-sans block">Вход → Сейчас</span>
+                          ${fmtMoney(p.entryPrice)} → ${fmtMoney(p.currentPrice)}
+                        </div>
+                        <div className="text-right">
+                          <span className="text-[#8E95A2] font-sans block">Стоп</span>
+                          <span className="text-[#F43F5E]">${fmtMoney(p.stopPrice)}</span>
+                        </div>
+                        <div>
+                          <span className="text-[#8E95A2] font-sans block">Размер / Риск</span>
+                          ${fmtMoney(p.notional)} / {p.riskPercent}%
+                        </div>
+                        <div className="text-right">
+                          <span className="text-[#8E95A2] font-sans block">Комиссии / Funding</span>
+                          ${fmtMoney(p.openFee)} / ${p.fundingAccrued.toFixed(3)}
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-[#8E95A2]"><b className="text-[#F3F4F6]">{p.strategy}</b> · {p.entryReason}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-xs text-left min-w-[880px]">
+                    <thead className="border-b border-[#24272E] text-[11px] text-[#8E95A2]">
+                      <tr>
+                        <th className="p-2.5">Актив / Сторона</th>
+                        <th className="p-2.5">Вход</th>
+                        <th className="p-2.5">Текущая</th>
+                        <th className="p-2.5">Размер</th>
+                        <th className="p-2.5">Стоп / Трейлинг</th>
+                        <th className="p-2.5">Риск</th>
+                        <th className="p-2.5">PnL</th>
+                        <th className="p-2.5">Комиссии / Funding</th>
+                        <th className="p-2.5">Стратегия и причина</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-[#24272E]/70">
+                      {acc.positions.map((p) => (
+                        <tr key={p.id}>
+                          <td className="p-2.5">
+                            <div className="font-semibold">{p.asset} · {p.direction}</div>
+                            <div className="text-[10px] text-[#8E95A2]">{fmtDate(p.entryTimestamp)}</div>
+                          </td>
+                          <td className="p-2.5 font-mono tabular-nums">${fmtMoney(p.entryPrice)}</td>
+                          <td className="p-2.5 font-mono tabular-nums">${fmtMoney(p.currentPrice)}</td>
+                          <td className="p-2.5 font-mono tabular-nums">{p.qty} (${fmtMoney(p.notional)})</td>
+                          <td className="p-2.5 font-mono tabular-nums text-[#F43F5E]">
+                            ${fmtMoney(p.stopPrice)}
+                            {p.trailingStopPrice && <div className="text-[10px] text-[#F59E0B]">тр. ${fmtMoney(p.trailingStopPrice)}</div>}
+                          </td>
+                          <td className="p-2.5 font-mono tabular-nums">{p.riskPercent}% (${fmtMoney(p.riskDollar)})</td>
+                          <td className={`p-2.5 font-mono tabular-nums font-semibold ${pnlColor(p.unrealizedPnl)}`}>
+                            {fmtSignedMoney(p.unrealizedPnl)} ({p.unrealizedPnlPercent.toFixed(2)}%)
+                          </td>
+                          <td className="p-2.5 font-mono tabular-nums text-[#AEB6C3]">
+                            ${fmtMoney(p.openFee)} / ${p.fundingAccrued.toFixed(3)}
+                          </td>
+                          <td className="p-2.5 max-w-[240px] text-[11px] text-[#AEB6C3]">
+                            <b className="text-[#F3F4F6]">{p.strategy}</b> · {p.entryReason}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </div>
         )}
@@ -806,28 +970,28 @@ export function AiPilotView() {
         {/* E. Trade History + Filters + CSV Export */}
         {section === "history" && (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#24272E] bg-[#131518] p-3 text-xs">
-              <select value={fDays} onChange={(e) => setFDays(e.target.value)} className="bg-[#0C0D0F] border border-[#24272E] rounded px-2 py-1.5 text-xs">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 rounded-lg border border-[#24272E] bg-[#131518] p-3 text-xs">
+              <select value={fDays} onChange={(e) => setFDays(e.target.value)} aria-label="Период" className="min-h-[40px] sm:min-h-[34px] bg-[#0C0D0F] border border-[#24272E] rounded px-2 py-1 text-xs">
                 <option value="ALL">Весь период</option>
                 <option value="1">24 часа</option>
                 <option value="7">7 дней</option>
                 <option value="30">30 дней</option>
                 <option value="90">90 дней</option>
               </select>
-              <select value={fAsset} onChange={(e) => setFAsset(e.target.value)} className="bg-[#0C0D0F] border border-[#24272E] rounded px-2 py-1.5 text-xs">
+              <select value={fAsset} onChange={(e) => setFAsset(e.target.value)} aria-label="Актив" className="min-h-[40px] sm:min-h-[34px] bg-[#0C0D0F] border border-[#24272E] rounded px-2 py-1 text-xs">
                 <option value="ALL">Все активы</option>
                 {uniqueAssets.map((a) => <option key={a} value={a}>{a}</option>)}
               </select>
-              <select value={fDir} onChange={(e) => setFDir(e.target.value)} className="bg-[#0C0D0F] border border-[#24272E] rounded px-2 py-1.5 text-xs">
+              <select value={fDir} onChange={(e) => setFDir(e.target.value)} aria-label="Направление" className="min-h-[40px] sm:min-h-[34px] bg-[#0C0D0F] border border-[#24272E] rounded px-2 py-1 text-xs">
                 <option value="ALL">LONG и SHORT</option>
                 <option value="LONG">LONG</option>
                 <option value="SHORT">SHORT</option>
               </select>
-              <select value={fStrat} onChange={(e) => setFStrat(e.target.value)} className="bg-[#0C0D0F] border border-[#24272E] rounded px-2 py-1.5 text-xs">
+              <select value={fStrat} onChange={(e) => setFStrat(e.target.value)} aria-label="Стратегия" className="min-h-[40px] sm:min-h-[34px] bg-[#0C0D0F] border border-[#24272E] rounded px-2 py-1 text-xs">
                 <option value="ALL">Все стратегии</option>
                 {uniqueStrats.map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
-              <select value={fResult} onChange={(e) => setFResult(e.target.value)} className="bg-[#0C0D0F] border border-[#24272E] rounded px-2 py-1.5 text-xs">
+              <select value={fResult} onChange={(e) => setFResult(e.target.value)} aria-label="Результат" className="min-h-[40px] sm:min-h-[34px] bg-[#0C0D0F] border border-[#24272E] rounded px-2 py-1 text-xs">
                 <option value="ALL">Любой результат</option>
                 <option value="WIN">Прибыльные</option>
                 <option value="LOSS">Убыточные</option>
@@ -836,52 +1000,82 @@ export function AiPilotView() {
                 type="button"
                 onClick={exportCsv}
                 disabled={filteredTrades.length === 0}
-                className="ml-auto flex items-center gap-1.5 rounded border border-[#323640] bg-[#1A1D22] px-3 py-1.5 text-xs text-[#F3F4F6] hover:border-[#F59E0B] disabled:opacity-40"
+                className="min-h-[40px] sm:min-h-[34px] sm:ml-auto flex items-center justify-center gap-1.5 rounded border border-[#323640] bg-[#1A1D22] px-3 py-1 text-xs text-[#F3F4F6] hover:border-[#F59E0B] disabled:opacity-40"
               >
                 <Download className="h-3.5 w-3.5" />
                 Экспорт CSV
               </button>
             </div>
 
-            <div className="rounded-lg border border-[#24272E] bg-[#131518] p-4 overflow-x-auto">
+            <div className="rounded-lg border border-[#24272E] bg-[#131518] p-4 overflow-hidden">
               {filteredTrades.length === 0 ? (
                 <p className="text-xs text-[#8E95A2] py-6 text-center">Завершённых сделок по выбранным фильтрам пока нет.</p>
               ) : (
-                <table className="w-full text-xs text-left min-w-[920px]">
-                  <thead className="border-b border-[#24272E] text-[11px] text-[#8E95A2]">
-                    <tr>
-                      <th className="p-2.5">Актив / Сторона</th>
-                      <th className="p-2.5">Открытие / Закрытие</th>
-                      <th className="p-2.5">Цены</th>
-                      <th className="p-2.5">PnL (USDT)</th>
-                      <th className="p-2.5">Комиссии / Funding</th>
-                      <th className="p-2.5">Режим / Модель</th>
-                      <th className="p-2.5">Причина выхода</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#24272E]/70">
+                <>
+                  <div className="md:hidden space-y-2.5">
                     {filteredTrades.map((t) => (
-                      <tr key={t.id}>
-                        <td className="p-2.5 font-semibold">{t.asset} · {t.direction}</td>
-                        <td className="p-2.5 text-[11px] text-[#AEB6C3] font-mono">
-                          <div>{fmtDate(t.entryTimestamp)}</div>
-                          <div>{fmtDate(t.exitTimestamp)} ({t.durationHours}ч)</div>
-                        </td>
-                        <td className="p-2.5 font-mono tabular-nums">${money(t.entryPrice)} → ${money(t.exitPrice)}</td>
-                        <td className={`p-2.5 font-mono tabular-nums font-semibold ${pnlColor(t.netPnl)}`}>
-                          {signedMoney(t.netPnl)} ({t.rMultiple.toFixed(2)}R)
-                        </td>
-                        <td className="p-2.5 font-mono tabular-nums text-[#AEB6C3]">
-                          ${money(t.fees)} / ${t.funding.toFixed(3)}
-                        </td>
-                        <td className="p-2.5 text-[11px] text-[#AEB6C3]">
-                          {t.regimeAtEntry} · {t.modelVersion} ({(t.aiScore * 100).toFixed(1)}%)
-                        </td>
-                        <td className="p-2.5 text-[11px]">{EXIT_REASON_RU[t.exitReason] ?? t.exitReason}</td>
-                      </tr>
+                      <div key={t.id} className="rounded-lg border border-[#24272E] bg-[#0C0D0F] p-3 space-y-1.5 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-sm text-[#F3F4F6]">{t.asset} · {t.direction}</span>
+                          <span className={`font-mono tabular-nums font-semibold ${pnlColor(t.netPnl)}`}>
+                            {fmtSignedMoney(t.netPnl)} ({t.rMultiple.toFixed(2)}R)
+                          </span>
+                        </div>
+                        <div className="font-mono tabular-nums text-[11px] text-[#CBD5E1]">
+                          ${fmtMoney(t.entryPrice)} → ${fmtMoney(t.exitPrice)} · {t.durationHours}ч
+                        </div>
+                        <details className="text-[11px] text-[#8E95A2] pt-1 border-t border-[#24272E]/60">
+                          <summary className="cursor-pointer text-[#F59E0B]">Подробнее</summary>
+                          <div className="mt-1.5 space-y-1">
+                            <div>Вход: {fmtDate(t.entryTimestamp)}</div>
+                            <div>Выход: {fmtDate(t.exitTimestamp)}</div>
+                            <div>Причина: {fmtExitReason(t.exitReason)}</div>
+                            <div>Комиссии / Funding: ${fmtMoney(t.fees)} / ${t.funding.toFixed(3)}</div>
+                            <div>Модель: {t.modelVersion} ({(t.aiScore * 100).toFixed(1)}%)</div>
+                          </div>
+                        </details>
+                      </div>
                     ))}
-                  </tbody>
-                </table>
+                  </div>
+
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-xs text-left min-w-[920px]">
+                      <thead className="border-b border-[#24272E] text-[11px] text-[#8E95A2]">
+                        <tr>
+                          <th className="p-2.5">Актив / Сторона</th>
+                          <th className="p-2.5">Открытие / Закрытие</th>
+                          <th className="p-2.5">Цены</th>
+                          <th className="p-2.5">PnL (USDT)</th>
+                          <th className="p-2.5">Комиссии / Funding</th>
+                          <th className="p-2.5">Режим / Модель</th>
+                          <th className="p-2.5">Причина выхода</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#24272E]/70">
+                        {filteredTrades.map((t) => (
+                          <tr key={t.id}>
+                            <td className="p-2.5 font-semibold">{t.asset} · {t.direction}</td>
+                            <td className="p-2.5 text-[11px] text-[#AEB6C3] font-mono">
+                              <div>{fmtDate(t.entryTimestamp)}</div>
+                              <div>{fmtDate(t.exitTimestamp)} ({t.durationHours}ч)</div>
+                            </td>
+                            <td className="p-2.5 font-mono tabular-nums">${fmtMoney(t.entryPrice)} → ${fmtMoney(t.exitPrice)}</td>
+                            <td className={`p-2.5 font-mono tabular-nums font-semibold ${pnlColor(t.netPnl)}`}>
+                              {fmtSignedMoney(t.netPnl)} ({t.rMultiple.toFixed(2)}R)
+                            </td>
+                            <td className="p-2.5 font-mono tabular-nums text-[#AEB6C3]">
+                              ${fmtMoney(t.fees)} / ${t.funding.toFixed(3)}
+                            </td>
+                            <td className="p-2.5 text-[11px] text-[#AEB6C3]">
+                              {t.regimeAtEntry} · {t.modelVersion} ({(t.aiScore * 100).toFixed(1)}%)
+                            </td>
+                            <td className="p-2.5 text-[11px]">{fmtExitReason(t.exitReason)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
 
@@ -992,6 +1186,21 @@ export function AiPilotView() {
           />
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirmState !== null}
+        title={confirmState?.title ?? ""}
+        description={confirmState?.description ?? ""}
+        confirmLabel={confirmState?.confirmLabel ?? "Подтвердить"}
+        variant={confirmState?.variant ?? "warning"}
+        busy={busyAction !== null}
+        onConfirm={() => {
+          if (confirmState) void confirmState.onConfirm();
+        }}
+        onCancel={() => {
+          if (busyAction === null) setConfirmState(null);
+        }}
+      />
     </div>
   );
 }

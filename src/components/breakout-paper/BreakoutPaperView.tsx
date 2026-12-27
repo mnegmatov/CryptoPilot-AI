@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from "react";
 import { Play, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { fmtExitReason } from "@/lib/format";
 import { TradeArchive, TradeDates, tradeDate } from "../paper/TradeArchive";
 import { AutoClock, distance, fmtPrice } from "../paper/AutoClock";
 import {
@@ -25,6 +27,7 @@ export const BreakoutPaperView: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [triggeringCycle, setTriggeringCycle] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
   const fetchStatus = async () => {
     try {
@@ -104,9 +107,6 @@ export const BreakoutPaperView: React.FC = () => {
   };
 
   const handleResetAccount = async () => {
-    if (!window.confirm("Сбросить демо-счёт Пробой V2 до исходных $10,000 и прервать позиции? Сделки сохранятся в архиве.")) {
-      return;
-    }
     setResetting(true);
     try {
       const res = await adminFetch("/api/breakout", {
@@ -119,7 +119,8 @@ export const BreakoutPaperView: React.FC = () => {
         setAccount(data.account);
         setSnapshots([]);
         setTelemetries({});
-        toast.success("Демо-счёт сброшен до $10,000");
+        setConfirmResetOpen(false);
+        toast.success("Демо-счёт сброшен до $10 000");
       } else {
         toast.error(data.error || "Ошибка сброса");
       }
@@ -172,13 +173,8 @@ export const BreakoutPaperView: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto terminal-panel-scroll bg-[#0C0D0F] p-3.5 sm:p-5 lg:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-5 w-full max-w-full min-w-0">
-      <div className="text-xs text-[#AEB6C3] leading-relaxed">
-        Снимок счёта · {tradeDate(account.lastUpdated)} · LONG
-        <p>В итогах учтены комиссии входа. В сравнении цены обновляются чаще.</p>
-        {(offline || Date.now()-account.lastUpdated > 1500000) &&
-          <p role="alert" className="text-amber-400">Данные устарели. Показан последний снимок.</p>}
-      </div>
+    <div className="flex-1 overflow-y-auto terminal-panel-scroll bg-[#0C0D0F] min-h-0 w-full max-w-full min-w-0">
+      <div className="mx-auto max-w-7xl p-3.5 sm:p-5 lg:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-5 w-full max-w-full min-w-0">
       {/* ========================================================================= */}
       {/* 1. TOP BANNER / SYSTEM CONTROLS (HEADER) */}
       {/* ========================================================================= */}
@@ -191,13 +187,19 @@ export const BreakoutPaperView: React.FC = () => {
             {!loading && (
               <span className="inline-flex items-center gap-1.5 text-[11px] text-[#8E95A2]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
-                цикл каждые 10 мин
+                LONG · цикл каждые 10 мин
               </span>
             )}
           </div>
+          <p className="text-[11px] text-[#7C8494]">
+            Снимок счёта · <span className="font-mono">{tradeDate(account.lastUpdated)}</span>
+            {(offline || Date.now() - account.lastUpdated > 1500000) && (
+              <span role="alert" className="ml-2 text-[#F59E0B] font-medium">· Данные устарели</span>
+            )}
+          </p>
           <details className="text-xs text-[#8E95A2]">
             <summary className="cursor-pointer hover:text-[#F3F4F6] transition-colors inline-block">
-              Параметры стратегии (BTC, ETH, SOL · 4ч)
+              Параметры стратегии (все монеты · 4ч)
             </summary>
             <p className="mt-1.5 font-mono text-[11px] text-[#8E95A2]">
               Вход: T+1 OPEN · Стоп: 2×ATR · Объём ≥ 1.2× · Выход: канал 10 св. · Кулдаун: 5 св.
@@ -217,7 +219,7 @@ export const BreakoutPaperView: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={handleResetAccount}
+            onClick={() => setConfirmResetOpen(true)}
             disabled={resetting}
             className="min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-md text-xs font-medium bg-[#131518] hover:bg-[#1A1D22] text-[#8E95A2] hover:text-[#F3F4F6] border border-[#24272E] transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5 active:scale-[0.98]"
           >
@@ -464,7 +466,7 @@ export const BreakoutPaperView: React.FC = () => {
           <h2 className="text-[13px] font-semibold text-[#F3F4F6]">
             Мониторинг активов (4H)
           </h2>
-          <AutoClock />
+          <AutoClock lastUpdated={account.lastUpdated} />
         </div>
 
         {Object.keys(telemetries).length === 0 && (
@@ -596,7 +598,6 @@ export const BreakoutPaperView: React.FC = () => {
       />
 
       {/* ========================================================================= */}
-      <TradeArchive cycles={account?.archive} />
       {/* 6. TRADE HISTORY */}
       {/* ========================================================================= */}
       <div className="bg-[#131518] border border-[#24272E] rounded-lg p-4 space-y-3 w-full max-w-full min-w-0">
@@ -655,7 +656,7 @@ export const BreakoutPaperView: React.FC = () => {
                         <div className="mt-2 space-y-1 text-xs">
                           <div className="flex justify-between">
                             <span>Причина выхода:</span>
-                            <span className="text-[#F3F4F6] font-mono">{t.exitReason}</span>
+                            <span className="text-[#F3F4F6]">{fmtExitReason(t.exitReason)}</span>
                           </div>
                           <div className="flex justify-between">
                             <span>Комиссии + Слиппедж:</span>
@@ -710,7 +711,7 @@ export const BreakoutPaperView: React.FC = () => {
                         </td>
                         <td className="py-2">${t.entryPrice.toFixed(2)}</td>
                         <td className="py-2">${t.exitPrice.toFixed(2)}</td>
-                        <td className="py-2 font-sans text-[#8E95A2]">{t.exitReason}</td>
+                        <td className="py-2 font-sans text-[#8E95A2]">{fmtExitReason(t.exitReason)}</td>
                         <td
                           className={`py-2 font-semibold ${
                             t.netPnl >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"
@@ -744,9 +745,23 @@ export const BreakoutPaperView: React.FC = () => {
         )}
       </div>
 
-      <p className="text-[11px] text-[#5F6673] leading-relaxed">
-        Симуляция работает на реальных свечах Binance с виртуальным балансом $10,000. Ордера на биржу не отправляются.
+      <TradeArchive cycles={account?.archive} />
+
+      <p className="text-[11px] text-[#7C8494] leading-relaxed">
+        Симуляция работает на реальных свечах Binance с виртуальным балансом $10 000. Ордера на биржу не отправляются.
       </p>
+
+      <ConfirmDialog
+        open={confirmResetOpen}
+        title="Сбросить цикл Пробой V2?"
+        description="Демо-счёт вернётся к $10 000. Текущие сделки сохранятся в архив, а открытые позиции будут прерваны."
+        confirmLabel="Сбросить цикл"
+        variant="danger"
+        busy={resetting}
+        onConfirm={handleResetAccount}
+        onCancel={() => setConfirmResetOpen(false)}
+      />
+      </div>
     </div>
   );
 };

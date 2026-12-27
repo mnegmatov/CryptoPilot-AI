@@ -3,6 +3,7 @@
 import React, { useEffect, useRef } from "react";
 import {
   AlertTriangle,
+  ChevronDown,
   Maximize2,
   PanelLeftClose,
   PanelLeftOpen,
@@ -17,6 +18,7 @@ import {
   LineStyle,
 } from "lightweight-charts";
 import { Candle, Timeframe, TradingSignal } from "@/core/types";
+import { formatQuote, quotePrecision } from "@/lib/quote";
 
 export interface LiveCandleTick {
   symbol: string;
@@ -28,8 +30,6 @@ export interface LiveCandleTick {
   close: number;
   volume: number;
 }
-
-import { formatQuote, quotePrecision } from "@/lib/quote";
 
 interface TradingViewChartProps {
   symbol: string;
@@ -154,7 +154,6 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
       const { width, height } = entries[0].contentRect;
       if (width > 0 && height > 0) {
         chartRef.current.applyOptions({ width, height });
-        chartRef.current.timeScale().fitContent();
       }
     });
 
@@ -171,12 +170,14 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
     };
   }, []);
 
-  // Load historical candles & signal overlays
+  // Load historical candles
   useEffect(() => {
     if (!candleSeriesRef.current || !volumeSeriesRef.current || candles.length === 0) return;
 
     const precision = quotePrecision(candles.at(-1)!.close);
-    candleSeriesRef.current.applyOptions({priceFormat: {type:"price", precision, minMove: 10 ** -precision}});
+    candleSeriesRef.current.applyOptions({
+      priceFormat: { type: "price", precision, minMove: 10 ** -precision },
+    });
     const formattedCandles = candles.map((c) => ({
       time: Math.floor(c.timestamp / 1000) as any,
       open: c.open,
@@ -203,6 +204,7 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
     }
   }, [candles]);
 
+  // Signal overlays & price lines
   useEffect(() => {
     if (!candleSeriesRef.current) return;
 
@@ -218,13 +220,14 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
     candleSeriesRef.current.setMarkers([]);
     if (signal && (signal.stance === "BUY" || signal.stance === "SHORT") && chartRef.current) {
       const markers: any[] = [];
+      const formattedEntry = formatQuote(signal.entryRange.ideal);
       if (signal.stance === "BUY") {
         markers.push({
           time: Math.floor(signal.timestamp / 1000),
           position: "belowBar",
           color: "#F59E0B",
           shape: "arrowUp",
-          text: `LONG $${signal.entryRange.ideal.toLocaleString()}`,
+          text: `LONG ${formattedEntry}`,
         });
       } else if (signal.stance === "SHORT") {
         markers.push({
@@ -232,7 +235,7 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
           position: "aboveBar",
           color: "#F43F5E",
           shape: "arrowDown",
-          text: `SHORT $${signal.entryRange.ideal.toLocaleString()}`,
+          text: `SHORT ${formattedEntry}`,
         });
       }
       candleSeriesRef.current.setMarkers(markers);
@@ -277,11 +280,10 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
           }
         });
       }
-
     }
   }, [signal]);
 
-  // Apply live Binance WebSocket tick cleanly to the rightmost candle
+  // Live Binance WebSocket tick update
   useEffect(() => {
     if (
       !liveTick ||
@@ -325,62 +327,75 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
       : null;
   const currentPrice = activeTickPrice ?? latestCandle?.close ?? null;
   const isPositiveChange = (change24h ?? 0) >= 0;
+  const baseSymbol = symbol.replace("USDT", "");
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-[#0C0D0F] min-w-0">
+    <div className="flex-1 flex flex-col h-full min-h-0 bg-[#0C0D0F] min-w-0">
       {/* Sleek Chart Toolbar */}
-      <div className="min-h-12 lg:min-h-11 flex-wrap py-1 border-b border-[#24272E] px-2 sm:px-4 flex items-center justify-between bg-[#0C0D0F] shrink-0 gap-2">
-        {/* Left: Symbol + Live Price + 24h % */}
-        <div className="flex items-center gap-2 sm:gap-3">
-          <div className="flex items-baseline gap-0.5 shrink-0">
-            <span className="font-semibold text-sm text-[#F3F4F6] tracking-tight">
-              {symbol.replace("USDT", "")}
-            </span>
-            <span className="text-xs text-[#5F6673]">/USDT</span>
-          </div>
-
-          {currentPrice !== null && (
-            <span className="font-mono tabular-nums text-sm font-semibold text-[#F3F4F6] shrink-0">
-              {formatQuote(currentPrice)}
-            </span>
-          )}
-
-          {typeof change24h === "number" && Number.isFinite(change24h) && (
-            <span
-              className={`hidden sm:inline font-mono tabular-nums text-xs font-medium shrink-0 ${
-                isPositiveChange ? "text-[#10B981]" : "text-[#F43F5E]"
-              }`}
-            >
-              {isPositiveChange ? "+" : ""}
-              {change24h.toFixed(2)}%
-            </span>
-          )}
-
-          {onOpenMobileWatchlist && (
+      <div className="min-h-12 lg:min-h-11 py-1.5 border-b border-[#24272E] px-2.5 sm:px-4 flex flex-wrap items-center justify-between bg-[#0C0D0F] shrink-0 gap-2">
+        {/* Left: Symbol Switcher (mobile button) + Live Price + 24h % */}
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          {onOpenMobileWatchlist ? (
             <button
               type="button"
               onClick={onOpenMobileWatchlist}
-              className="lg:hidden px-2 py-1 rounded-md bg-[#131518] border border-[#24272E] text-[11px] text-[#8E95A2] hover:text-[#F3F4F6] shrink-0"
+              aria-label={`Выбрать торговую пару (сейчас ${baseSymbol}/USDT)`}
+              className="lg:hidden min-h-[40px] px-2.5 rounded-md bg-[#131518] border border-[#24272E] hover:border-[#323640] flex items-center gap-1 shrink-0 active:scale-95 transition-transform"
             >
-              Пары
+              <span className="font-semibold text-sm text-[#F3F4F6] tracking-tight">
+                {baseSymbol}
+              </span>
+              <span className="text-[11px] text-[#7C8494]">/USDT</span>
+              <ChevronDown className="h-3.5 w-3.5 text-[#8E95A2] ml-0.5" />
             </button>
-          )}
+          ) : null}
+
+          <div className={`${onOpenMobileWatchlist ? "hidden lg:flex" : "flex"} items-baseline gap-0.5 shrink-0`}>
+            <span className="font-semibold text-sm text-[#F3F4F6] tracking-tight">
+              {baseSymbol}
+            </span>
+            <span className="text-xs text-[#7C8494]">/USDT</span>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-baseline sm:gap-2 leading-tight min-w-0">
+            {currentPrice !== null && (
+              <span className="font-mono tabular-nums text-sm font-semibold text-[#F3F4F6] shrink-0">
+                {formatQuote(currentPrice)}
+              </span>
+            )}
+
+            {typeof change24h === "number" && Number.isFinite(change24h) && (
+              <span
+                className={`font-mono tabular-nums text-[11px] sm:text-xs font-medium shrink-0 ${
+                  isPositiveChange ? "text-[#10B981]" : "text-[#F43F5E]"
+                }`}
+              >
+                {isPositiveChange ? "+" : ""}
+                {change24h.toFixed(2)}%
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Right: Timeframe Switcher + Autofit + Focus toggle */}
         <div className="flex items-center gap-1.5 shrink-0">
-          <div className="flex items-center bg-[#131518] p-0.5 rounded-md border border-[#24272E]">
+          <div
+            role="group"
+            aria-label="Выбор таймфрейма"
+            className="flex items-center bg-[#131518] p-0.5 rounded-md border border-[#24272E]"
+          >
             {timeframes.map((tf) => {
               const isActive = timeframe === tf;
               return (
                 <button
                   key={tf}
                   type="button"
+                  aria-pressed={isActive}
                   onClick={() => onTimeframeChange(tf)}
                   title={`Таймфрейм ${TF_LABELS[tf]} [${TF_HOTKEYS[tf]}]`}
-                  className={`px-1.5 sm:px-2 py-1 min-h-[34px] lg:min-h-[26px] text-xs rounded transition-colors active:scale-95 ${
+                  className={`px-2 py-1 min-h-[38px] lg:min-h-[28px] text-xs rounded transition-colors active:scale-95 ${
                     isActive
-                      ? "bg-[#1A1D22] text-[#F59E0B] font-semibold border border-[#F59E0B]/35"
+                      ? "bg-[#1A1D22] text-[#F59E0B] font-semibold border border-[#F59E0B]/40"
                       : "text-[#8E95A2] hover:text-[#F3F4F6] border border-transparent"
                   }`}
                 >
@@ -395,7 +410,7 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
             onClick={() => chartRef.current?.timeScale().fitContent()}
             title="Масштабировать график по окну"
             aria-label="Авто-масштаб графика"
-            className="hidden sm:flex items-center justify-center p-1.5 rounded-md bg-[#131518] hover:bg-[#1A1D22] text-[#8E95A2] hover:text-[#F3F4F6] border border-[#24272E] transition-colors"
+            className="flex items-center justify-center min-h-[38px] min-w-[38px] lg:min-h-[28px] lg:min-w-[28px] rounded-md bg-[#131518] hover:bg-[#1A1D22] text-[#8E95A2] hover:text-[#F3F4F6] border border-[#24272E] transition-colors active:scale-95"
           >
             <Maximize2 className="h-3.5 w-3.5" />
           </button>
@@ -404,11 +419,12 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
             <button
               type="button"
               onClick={onToggleExpand}
-              title={isExpanded ? "Показать боковые панели" : "Фокус на график"}
+              title={isExpanded ? "Показать боковые панели (Esc)" : "Фокус на график"}
               aria-label={isExpanded ? "Показать боковые панели" : "Режим фокуса графика"}
-              className={`hidden lg:flex items-center justify-center p-1.5 rounded-md border transition-colors ${
+              aria-pressed={isExpanded}
+              className={`hidden lg:flex items-center justify-center min-h-[28px] min-w-[28px] rounded-md border transition-colors ${
                 isExpanded
-                  ? "bg-[#F59E0B]/12 text-[#F59E0B] border-[#F59E0B]/40"
+                  ? "bg-[#F59E0B]/15 text-[#F59E0B] border-[#F59E0B]/40"
                   : "bg-[#131518] hover:bg-[#1A1D22] text-[#8E95A2] hover:text-[#F3F4F6] border-[#24272E]"
               }`}
             >
@@ -425,7 +441,7 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
       {/* Chart Canvas & Overlays */}
       <div
         ref={wrapperRef}
-        className="flex-1 min-h-0 relative w-full h-full overflow-hidden pb-[env(safe-area-inset-bottom)]"
+        className="flex-1 min-h-0 relative w-full h-full overflow-hidden"
       >
         {loading && (
           <div className="absolute inset-0 z-20 bg-[#0C0D0F]/65 backdrop-blur-[2px] flex items-center justify-center">
@@ -436,7 +452,41 @@ export const TradingViewChart: React.FC<TradingViewChartProps> = ({
           </div>
         )}
 
-        {error && candles.length > 0 && <span role="alert" className="absolute z-20 top-2 left-2 bg-[#131518] p-2 text-xs text-amber-400">Свечи не обновились</span>}
+        {error && candles.length > 0 && (
+          <div
+            role="alert"
+            className="absolute z-20 top-2 left-2 bg-[#131518]/95 border border-[#F59E0B]/40 rounded-md px-2.5 py-1.5 text-xs text-[#F59E0B] flex items-center gap-2 shadow-lg"
+          >
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            <span>Свечи не обновились</span>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="underline underline-offset-2 text-[#F3F4F6] hover:text-[#FBBF24] font-medium"
+              >
+                Повтор
+              </button>
+            )}
+          </div>
+        )}
+
+        {!loading && !error && candles.length === 0 && (
+          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center p-6 text-center gap-2">
+            <p className="text-xs text-[#8E95A2]">Нет свечных данных для отображения.</p>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="min-h-[40px] px-3.5 rounded-md bg-[#131518] border border-[#24272E] hover:border-[#F59E0B] text-xs text-[#F3F4F6] flex items-center gap-1.5"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Загрузить</span>
+              </button>
+            )}
+          </div>
+        )}
+
         {error && candles.length === 0 && (
           <div className="absolute inset-0 z-30 bg-[#0C0D0F]/95 flex flex-col items-center justify-center p-6 text-center gap-3">
             <div className="p-2.5 rounded-md bg-[#F59E0B]/10 border border-[#F59E0B]/30">

@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { InteractiveLineChart } from "@/components/ui/InteractiveLineChart";
 import type { AiPilotClosedTrade, AiPilotSnapshot } from "@/core/ai-pilot/types";
 
 interface CurvePoint {
@@ -8,70 +9,17 @@ interface CurvePoint {
   eq: number;
 }
 
-function fmtUsd(v: number): string {
-  return v.toLocaleString("ru-RU", { maximumFractionDigits: 0 });
+function fmtUsdShort(v: number): string {
+  return `$${v.toLocaleString("ru-RU", { maximumFractionDigits: 0 })}`;
 }
 
-function LineChartSvg({
-  series,
-  color,
-  height = 170,
-  secondary,
-  secondaryColor = "#8E95A2",
-  label,
-  unit = "$",
+function BarList({
+  items,
+  emptyText,
 }: {
-  series: CurvePoint[];
-  color: string;
-  height?: number;
-  secondary?: CurvePoint[];
-  secondaryColor?: string;
-  label: string;
-  unit?: string;
+  items: Array<{ label: string; value: number; suffix?: string }>;
+  emptyText: string;
 }) {
-  if (!series.length) {
-    return (
-      <div className="h-[150px] flex items-center justify-center text-xs text-[#8E95A2] border border-dashed border-[#24272E] rounded">
-        Недостаточно данных для графика «{label}»
-      </div>
-    );
-  }
-  const all = [...series, ...(secondary ?? [])].map((p) => p.eq);
-  const minV = Math.min(...all);
-  const maxV = Math.max(...all);
-  const pad = Math.max((maxV - minV) * 0.1, 1);
-  const lo = minV - pad;
-  const hi = maxV + pad;
-  const w = 600;
-  const h = height;
-  const sx = (i: number, len: number) => (len <= 1 ? 0 : (i / (len - 1)) * w);
-  const sy = (v: number) => h - 18 - ((v - lo) / (hi - lo)) * (h - 32);
-
-  const pathOf = (arr: CurvePoint[]) =>
-    arr.map((p, i) => `${i === 0 ? "M" : "L"}${sx(i, arr.length).toFixed(1)},${sy(p.eq).toFixed(1)}`).join(" ");
-
-  return (
-    <div className="w-full overflow-hidden">
-      <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-auto" role="img" aria-label={label}>
-        <line x1="0" y1={sy(hi - pad)} x2={w} y2={sy(hi - pad)} stroke="#24272E" strokeDasharray="3 3" />
-        <line x1="0" y1={sy((lo + hi) / 2)} x2={w} y2={sy((lo + hi) / 2)} stroke="#1E2028" strokeDasharray="3 3" />
-        <line x1="0" y1={sy(lo + pad)} x2={w} y2={sy(lo + pad)} stroke="#24272E" strokeDasharray="3 3" />
-        {secondary && secondary.length > 1 && (
-          <path d={pathOf(secondary)} fill="none" stroke={secondaryColor} strokeWidth="1.6" strokeDasharray="4 3" />
-        )}
-        <path d={pathOf(series)} fill="none" stroke={color} strokeWidth="2.2" />
-        <text x="4" y="13" fill="#8E95A2" fontSize="11" fontFamily="monospace">
-          {unit === "%" ? `${maxV.toFixed(2)}%` : `$${fmtUsd(maxV)}`}
-        </text>
-        <text x="4" y={h - 4} fill="#8E95A2" fontSize="11" fontFamily="monospace">
-          {unit === "%" ? `${minV.toFixed(2)}%` : `$${fmtUsd(minV)}`}
-        </text>
-      </svg>
-    </div>
-  );
-}
-
-function BarList({ items, emptyText }: { items: Array<{ label: string; value: number; suffix?: string }>; emptyText: string }) {
   if (!items.length) {
     return (
       <div className="h-[110px] flex items-center justify-center text-xs text-[#8E95A2] border border-dashed border-[#24272E] rounded">
@@ -121,10 +69,9 @@ export function AiPilotCharts({
   aiCurve: CurvePoint[];
   calibrationCurve: Array<{ predicted: number; observed: number }>;
 }) {
-  const liveEqCurve = snapshots.map((s) => ({ t: s.timestamp, eq: s.equity }));
-  const ddCurve = snapshots.map((s) => ({ t: s.timestamp, eq: -Math.abs(s.drawdownPct) }));
+  const liveEqPoints = snapshots.map((s) => ({ t: s.timestamp, v: s.equity }));
+  const ddPoints = snapshots.map((s) => ({ t: s.timestamp, v: -Math.abs(s.drawdownPct) }));
 
-  // Daily & Monthly PnL from real trades
   const byDay = new Map<string, number>();
   const byMonth = new Map<string, number>();
   const byAsset = new Map<string, number>();
@@ -155,7 +102,16 @@ export function AiPilotCharts({
             <h3 className="text-[13px] font-semibold text-[#F3F4F6]">Кривая капитала (live демо)</h3>
             <span className="text-[10px] font-mono text-[#10B981]">USDT</span>
           </div>
-          <LineChartSvg series={liveEqCurve} color="#10B981" label="Кривая капитала AI Pilot" />
+          <InteractiveLineChart
+            series={[{ id: "ai-eq", name: "AI Pilot", color: "#10B981", points: liveEqPoints }]}
+            height={190}
+            baseline={10000}
+            baselineLabel="$10 000"
+            formatValue={fmtUsdShort}
+            showArea
+            ariaLabel="Кривая капитала AI Pilot"
+            emptyText="Недостаточно данных для кривой капитала"
+          />
         </div>
 
         <div className="rounded-lg border border-[#24272E] bg-[#131518] p-4 space-y-2">
@@ -163,7 +119,15 @@ export function AiPilotCharts({
             <h3 className="text-[13px] font-semibold text-[#F3F4F6]">Просадка (live демо)</h3>
             <span className="text-[10px] font-mono text-[#F43F5E]">%</span>
           </div>
-          <LineChartSvg series={ddCurve} color="#F43F5E" label="Просадка AI Pilot" unit="%" />
+          <InteractiveLineChart
+            series={[{ id: "ai-dd", name: "Просадка", color: "#F43F5E", points: ddPoints }]}
+            height={190}
+            baseline={0}
+            formatValue={(v) => `${v.toFixed(2)}%`}
+            showArea
+            ariaLabel="Просадка AI Pilot"
+            emptyText="Недостаточно данных для графика просадки"
+          />
         </div>
       </div>
 
@@ -171,16 +135,38 @@ export function AiPilotCharts({
       <div className="rounded-lg border border-[#24272E] bg-[#131518] p-4 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-[13px] font-semibold text-[#F3F4F6]">
-            AI Pilot против базового алгоритма <span className="text-[#8E95A2] font-normal">(историческая симуляция OOS 2024-07 → 2026-09)</span>
+            AI Pilot против базового алгоритма{" "}
+            <span className="text-[#8E95A2] font-normal">(OOS 2024-07 → 2026-09)</span>
           </h3>
           <div className="flex items-center gap-3 text-[11px] font-mono">
-            <span className="text-[#F59E0B]">— AI Pilot (фильтр + режим)</span>
+            <span className="text-[#F59E0B]">— AI Pilot</span>
             <span className="text-[#8E95A2]">-- Model D без AI</span>
           </div>
         </div>
-        <LineChartSvg series={aiCurve} secondary={baseCurve} color="#F59E0B" secondaryColor="#8E95A2" label="Сравнение AI Pilot и базовой модели на OOS" />
+        <InteractiveLineChart
+          series={[
+            {
+              id: "ai-oos",
+              name: "AI Pilot",
+              color: "#F59E0B",
+              points: aiCurve.map((p) => ({ t: p.t, v: p.eq })),
+            },
+            {
+              id: "base-oos",
+              name: "Model D",
+              color: "#8E95A2",
+              dashed: true,
+              strokeWidth: 1.6,
+              points: baseCurve.map((p) => ({ t: p.t, v: p.eq })),
+            },
+          ]}
+          height={210}
+          formatValue={fmtUsdShort}
+          ariaLabel="Сравнение AI Pilot и базовой модели на OOS"
+          emptyText="Историческая кривая OOS недоступна"
+        />
         <p className="text-[11px] text-[#8E95A2]">
-          Историческая симуляция после комиссий, проскальзывания и funding. Не является гарантией будущей доходности.
+          Историческая симуляция после комиссий, проскальзывания и funding. Не гарантирует будущую доходность.
         </p>
       </div>
 
@@ -252,7 +238,8 @@ export function AiPilotCharts({
       {/* Calibration Curve (OOS) */}
       <div className="rounded-lg border border-[#24272E] bg-[#131518] p-4 space-y-2">
         <h3 className="text-[13px] font-semibold text-[#F3F4F6]">
-          Калибровка прогнозов модели <span className="text-[#8E95A2] font-normal">(OOS: предсказанная vs фактическая частота прибыли)</span>
+          Калибровка прогнозов модели{" "}
+          <span className="text-[#8E95A2] font-normal">(OOS: прогноз vs факт)</span>
         </h3>
         {calibrationCurve.length === 0 ? (
           <div className="h-[110px] flex items-center justify-center text-xs text-[#8E95A2] border border-dashed border-[#24272E] rounded">

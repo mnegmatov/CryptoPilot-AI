@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { AlertCircle, RotateCcw, Zap } from "lucide-react";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { TradeArchive, TradeDates, tradeDate } from "../paper/TradeArchive";
 import { AutoClock, distance, fmtPrice } from "./AutoClock";
 import type { PersistentPaperAccount as PaperAccount } from "@/core/paper/storage";
@@ -28,6 +29,8 @@ export const PaperTradingView: React.FC = () => {
   const [modelDError, setModelDError] = useState<string | null>(null);
   const [executingModelD, setExecutingModelD] = useState(false);
   const [deployingModelD, setDeployingModelD] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [resetting, setResetting] = useState(false);
 
   const fetchAccount = useCallback(async () => {
     try {
@@ -175,9 +178,7 @@ export const PaperTradingView: React.FC = () => {
   };
 
   const handleReset = async () => {
-    if (!confirm("Сбросить виртуальный портфель до $10,000? Сделки сохранятся в архиве. Открытые позиции будут прерваны.")) {
-      return;
-    }
+    setResetting(true);
     try {
       const res = await adminFetch("/api/paper", {
         method: "POST",
@@ -187,12 +188,15 @@ export const PaperTradingView: React.FC = () => {
       const data = await res.json();
       if (data.success) {
         setAccount(data.account);
-        toast.success("Портфель сброшен до $10,000.00.");
+        setConfirmResetOpen(false);
+        toast.success("Портфель сброшен до $10 000,00.");
       } else {
         toast.error(data.error || "Не удалось сбросить баланс");
       }
     } catch (err: any) {
       toast.error(err.message);
+    } finally {
+      setResetting(false);
     }
   };
 
@@ -204,7 +208,7 @@ export const PaperTradingView: React.FC = () => {
     );
   }
 
-  if (!account) return <div role="alert" className="p-5 text-sm text-amber-400">Нет связи со счётом Model D. Повторяем запрос…</div>;
+  if (!account) return <div role="alert" className="p-5 text-sm text-[#F59E0B]">Нет связи со счётом Model D. Повторяем запрос…</div>;
   const equity = account.equity;
   const balance = account.balance - account.positions.reduce((sum,p)=>sum+(p.marginUsed ?? p.notionalValue),0);
   const unrealized = account.unrealizedPnl - account.positions.reduce((sum,p)=>sum+(p.openFee??0),0);
@@ -223,13 +227,8 @@ export const PaperTradingView: React.FC = () => {
   const signal = telemetry ? modelDData?.signal : undefined;
 
   return (
-    <div className="flex-1 overflow-y-auto terminal-panel-scroll bg-[#0C0D0F] p-3.5 sm:p-5 lg:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-5 w-full max-w-full min-w-0">
-      <div className="text-xs text-[#AEB6C3] leading-relaxed">
-        Снимок счёта · {tradeDate(account.lastUpdated)} · LONG
-        <p>В итогах учтены комиссии входа. В карточках позиций результат до комиссии. В сравнении цены обновляются чаще.</p>
-        {(offline || Date.now()-account.lastUpdated > 1500000) &&
-          <p role="alert" className="text-amber-400">Данные устарели. Показан последний снимок.</p>}
-      </div>
+    <div className="flex-1 overflow-y-auto terminal-panel-scroll bg-[#0C0D0F] min-h-0 w-full max-w-full min-w-0">
+      <div className="mx-auto max-w-7xl p-3.5 sm:p-5 lg:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] space-y-5 w-full min-w-0">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#24272E] pb-4">
         <div className="space-y-1">
@@ -239,21 +238,27 @@ export const PaperTradingView: React.FC = () => {
             </h1>
             <span className="inline-flex items-center gap-1.5 text-[11px] text-[#8E95A2]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
-              риск до 0.5% на сделку
+              LONG · риск до 0,5%
             </span>
           </div>
           <p className="text-xs text-[#8E95A2]">
-            Вход на откате к EMA20, стоп 2.5×ATR и 5-свечной структурный трейлинг без фиксированного тейк-профита.
+            Вход на откате к EMA20, стоп 2,5×ATR и 5-свечной структурный трейлинг без фиксированного тейк-профита.
+          </p>
+          <p className="text-[11px] text-[#7C8494]">
+            Снимок счёта · <span className="font-mono">{tradeDate(account.lastUpdated)}</span>
+            {(offline || Date.now() - account.lastUpdated > 1500000) && (
+              <span role="alert" className="ml-2 text-[#F59E0B] font-medium">· Данные устарели</span>
+            )}
           </p>
         </div>
 
         <button
           type="button"
-          onClick={handleReset}
+          onClick={() => setConfirmResetOpen(true)}
           className="min-h-[44px] sm:min-h-[38px] flex items-center justify-center gap-1.5 text-xs font-medium text-[#8E95A2] hover:text-[#F3F4F6] bg-[#131518] hover:bg-[#1A1D22] px-3.5 py-2 rounded-md border border-[#24272E] transition-colors shrink-0 active:scale-[0.98]"
         >
           <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-          <span>Сбросить портфель</span>
+          <span>Сбросить цикл</span>
         </button>
       </div>
 
@@ -323,10 +328,10 @@ export const PaperTradingView: React.FC = () => {
               type="button"
               onClick={runModelDCycle}
               disabled={executingModelD}
-              className="min-h-[40px] sm:min-h-[32px] px-3 py-1.5 rounded-md bg-[#F59E0B]/12 hover:bg-[#F59E0B]/20 border border-[#F59E0B]/40 text-xs font-medium text-[#F59E0B] flex items-center gap-1.5 disabled:opacity-60 active:scale-[0.98] transition-colors"
+              className="min-h-[44px] sm:min-h-[34px] px-3.5 py-1.5 rounded-md bg-[#F59E0B] hover:bg-[#FBBF24] text-xs font-semibold text-[#0C0D0F] flex items-center gap-1.5 disabled:opacity-60 active:scale-[0.98] transition-colors"
             >
               <Zap className={`h-3.5 w-3.5 ${executingModelD ? "animate-pulse" : ""}`} />
-              <span>{executingModelD ? "Выполняется…" : "Выполнить цикл"}</span>
+              <span>{executingModelD ? "Выполняется…" : "Запустить цикл"}</span>
             </button>
           </div>
         </div>
@@ -338,7 +343,7 @@ export const PaperTradingView: React.FC = () => {
           </div>
         )}
 
-        <AutoClock />
+        <AutoClock lastUpdated={account.lastUpdated} />
 
         {telemetry && telemetry.symbol === selectedAsset && !modelDError && (
           <div className="border-l-2 border-[#F59E0B] pl-3 py-0.5 space-y-1 text-xs text-[#CBD5E1]">
@@ -674,7 +679,6 @@ export const PaperTradingView: React.FC = () => {
         )}
       </div>
 
-      <TradeArchive cycles={account?.archive} />
       {/* Closed History */}
       <div className="bg-[#131518] rounded-lg border border-[#24272E] overflow-hidden">
         <div className="px-4 py-3 border-b border-[#24272E] flex items-center justify-between">
@@ -765,6 +769,20 @@ export const PaperTradingView: React.FC = () => {
             </div>
           </>
         )}
+      </div>
+
+      <TradeArchive cycles={account?.archive} />
+
+      <ConfirmDialog
+        open={confirmResetOpen}
+        title="Сбросить цикл Model D?"
+        description="Виртуальный портфель вернётся к $10 000. Текущие сделки сохранятся в архив, а открытые позиции будут прерваны."
+        confirmLabel="Сбросить цикл"
+        variant="danger"
+        busy={resetting}
+        onConfirm={handleReset}
+        onCancel={() => setConfirmResetOpen(false)}
+      />
       </div>
     </div>
   );

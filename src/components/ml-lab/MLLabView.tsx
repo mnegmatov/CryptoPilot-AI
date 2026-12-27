@@ -336,9 +336,13 @@ export const MLLabView: React.FC = () => {
                       LIVE
                     </span>
                   ) : historicalSnapshot ? (
-                    <span className="text-xs text-[#F59E0B]">Архив</span>
+                    <span className="text-[11px] font-mono px-2 py-0.5 rounded border border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#F59E0B]">
+                      Сохранённый отчёт
+                    </span>
                   ) : liveError ? (
-                    <span className="text-[10px] font-mono text-[#F43F5E]">OFFLINE</span>
+                    <span className="text-[11px] font-mono px-2 py-0.5 rounded border border-[#323640] bg-[#1A1D22] text-[#8E95A2]">
+                      Нужен Python
+                    </span>
                   ) : (
                     <span className="text-[10px] font-mono text-[#8E95A2]">Загрузка...</span>
                   )}
@@ -480,7 +484,54 @@ export const MLLabView: React.FC = () => {
                 </span>
               </div>
 
-              <div className="overflow-x-auto">
+              <div className="md:hidden space-y-2">
+                {MODELS.map((m) => {
+                  const rep = symbolReport.models[m];
+                  const tm = rep.test_metrics;
+                  const isBestMae = bestMaeModel === m;
+                  const isBestDir = bestDirModel === m;
+                  const isSelected = selectedModel === m;
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setSelectedModel(m)}
+                      className={`w-full text-left rounded-lg border p-3 space-y-2 transition-colors ${
+                        isSelected
+                          ? "bg-[#1A1D22] border-[#F59E0B]/60"
+                          : "bg-[#0C0D0F] border-[#24272E] hover:border-[#323640]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-[#F3F4F6]">{m}</span>
+                        <span className={`font-mono tabular-nums text-xs font-semibold ${isBestDir ? "text-[#F59E0B]" : "text-[#CBD5E1]"}`}>
+                          {tm.directional_accuracy_pct !== null
+                            ? `${tm.directional_accuracy_pct.toFixed(2)}%`
+                            : "N/A"}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums">
+                        <div>
+                          <span className="text-[#8E95A2] font-sans block">MAE</span>
+                          <span className={isBestMae ? "text-[#10B981] font-semibold" : "text-[#F3F4F6]"}>
+                            ${tm.mae.toFixed(2)}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[#8E95A2] font-sans block">RMSE</span>
+                          <span className="text-[#F3F4F6]">${tm.rmse.toFixed(2)}</span>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-[#8E95A2] font-sans block">Обучение</span>
+                          <span className="text-[#8E95A2]">{tm.training_time_sec.toFixed(2)}s</span>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-[#24272E] text-[#8E95A2]">
@@ -589,10 +640,10 @@ export const MLLabView: React.FC = () => {
                             key={f}
                             type="button"
                             onClick={() => setOptFilter(f)}
-                            className={`px-2 py-1 rounded text-[11px] ${
+                            className={`min-h-[34px] sm:min-h-[28px] px-2.5 py-1 rounded text-[11px] border transition-colors ${
                               optFilter === f
-                                ? "bg-[#F59E0B] text-[#0C0D0F] font-semibold"
-                                : "bg-[#0C0D0F] text-[#8E95A2] hover:text-[#F3F4F6] border border-[#24272E]"
+                                ? "bg-[#1A1D22] text-[#F59E0B] border-[#F59E0B]/40 font-semibold"
+                                : "bg-[#0C0D0F] text-[#8E95A2] hover:text-[#F3F4F6] border-[#24272E]"
                             }`}
                           >
                             {f} ({count})

@@ -3,7 +3,8 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Header, NavTab } from "@/components/layout/Header";
-import { MLLabView } from "@/components/ml-lab/MLLabView";
+import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
+import { ResearchHubView, ResearchTab } from "@/components/research/ResearchHubView";
 import { CommandPalette } from "@/components/terminal/CommandPalette";
 import { MarketContextData } from "@/core/types";
 
@@ -39,22 +40,29 @@ export default function MLLabPage() {
   }, []);
 
   const handleTabChange = (tab: NavTab) => {
-    if (tab === "ml-lab") return;
+    if (tab === "research") return;
     router.push(tab === "terminal" ? "/" : `/?tab=${tab}`);
+  };
+
+  const handleResearchTabChange = (tab: ResearchTab) => {
+    if (tab === "ml-lab") return;
+    router.push("/?tab=backtest");
   };
 
   return (
     <div className="h-screen h-[100dvh] bg-[#0C0D0F] flex flex-col font-sans overflow-hidden">
       <Header
-        activeTab="ml-lab"
+        activeTab="research"
         setActiveTab={handleTabChange}
         context={marketContext}
         onOpenSearch={() => setIsSearchOpen(true)}
       />
 
       <main className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        <MLLabView />
+        <ResearchHubView activeTab="ml-lab" onTabChange={handleResearchTabChange} />
       </main>
+
+      <MobileBottomNav activeTab="research" setActiveTab={handleTabChange} />
 
       <CommandPalette
         isOpen={isSearchOpen}
@@ -62,6 +70,25 @@ export default function MLLabPage() {
         onSelectSymbol={(sym) => {
           setIsSearchOpen(false);
           router.push(`/?symbol=${encodeURIComponent(sym)}`);
+        }}
+        onNavigate={({ tab, botView, researchTab }) => {
+          setIsSearchOpen(false);
+          if (tab === "terminal") router.push("/");
+          else if (tab === "bots") {
+            const q =
+              botView === "model-d"
+                ? "paper"
+                : botView === "breakout"
+                  ? "breakout-paper"
+                  : botView === "overview"
+                    ? "comparison"
+                    : botView || "comparison";
+            router.push(`/?tab=${q}`);
+          } else if (tab === "research") {
+            router.push(researchTab === "ml-lab" ? "/?tab=ml-lab" : "/?tab=backtest");
+          } else {
+            router.push("/?tab=learn");
+          }
         }}
       />
     </div>

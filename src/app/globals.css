@@ -10,11 +10,12 @@
   --border-strong: #323640;
   --text-primary: #F3F4F6;
   --text-secondary: #8E95A2;
-  --text-muted: #5F6673;
+  --text-muted: #7C8494;
   --accent: #F59E0B;
   --accent-hover: #FBBF24;
   --bullish: #10B981;
   --bearish: #F43F5E;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 /* Native mobile platform baseline */
@@ -43,6 +44,14 @@ button,
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+}
+
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+summary:focus-visible {
+  outline: 1px solid #F59E0B;
+  outline-offset: 2px;
 }
 
 /* Prevent iOS Safari auto-zoom on focused form controls without changing desktop density */

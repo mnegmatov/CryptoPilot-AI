@@ -16,7 +16,7 @@ export const distance = (price: number, target: number) =>
         .replace(".", ",") + "%"
     : "—";
 
-export function AutoClock({ lastUpdated }: { lastUpdated?: number | null }) {
+export function AutoClock({ lastUpdated, className = "" }: { lastUpdated?: number | null; className?: string }) {
   const [now, setNow] = useState(0);
   useEffect(() => {
     setNow(Date.now());
@@ -34,7 +34,7 @@ export function AutoClock({ lastUpdated }: { lastUpdated?: number | null }) {
       ? "Ожидание первого цикла"
       : "Расписание · каждые 10 минут";
   return (
-    <div className="flex flex-wrap gap-x-4 gap-y-1.5 items-center text-xs text-[#8E95A2] my-2.5">
+    <div className={`flex flex-wrap gap-x-4 gap-y-1.5 items-center text-xs text-[#8E95A2] ${className}`}>
       <span className={`inline-flex items-center gap-1.5 ${statusColor} font-medium`}>
         <Clock size={13} className="shrink-0" />
         {statusText}

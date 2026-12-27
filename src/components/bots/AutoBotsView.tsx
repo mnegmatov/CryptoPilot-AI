@@ -1,99 +1,106 @@
 "use client";
 
 import React from "react";
-import { Activity, Layers, Zap } from "lucide-react";
+import { Activity, BarChart2, Layers, Sparkles, TrendingDown, Zap } from "lucide-react";
+import { AiPilotView } from "@/components/ai-pilot/AiPilotView";
 import { BreakoutPaperView } from "@/components/breakout-paper/BreakoutPaperView";
+import { ComparisonView } from "@/components/comparison/ComparisonView";
 import { Cross20View } from "@/components/paper/Cross20View";
 import { PaperTradingView } from "@/components/paper/PaperTradingView";
 import type { WatchlistAsset } from "@/core/data/market-feed";
 
-export type BotStrategy = "shorts" | "cross20" | "breakout" | "model-d";
+export type BotView = "overview" | "ai-pilot" | "cross20" | "breakout" | "model-d" | "shorts";
+export type BotStrategy = BotView;
 
 interface AutoBotsViewProps {
-  strategy: BotStrategy;
-  onStrategyChange: (strategy: BotStrategy) => void;
+  view: BotView;
+  onViewChange: (view: BotView) => void;
   watchlist: WatchlistAsset[];
   marketTime: number | null;
 }
 
+const TABS: Array<{
+  id: BotView;
+  label: string;
+  Icon: React.FC<{ className?: string }>;
+  tone?: "rose";
+}> = [
+  { id: "overview", label: "Сводка (7)", Icon: BarChart2 },
+  { id: "ai-pilot", label: "AI Pilot", Icon: Sparkles },
+  { id: "cross20", label: "Cross20", Icon: Layers },
+  { id: "breakout", label: "Пробой V2", Icon: Zap },
+  { id: "model-d", label: "Model D", Icon: Activity },
+  { id: "shorts", label: "SHORT (3)", Icon: TrendingDown, tone: "rose" },
+];
+
+const VIEW_DESCRIPTIONS: Record<BotView, string> = {
+  overview: "Сравнение всех 7 автономных демо-ботов",
+  "ai-pilot": "ML-фильтр режимов с независимым Risk Manager",
+  cross20: "Пересечение EMA20 / EMA50 · LONG (4ч)",
+  breakout: "Пробой 20-свечного канала с фильтром объёма · LONG (4ч)",
+  "model-d": "Откаты к EMA20 со структурным трейлингом · LONG (4ч)",
+  shorts: "Три изолированных демо-счёта на падение · SHORT (4ч)",
+};
+
 export const AutoBotsView: React.FC<AutoBotsViewProps> = ({
-  strategy,
-  onStrategyChange,
+  view,
+  onViewChange,
   watchlist,
   marketTime,
 }) => {
   return (
     <div className="flex-1 min-h-0 flex flex-col bg-[#0C0D0F] overflow-hidden w-full max-w-full min-w-0">
-      {/* Unified 3-Bot Switcher Bar */}
-      <div className="border-b border-[#24272E] bg-[#131518] px-3 sm:px-5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0 w-full min-w-0">
-        <div className="flex items-center gap-3 min-w-0 flex-wrap w-full sm:w-auto">
-          <div className="flex overflow-x-auto no-scrollbar bg-[#0C0D0F] p-0.5 rounded-md border border-[#24272E] shrink-0 max-w-full">
-            <button
-              type="button"
-              onClick={() => onStrategyChange("cross20")}
-              className={`min-h-[40px] sm:min-h-[30px] px-2 sm:px-3 py-1 rounded text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 active:scale-[0.98] ${
-                strategy === "cross20"
-                  ? "bg-[#1A1D22] text-[#F59E0B] border border-[#F59E0B]/40"
-                  : "text-[#8E95A2] hover:text-[#F3F4F6] border border-transparent"
-              }`}
-            >
-              <Layers className="hidden sm:block h-3.5 w-3.5 shrink-0" />
-              <span>Cross20</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onStrategyChange("breakout")}
-              className={`min-h-[40px] sm:min-h-[30px] px-2 sm:px-3 py-1 rounded text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 active:scale-[0.98] ${
-                strategy === "breakout"
-                  ? "bg-[#1A1D22] text-[#F59E0B] border border-[#F59E0B]/40"
-                  : "text-[#8E95A2] hover:text-[#F3F4F6] border border-transparent"
-              }`}
-            >
-              <Zap className="hidden sm:block h-3.5 w-3.5 shrink-0" />
-              <span>Пробой<span className="hidden sm:inline"> V2 (4H)</span></span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onStrategyChange("model-d")}
-              className={`min-h-[40px] sm:min-h-[30px] px-2 sm:px-3 py-1 rounded text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 active:scale-[0.98] ${
-                strategy === "model-d"
-                  ? "bg-[#1A1D22] text-[#F59E0B] border border-[#F59E0B]/40"
-                  : "text-[#8E95A2] hover:text-[#F3F4F6] border border-transparent"
-              }`}
-            >
-              <Activity className="hidden sm:block h-3.5 w-3.5 shrink-0" />
-              <span>Model D<span className="hidden sm:inline"> (4H)</span></span>
-            </button>
-            <button type="button" aria-pressed={strategy === "shorts"}
-              onClick={() => onStrategyChange("shorts")}
-              className="min-h-[40px] sm:min-h-[30px] px-2.5 rounded text-xs font-semibold text-rose-400 border border-transparent aria-pressed:border-rose-400/50 aria-pressed:bg-rose-400/10">
-              SHORT
-            </button>
+      {/* Unified Bots Hub Switcher Bar */}
+      <div className="border-b border-[#24272E] bg-[#131518] shrink-0 w-full min-w-0">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2 flex items-center justify-between gap-3">
+          <div className="flex overflow-x-auto no-scrollbar bg-[#0C0D0F] p-0.5 rounded-md border border-[#24272E] gap-0.5 max-w-full">
+            {TABS.map(({ id, label, Icon, tone }) => {
+              const isActive = view === id;
+              const activeCls =
+                tone === "rose"
+                  ? "bg-[#F43F5E]/15 text-[#F43F5E] border border-[#F43F5E]/45"
+                  : "bg-[#1A1D22] text-[#F59E0B] border border-[#F59E0B]/40";
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={isActive}
+                  onClick={() => onViewChange(id)}
+                  className={`min-h-[40px] sm:min-h-[32px] px-2.5 sm:px-3 py-1 rounded text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 active:scale-[0.98] ${
+                    isActive
+                      ? activeCls
+                      : tone === "rose"
+                        ? "text-[#F43F5E]/80 hover:text-[#F43F5E] border border-transparent"
+                        : "text-[#8E95A2] hover:text-[#F3F4F6] border border-transparent"
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
           </div>
 
           <p className="text-xs text-[#8E95A2] hidden lg:block truncate">
-            {strategy === "shorts" ? "Три отдельных демосчёта на падение" : strategy === "cross20"
-              ? "Сводка и сравнение всех 3 ботов в реальном времени"
-              : strategy === "breakout"
-                ? "Пробой 20-свечного канала с фильтром объёма и стопом 2×ATR"
-                : "Следование за 4H-трендом на откатах к EMA20 со структурным трейлинг-стопом"}
+            {VIEW_DESCRIPTIONS[view]}
           </p>
         </div>
-
-        <span className="hidden sm:inline-block text-[11px] text-[#8E95A2] bg-[#0C0D0F] border border-[#24272E] px-2.5 py-1 rounded-md shrink-0 whitespace-nowrap">
-          Демо-счёт · виртуальные средства
-        </span>
       </div>
 
-      {/* Active Strategy Content */}
+      {/* Active Bot View */}
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden w-full max-w-full min-w-0">
-        {strategy === "cross20" || strategy === "shorts" ? (
-          <Cross20View key={strategy} shortOnly={strategy === "shorts"} watchlist={watchlist} marketTime={marketTime} />
-        ) : strategy === "breakout" ? (
-          <BreakoutPaperView />
-        ) : (
-          <PaperTradingView />
+        {view === "overview" && <ComparisonView onSelectBot={onViewChange} />}
+        {view === "ai-pilot" && <AiPilotView />}
+        {(view === "cross20" || view === "shorts") && (
+          <Cross20View
+            key={view}
+            shortOnly={view === "shorts"}
+            watchlist={watchlist}
+            marketTime={marketTime}
+          />
         )}
+        {view === "breakout" && <BreakoutPaperView />}
+        {view === "model-d" && <PaperTradingView />}
       </div>
     </div>
   );

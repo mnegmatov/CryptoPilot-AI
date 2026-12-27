@@ -254,11 +254,11 @@ export function Cross20View({
         </div>
 
         {shortOnly ? (
-          <section className="rounded-lg border border-[#24272E] bg-[#131518] p-4 text-xs">
+          <section className="rounded-lg border border-[#24272E] bg-[#131518] p-4 text-xs space-y-2">
             <h2 className="font-semibold">Условия входа в SHORT</h2>
-            <AutoClock />
+            <AutoClock lastUpdated={cross?.lastUpdated} />
             <p className="text-[#AEB6C3]">Сигнал проверяется по закрытой свече. Чем ниже цена относительно входа, тем лучше результат SHORT. В расчёте учтена комиссия входа.</p>
-            <p className="mt-2 text-[#AEB6C3]">Старт наблюдения · {date(cross?.startedAt)}</p>
+            <p className="text-[#AEB6C3]">Старт наблюдения · {date(cross?.startedAt)}</p>
           </section>
         ) : (
         <section className="rounded-lg border border-[#24272E] bg-[#131518] p-4">
@@ -271,7 +271,7 @@ export function Cross20View({
               <span className="font-mono text-[#F3F4F6]">{date(cross?.lastUpdated)}</span>
             </span>
           </div>
-          <AutoClock />
+          <AutoClock lastUpdated={cross?.lastUpdated} className="my-2" />
           <p className="text-xs text-[#8E95A2] leading-relaxed">
             Только LONG · EMA20 должна пересечь EMA50 снизу вверх на закрытии
             4ч. Вход возможен в первые 45 минут следующей свечи.
@@ -456,17 +456,12 @@ export function Cross20View({
                           : i===1 ? (shortOnly ? "Нисходящий тренд, возврат к EMA20 и закрытие ниже неё" : "Восходящий тренд, откат к EMA20 и закрытие выше неё")
                           : "Пробой " + (shortOnly ? "минимума" : "максимума") + " 20 свечей при объёме от 1,2× среднего"}
                       </span>
-                      {shortOnly && <span className="block text-xs text-[#AEB6C3] mt-2 max-h-48 overflow-y-auto pr-1">
-                        {symbols.map(symbol=>{
-                          const t = (a as BreakoutAccount).telemetries?.[symbol];
-                          const signal = (a as ShadowAccount).signals?.[symbol];
-                          const open = m.positions.some(p=>p.symbol===symbol);
-                          const label = open ? "Открыт SHORT" : t?.cooldownRemainingBars ? "Пауза после выхода" :
-                            signal==="SKIPPED" || t?.pendingSignal ? "Сигнал без входа" :
-                            signal==="OPENED" ? "Позиция закрыта" : "Ожидание";
-                          return <span key={symbol} className="flex justify-between py-0.5"><span>{symbol.replace("USDT","")}</span><span>{label}</span></span>;
-                        })}
-                      </span>}
+                      {shortOnly && (
+                        <span className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#8E95A2] mt-2 pt-2 border-t border-[#24272E]">
+                          <span>Открытых SHORT: {m.positions.length}</span>
+                          <span>В ожидании: {Math.max(0, symbols.length - m.positions.length)}</span>
+                        </span>
+                      )}
                       <span className="text-[11px] font-mono text-[#939BAC] block mt-3">
                         Снимок · {date(a?.lastUpdated)}
                       </span>
@@ -492,6 +487,36 @@ export function Cross20View({
             <h2 className="text-[13px] font-semibold text-[#F3F4F6]">
               {bots[selected]} · Открытые позиции ({current.positions.length})
             </h2>
+            {shortOnly && feeds[selected]?.account && (
+              <div className="rounded-md border border-[#24272E] bg-[#0C0D0F] p-3 space-y-2">
+                <div className="text-[11px] font-medium text-[#8E95A2]">Статус монет ({bots[selected]} · SHORT)</div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-1.5 text-xs">
+                  {symbols.map((symbol) => {
+                    const accSel = feeds[selected]!.account!;
+                    const t = (accSel as BreakoutAccount).telemetries?.[symbol];
+                    const sig = (accSel as ShadowAccount).signals?.[symbol];
+                    const open = current.positions.some((p) => p.symbol === symbol);
+                    const label = open
+                      ? "Открыт SHORT"
+                      : t?.cooldownRemainingBars
+                        ? "Пауза"
+                        : sig === "SKIPPED" || t?.pendingSignal
+                          ? "Без входа"
+                          : sig === "OPENED"
+                            ? "Закрыта"
+                            : "Ожидание";
+                    return (
+                      <div key={symbol} className="flex items-center justify-between gap-2 py-0.5 border-b border-[#24272E]/40">
+                        <span className="font-mono text-[#CBD5E1]">{symbol.replace("USDT", "")}</span>
+                        <span className={`text-[11px] ${open ? "text-[#F43F5E] font-medium" : "text-[#8E95A2]"}`}>
+                          {label}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             {!current.positions.length && (
               <p className="text-xs text-[#8E95A2]">Открытых позиций нет.</p>
             )}

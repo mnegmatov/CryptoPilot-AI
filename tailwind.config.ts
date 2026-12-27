@@ -21,6 +21,7 @@ const config: Config = {
           hover: "#1F232A",
           subtle: "#323640",
           muted: "#8E95A2",
+          mutedStrong: "#7C8494",
           text: "#F3F4F6",
           accent: "#F59E0B",
           accentHover: "#FBBF24",

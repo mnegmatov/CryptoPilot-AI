@@ -167,44 +167,82 @@ export function ExternalRadarPanel({
         </div>
       </div>
 
-      {/* Derivatives table */}
-      <div className="rounded-lg border border-[#24272E] bg-[#131518] overflow-x-auto">
-        <div className="px-4 py-2.5 border-b border-[#24272E] flex items-center justify-between">
+      {/* Derivatives: Mobile cards + Desktop table */}
+      <div className="rounded-lg border border-[#24272E] bg-[#131518] overflow-hidden">
+        <div className="px-4 py-2.5 border-b border-[#24272E] flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-[12px] font-semibold">Деривативы Binance Futures (4H)</h3>
           <span className="text-[10px] text-[#8E95A2]">Публичные данные без API-ключа</span>
         </div>
         {derivList.length === 0 ? (
           <div className="p-4 text-xs text-[#8E95A2]">Данные деривативов временно недоступны.</div>
         ) : (
-          <table className="w-full text-xs text-left min-w-[620px]">
-            <thead className="border-b border-[#24272E] text-[11px] text-[#8E95A2]">
-              <tr>
-                <th className="p-3">Актив</th>
-                <th className="p-3">Open Interest</th>
-                <th className="p-3">Изм. OI (4H)</th>
-                <th className="p-3">Top L/S Ratio</th>
-                <th className="p-3">Taker Buy/Sell</th>
-                <th className="p-3">Сигнал толпы</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#24272E]/70">
+          <>
+            <div className="md:hidden divide-y divide-[#24272E]/70">
               {derivList.map((d) => {
                 const crowd = CROWD_META[d.crowdingSignal] ?? CROWD_META.UNAVAILABLE;
                 return (
-                  <tr key={d.symbol} className="hover:bg-[#1A1D22]/40">
-                    <td className="p-3 font-semibold">{d.symbol.replace("USDT", "")}</td>
-                    <td className="p-3 font-mono tabular-nums">{fmtOiUsd(d.openInterestUsd)}</td>
-                    <td className={`p-3 font-mono tabular-nums ${d.oiChange4hPct === null ? "text-[#8E95A2]" : d.oiChange4hPct >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"}`}>
-                      {d.oiChange4hPct === null ? "—" : `${d.oiChange4hPct >= 0 ? "+" : ""}${d.oiChange4hPct.toFixed(2)}%`}
-                    </td>
-                    <td className="p-3 font-mono tabular-nums">{d.topLongShortRatio !== null ? d.topLongShortRatio.toFixed(2) : "—"}</td>
-                    <td className="p-3 font-mono tabular-nums">{d.takerBuySellRatio !== null ? d.takerBuySellRatio.toFixed(2) : "—"}</td>
-                    <td className={`p-3 font-medium ${crowd.cls}`}>{crowd.label}</td>
-                  </tr>
+                  <div key={d.symbol} className="p-3.5 space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#F3F4F6] text-sm">{d.symbol.replace("USDT", "")}</span>
+                      <span className={`text-[11px] font-medium ${crowd.cls}`}>{crowd.label}</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-[11px]">
+                      <div>
+                        <span className="text-[#8E95A2] block">Open Interest</span>
+                        <span className="font-mono tabular-nums text-[#F3F4F6]">{fmtOiUsd(d.openInterestUsd)}</span>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-[#8E95A2] block">Изм. OI (4H)</span>
+                        <span className={`font-mono tabular-nums ${d.oiChange4hPct === null ? "text-[#8E95A2]" : d.oiChange4hPct >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"}`}>
+                          {d.oiChange4hPct === null ? "—" : `${d.oiChange4hPct >= 0 ? "+" : ""}${d.oiChange4hPct.toFixed(2)}%`}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[#8E95A2] block">Top L/S Ratio</span>
+                        <span className="font-mono tabular-nums text-[#F3F4F6]">{d.topLongShortRatio !== null ? d.topLongShortRatio.toFixed(2) : "—"}</span>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-[#8E95A2] block">Taker Buy/Sell</span>
+                        <span className="font-mono tabular-nums text-[#F3F4F6]">{d.takerBuySellRatio !== null ? d.takerBuySellRatio.toFixed(2) : "—"}</span>
+                      </div>
+                    </div>
+                  </div>
                 );
               })}
-            </tbody>
-          </table>
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-xs text-left min-w-[620px]">
+                <thead className="border-b border-[#24272E] text-[11px] text-[#8E95A2]">
+                  <tr>
+                    <th className="p-3">Актив</th>
+                    <th className="p-3">Open Interest</th>
+                    <th className="p-3">Изм. OI (4H)</th>
+                    <th className="p-3">Top L/S Ratio</th>
+                    <th className="p-3">Taker Buy/Sell</th>
+                    <th className="p-3">Сигнал толпы</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#24272E]/70">
+                  {derivList.map((d) => {
+                    const crowd = CROWD_META[d.crowdingSignal] ?? CROWD_META.UNAVAILABLE;
+                    return (
+                      <tr key={d.symbol} className="hover:bg-[#1A1D22]/40">
+                        <td className="p-3 font-semibold">{d.symbol.replace("USDT", "")}</td>
+                        <td className="p-3 font-mono tabular-nums">{fmtOiUsd(d.openInterestUsd)}</td>
+                        <td className={`p-3 font-mono tabular-nums ${d.oiChange4hPct === null ? "text-[#8E95A2]" : d.oiChange4hPct >= 0 ? "text-[#10B981]" : "text-[#F43F5E]"}`}>
+                          {d.oiChange4hPct === null ? "—" : `${d.oiChange4hPct >= 0 ? "+" : ""}${d.oiChange4hPct.toFixed(2)}%`}
+                        </td>
+                        <td className="p-3 font-mono tabular-nums">{d.topLongShortRatio !== null ? d.topLongShortRatio.toFixed(2) : "—"}</td>
+                        <td className="p-3 font-mono tabular-nums">{d.takerBuySellRatio !== null ? d.takerBuySellRatio.toFixed(2) : "—"}</td>
+                        <td className={`p-3 font-medium ${crowd.cls}`}>{crowd.label}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 
