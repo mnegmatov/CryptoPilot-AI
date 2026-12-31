@@ -10,6 +10,18 @@ const INITIAL_BALANCE = 10000;
 const TAKER_FEE_RATE = 0.0005; // 0.05%
 const SLIPPAGE_RATE = 0.0005; // 0.05%
 
+function canActivateStructuralSwing(pos: PaperPosition, slice: Array<{ low: number; high: number }>): boolean {
+  const initStop = pos.initialStopLoss ?? pos.stopLoss;
+  const initRisk = Math.abs(pos.entryPrice - initStop);
+  if (initRisk <= 0) return true;
+  if (pos.type === "LONG") {
+    const peak = Math.max(pos.highestHigh ?? pos.entryPrice, ...slice.map((c) => c.high));
+    return peak - pos.entryPrice >= 0.5 * initRisk;
+  }
+  const trough = Math.min(pos.lowestLow ?? pos.entryPrice, ...slice.map((c) => c.low));
+  return pos.entryPrice - trough >= 0.5 * initRisk;
+}
+
 export class PaperTradingWallet {
   private account: PaperAccount;
   private readonly persist: boolean;
@@ -303,19 +315,21 @@ export class PaperTradingWallet {
         if (pos.recentCandles && pos.recentCandles.length > 0) {
           const barsToUse = pos.swingTrailingBars ?? 5;
           const slice = pos.recentCandles.slice(-barsToUse);
-          if (pos.type === "LONG") {
-            const swingLow = Math.min(...slice.map((c) => c.low));
-            const effectiveStop = Math.max(pos.stopLoss, pos.trailingStopPrice ?? 0, pos.initialStopLoss ?? 0);
-            if (swingLow > effectiveStop) {
-              pos.stopLoss = roundPrice(swingLow);
-              pos.trailingStopPrice = pos.stopLoss;
-            }
-          } else {
-            const swingHigh = Math.max(...slice.map((c) => c.high));
-            const effectiveStop = Math.min(pos.stopLoss, pos.trailingStopPrice ?? Infinity, pos.initialStopLoss ?? Infinity);
-            if (swingHigh < effectiveStop) {
-              pos.stopLoss = roundPrice(swingHigh);
-              pos.trailingStopPrice = pos.stopLoss;
+          if (canActivateStructuralSwing(pos, slice)) {
+            if (pos.type === "LONG") {
+              const swingLow = Math.min(...slice.map((c) => c.low));
+              const effectiveStop = Math.max(pos.stopLoss, pos.trailingStopPrice ?? 0, pos.initialStopLoss ?? 0);
+              if (swingLow > effectiveStop) {
+                pos.stopLoss = roundPrice(swingLow);
+                pos.trailingStopPrice = pos.stopLoss;
+              }
+            } else {
+              const swingHigh = Math.max(...slice.map((c) => c.high));
+              const effectiveStop = Math.min(pos.stopLoss, pos.trailingStopPrice ?? Infinity, pos.initialStopLoss ?? Infinity);
+              if (swingHigh < effectiveStop) {
+                pos.stopLoss = roundPrice(swingHigh);
+                pos.trailingStopPrice = pos.stopLoss;
+              }
             }
           }
         }
@@ -436,7 +450,7 @@ export class PaperTradingWallet {
       const barsToUse = pos.swingTrailingBars ?? 5;
       const slice = closedCandles.slice(-barsToUse);
 
-      if (slice.length > 0) {
+      if (slice.length > 0 && canActivateStructuralSwing(pos, slice)) {
         if (pos.type === "LONG") {
           const swingLow = Math.min(...slice.map((c) => c.low));
           const effectiveStop = Math.max(pos.stopLoss, pos.trailingStopPrice ?? 0, pos.initialStopLoss ?? 0);

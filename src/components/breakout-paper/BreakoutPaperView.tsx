@@ -100,7 +100,7 @@ export const BreakoutPaperView: React.FC = () => {
         toast.error(data.error || "Ошибка выполнения цикла");
       }
     } catch (err: any) {
-      toast.error(err.message || "Ошибка подключения к Breakout API");
+      toast.error(err.message || "Ошибка подключения к Afterburner API");
     } finally {
       setTriggeringCycle(false);
     }
@@ -137,7 +137,7 @@ export const BreakoutPaperView: React.FC = () => {
     return () => clearInterval(interval);
   }, []);
 
-  if (!account) return <div role="status" className="p-5 text-sm text-[#CBD5E1]">{loading ? "Загрузка счёта…" : "Нет связи со счётом Breakout. Повторяем запрос…"}</div>;
+  if (!account) return <div role="status" className="p-5 text-sm text-[#CBD5E1]">{loading ? "Загрузка счёта…" : "Нет связи со счётом Afterburner. Повторяем запрос…"}</div>;
   const netOpen = account.unrealizedPnl - account.positions.reduce((sum,p)=>sum+p.feesPaid,0);
   const totalReturnDollar = account ? account.equity - account.initialBalance : 0;
   const totalReturnPercent = account ? (totalReturnDollar / account.initialBalance) * 100 : 0;
@@ -182,7 +182,7 @@ export const BreakoutPaperView: React.FC = () => {
         <div className="min-w-0 space-y-1">
           <div className="flex items-center gap-2.5 flex-wrap">
             <h1 className="text-lg font-semibold text-[#F3F4F6] tracking-tight">
-              Пробой V2 (4H)
+              Afterburner (4H)
             </h1>
             {!loading && (
               <span className="inline-flex items-center gap-1.5 text-[11px] text-[#8E95A2]">

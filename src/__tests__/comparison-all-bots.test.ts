@@ -94,13 +94,13 @@ describe("GET /api/comparison (all 7 bots)", () => {
 
     const names = body.bots.map((b: any) => b.name);
     expect(names).toEqual([
-      "Cross20 LONG",
-      "Model D LONG",
-      "Breakout LONG",
-      "Cross20 SHORT",
-      "Model D SHORT",
-      "Breakout SHORT",
-      "AI Pilot",
+      "Vector LONG",
+      "Cruise LONG",
+      "Afterburner LONG",
+      "Vector SHORT",
+      "Cruise SHORT",
+      "Afterburner SHORT",
+      "Autopilot",
     ]);
 
     const cross = body.bots.find((b: any) => b.id === "cross20-long");
@@ -172,6 +172,31 @@ describe("GET /api/comparison (all 7 bots)", () => {
     }
     expect(md.equityCurve[md.equityCurve.length - 1].eq).toBe(10050);
     expect(br.equityCurve[br.equityCurve.length - 1].eq).toBe(9950);
+    vi.useRealTimers();
+  });
+
+  it("computes non-zero maxDrawdownPct from equityCurve when account omits maxDrawdownPct", async () => {
+    mockModelD = {
+      initialBalance: 10000,
+      equity: 9816.94,
+      realizedPnl: -157.37,
+      unrealizedPnl: -25.69,
+      positions: [],
+      tradeHistory: [
+        { id: "m_win", realizedPnl: 100, openedAt: nowRef.value - 5 * 86_400_000, closedAt: nowRef.value - 4 * 86_400_000 },
+        { id: "m_loss", realizedPnl: -257.37, openedAt: nowRef.value - 3 * 86_400_000, closedAt: nowRef.value - 2 * 86_400_000 },
+      ],
+      archive: [],
+      lastUpdated: nowRef.value,
+    };
+
+    const res = await GET();
+    const body = await res.json();
+    const md = body.bots.find((b: any) => b.id === "model-d-long");
+
+    // Peak 10100 -> trough 9816.94 => ~2.80% drawdown
+    expect(md.maxDrawdownPct).toBeGreaterThan(2.7);
+    expect(md.maxDrawdownPct).toBeLessThan(2.9);
     vi.useRealTimers();
   });
 });

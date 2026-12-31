@@ -103,13 +103,13 @@ export function AiPilotCharts({
             <span className="text-[10px] font-mono text-[#10B981]">USDT</span>
           </div>
           <InteractiveLineChart
-            series={[{ id: "ai-eq", name: "AI Pilot", color: "#10B981", points: liveEqPoints }]}
+            series={[{ id: "ai-eq", name: "Autopilot", color: "#10B981", points: liveEqPoints }]}
             height={190}
             baseline={10000}
             baselineLabel="$10 000"
             formatValue={fmtUsdShort}
             showArea
-            ariaLabel="Кривая капитала AI Pilot"
+            ariaLabel="Кривая капитала Autopilot"
             emptyText="Недостаточно данных для кривой капитала"
           />
         </div>
@@ -125,7 +125,7 @@ export function AiPilotCharts({
             baseline={0}
             formatValue={(v) => `${v.toFixed(2)}%`}
             showArea
-            ariaLabel="Просадка AI Pilot"
+            ariaLabel="Просадка Autopilot"
             emptyText="Недостаточно данных для графика просадки"
           />
         </div>
@@ -135,25 +135,25 @@ export function AiPilotCharts({
       <div className="rounded-lg border border-[#24272E] bg-[#131518] p-4 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-[13px] font-semibold text-[#F3F4F6]">
-            AI Pilot против базового алгоритма{" "}
+            Autopilot против базового алгоритма{" "}
             <span className="text-[#8E95A2] font-normal">(OOS 2024-07 → 2026-09)</span>
           </h3>
           <div className="flex items-center gap-3 text-[11px] font-mono">
-            <span className="text-[#F59E0B]">— AI Pilot</span>
-            <span className="text-[#8E95A2]">-- Model D без AI</span>
+            <span className="text-[#F59E0B]">— Autopilot</span>
+            <span className="text-[#8E95A2]">-- Cruise без AI</span>
           </div>
         </div>
         <InteractiveLineChart
           series={[
             {
               id: "ai-oos",
-              name: "AI Pilot",
+              name: "Autopilot",
               color: "#F59E0B",
               points: aiCurve.map((p) => ({ t: p.t, v: p.eq })),
             },
             {
               id: "base-oos",
-              name: "Model D",
+              name: "Cruise",
               color: "#8E95A2",
               dashed: true,
               strokeWidth: 1.6,
@@ -162,7 +162,7 @@ export function AiPilotCharts({
           ]}
           height={210}
           formatValue={fmtUsdShort}
-          ariaLabel="Сравнение AI Pilot и базовой модели на OOS"
+          ariaLabel="Сравнение Autopilot и базовой модели на OOS"
           emptyText="Историческая кривая OOS недоступна"
         />
         <p className="text-[11px] text-[#8E95A2]">

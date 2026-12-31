@@ -42,10 +42,10 @@ async function handleBreakoutCron(request: NextRequest) {
     try {
       const alertText = formatBotCycleAlert({
         opened: report.openedPositionsThisCycle.map(
-          (p) => `Breakout ${p.direction} ${p.asset} @ ${p.entryPrice}`
+          (p) => `Afterburner ${p.direction} ${p.asset} @ ${p.entryPrice}`
         ),
         closed: report.closedTradesThisCycle.map(
-          (t) => `Breakout ${t.direction} ${t.asset} (${t.exitReason}) PnL ${t.netPnl >= 0 ? "+" : ""}$${t.netPnl.toFixed(2)}`
+          (t) => `Afterburner ${t.direction} ${t.asset} (${t.exitReason}) PnL ${t.netPnl >= 0 ? "+" : ""}$${t.netPnl.toFixed(2)}`
         ),
       });
       if (alertText) {

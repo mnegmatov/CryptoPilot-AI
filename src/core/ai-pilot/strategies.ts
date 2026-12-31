@@ -49,7 +49,7 @@ export function generateCandidates(ctx: ComputedBarContext): StrategyCandidate[]
       stopDist: Math.min(2.5 * atr, c * 0.06),
       exitMode: "swing5",
       atrMult: 2.5,
-      reasonRu: `Model D: восходящий 4H-тренд, откат к EMA20 (${fmtAdaptivePrice(e20)}) и закрытие выше неё`,
+      reasonRu: `Cruise: восходящий 4H-тренд, откат к EMA20 (${fmtAdaptivePrice(e20)}) и закрытие выше неё`,
     });
   } else if (c < e200 && e20 < e50 && h >= e20 && c < e20) {
     cands.push({
@@ -58,7 +58,7 @@ export function generateCandidates(ctx: ComputedBarContext): StrategyCandidate[]
       stopDist: Math.min(2.5 * atr, c * 0.06),
       exitMode: "swing5",
       atrMult: 2.5,
-      reasonRu: `Model D: нисходящий 4H-тренд, откат вверх к EMA20 (${fmtAdaptivePrice(e20)}) и закрытие ниже неё`,
+      reasonRu: `Cruise: нисходящий 4H-тренд, откат вверх к EMA20 (${fmtAdaptivePrice(e20)}) и закрытие ниже неё`,
     });
   }
 
@@ -70,7 +70,7 @@ export function generateCandidates(ctx: ComputedBarContext): StrategyCandidate[]
       stopDist: Math.min(2.5 * atr, c * 0.06),
       exitMode: "swing20",
       atrMult: 2.5,
-      reasonRu: `Cross20: пересечение EMA20 (${fmtAdaptivePrice(e20)}) выше EMA50 (${fmtAdaptivePrice(e50)})`,
+      reasonRu: `Vector: пересечение EMA20 (${fmtAdaptivePrice(e20)}) выше EMA50 (${fmtAdaptivePrice(e50)})`,
     });
   } else if (pe20 >= pe50 && e20 < e50) {
     cands.push({
@@ -79,7 +79,7 @@ export function generateCandidates(ctx: ComputedBarContext): StrategyCandidate[]
       stopDist: Math.min(2.5 * atr, c * 0.06),
       exitMode: "swing20",
       atrMult: 2.5,
-      reasonRu: `Cross20: пересечение EMA20 (${fmtAdaptivePrice(e20)}) ниже EMA50 (${fmtAdaptivePrice(e50)})`,
+      reasonRu: `Vector: пересечение EMA20 (${fmtAdaptivePrice(e20)}) ниже EMA50 (${fmtAdaptivePrice(e50)})`,
     });
   }
 
@@ -92,7 +92,7 @@ export function generateCandidates(ctx: ComputedBarContext): StrategyCandidate[]
         stopDist: 2.0 * atr,
         exitMode: "channel10",
         atrMult: 2.0,
-        reasonRu: `Breakout V2: пробой 20-свечного максимума ${fmtAdaptivePrice(hh20Prev)} при объёме ${volRatioInc.toFixed(2)}×`,
+        reasonRu: `Afterburner: пробой 20-свечного максимума ${fmtAdaptivePrice(hh20Prev)} при объёме ${volRatioInc.toFixed(2)}×`,
       });
     } else if (l < ll20Prev && c < ll20Prev) {
       cands.push({
@@ -101,7 +101,7 @@ export function generateCandidates(ctx: ComputedBarContext): StrategyCandidate[]
         stopDist: 2.0 * atr,
         exitMode: "channel10",
         atrMult: 2.0,
-        reasonRu: `Breakout V2: пробой 20-свечного минимума ${fmtAdaptivePrice(ll20Prev)} при объёме ${volRatioInc.toFixed(2)}×`,
+        reasonRu: `Afterburner: пробой 20-свечного минимума ${fmtAdaptivePrice(ll20Prev)} при объёме ${volRatioInc.toFixed(2)}×`,
       });
     }
   }
@@ -115,7 +115,7 @@ export function generateCandidates(ctx: ComputedBarContext): StrategyCandidate[]
         stopDist: 2.0 * atr,
         exitMode: "atr_trail",
         atrMult: 2.8,
-        reasonRu: `Vol Compression Breakout: выход из сжатия BB (${(prevBbWidthPctRank * 100).toFixed(0)}%-й перцентиль) вверх выше ${fmtAdaptivePrice(bbUpper)} при объёме ${volRatioPrev.toFixed(2)}×`,
+        reasonRu: `Slingshot: выход из сжатия BB (${(prevBbWidthPctRank * 100).toFixed(0)}%-й перцентиль) вверх выше ${fmtAdaptivePrice(bbUpper)} при объёме ${volRatioPrev.toFixed(2)}×`,
       });
     } else if (c < bbLower) {
       cands.push({
@@ -124,7 +124,7 @@ export function generateCandidates(ctx: ComputedBarContext): StrategyCandidate[]
         stopDist: 2.0 * atr,
         exitMode: "atr_trail",
         atrMult: 2.8,
-        reasonRu: `Vol Compression Breakout: выход из сжатия BB (${(prevBbWidthPctRank * 100).toFixed(0)}%-й перцентиль) вниз ниже ${fmtAdaptivePrice(bbLower)} при объёме ${volRatioPrev.toFixed(2)}×`,
+        reasonRu: `Slingshot: выход из сжатия BB (${(prevBbWidthPctRank * 100).toFixed(0)}%-й перцентиль) вниз ниже ${fmtAdaptivePrice(bbLower)} при объёме ${volRatioPrev.toFixed(2)}×`,
       });
     }
   }
@@ -151,7 +151,7 @@ export function describeWaitCondition(ctx: ComputedBarContext): {
   if (c > ema200 && ema20 > ema50) {
     const dist = Math.abs((c - ema20) / c) * 100;
     return {
-      strategy: "Model D",
+      strategy: "Cruise",
       nextConditionRu:
         c > ema20
           ? `Ожидание отката к 4H EMA20 (${fmtAdaptivePrice(ema20)}) и закрытия выше неё`
@@ -162,7 +162,7 @@ export function describeWaitCondition(ctx: ComputedBarContext): {
   if (c < ema200 && ema20 < ema50) {
     const dist = Math.abs((ema20 - c) / c) * 100;
     return {
-      strategy: "Model D SHORT",
+      strategy: "Cruise SHORT",
       nextConditionRu:
         c < ema20
           ? `Ожидание отката вверх к 4H EMA20 (${fmtAdaptivePrice(ema20)}) и закрытия ниже неё`
@@ -173,7 +173,7 @@ export function describeWaitCondition(ctx: ComputedBarContext): {
   const distHigh = Math.abs((hh20Prev - c) / c) * 100;
   const distLow = Math.abs((c - ll20Prev) / c) * 100;
   return {
-    strategy: "Breakout V2",
+    strategy: "Afterburner",
     nextConditionRu: `Боковик: ждём пробоя ${fmtAdaptivePrice(hh20Prev)} (вверх) или ${fmtAdaptivePrice(ll20Prev)} (вниз) с объёмом ≥1,2×`,
     distancePct: Number(Math.min(distHigh, distLow).toFixed(2)),
   };

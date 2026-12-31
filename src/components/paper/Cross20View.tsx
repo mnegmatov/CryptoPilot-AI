@@ -11,7 +11,7 @@ import type { WatchlistAsset } from "@/core/data/market-feed";
 import { compareAccount } from "@/core/paper/comparison";
 import { BOT_UNIVERSE } from "@/core/paper/universe";
 
-const bots = ["Cross20", "Model D", "Breakout"] as const;
+const bots = ["Vector", "Cruise", "Afterburner"] as const;
 const paths = ["/api/paper/cross20", "/api/paper", "/api/breakout"];
 const symbols: readonly string[] = BOT_UNIVERSE;
 
@@ -223,7 +223,7 @@ export function Cross20View({
           <div className="space-y-1">
             <div className="flex items-center gap-2.5 flex-wrap">
               <h1 className="text-lg font-semibold tracking-tight text-[#F3F4F6]">
-                {shortOnly ? "На падение" : "Cross20"} · Сравнение 3 ботов
+                {shortOnly ? "На падение" : "Vector"} · Сравнение 3 ботов
               </h1>
               <span className="text-[11px] font-mono text-[#F59E0B] bg-[#F59E0B]/10 border border-[#F59E0B]/30 px-2 py-0.5 rounded">
                 4H · {shortOnly ? "SHORT" : "LONG"}
@@ -264,7 +264,7 @@ export function Cross20View({
         <section className="rounded-lg border border-[#24272E] bg-[#131518] p-4">
           <div className="flex flex-wrap gap-2 justify-between items-center">
             <h2 className="text-[13px] font-semibold text-[#F3F4F6]">
-              Сигналы Cross20
+              Сигналы Vector
             </h2>
             <span className="text-xs text-[#8E95A2]">
               Последний цикл ·{" "}

@@ -64,11 +64,11 @@ export const PaperTradingView: React.FC = () => {
         setModelDData(data);
         setModelDError(null);
       } else {
-        setModelDError(data.error || "Не удалось получить сигнал Model D");
+        setModelDError(data.error || "Не удалось получить сигнал Cruise");
       }
     } catch (err: any) {
       if (id !== requestId.current) return;
-      setModelDError(err?.message || "Ошибка подключения к сервису Model D");
+      setModelDError(err?.message || "Ошибка подключения к сервису Cruise");
     }
   }, []);
 
@@ -82,8 +82,8 @@ export const PaperTradingView: React.FC = () => {
       });
       const data = await res.json();
       if (!data.success) {
-        setModelDError(data.error || "Не удалось выполнить цикл Model D");
-        toast.error(data.error || "Не удалось выполнить цикл Model D");
+        setModelDError(data.error || "Не удалось выполнить цикл Cruise");
+        toast.error(data.error || "Не удалось выполнить цикл Cruise");
         return;
       }
 
@@ -92,23 +92,23 @@ export const PaperTradingView: React.FC = () => {
 
       if (data.autoExecution?.openedPosition) {
         toast.success(
-          `Model D: открыт ${data.autoExecution.openedPosition.type} по $${data.autoExecution.openedPosition.entryPrice.toLocaleString()} (риск до 0.5%)`
+          `Cruise: открыт ${data.autoExecution.openedPosition.type} по $${data.autoExecution.openedPosition.entryPrice.toLocaleString()} (риск до 0.5%)`
         );
       }
       if (data.autoExecution?.closedPositions?.length > 0) {
         data.autoExecution.closedPositions.forEach((cp: any) => {
           toast.info(
-            `Model D: выход ${cp.closeReason} по $${(cp.exitPrice ?? cp.currentPrice).toLocaleString()} (PnL: ${cp.realizedPnl >= 0 ? "+" : ""}$${cp.realizedPnl})`
+            `Cruise: выход ${cp.closeReason} по $${(cp.exitPrice ?? cp.currentPrice).toLocaleString()} (PnL: ${cp.realizedPnl >= 0 ? "+" : ""}$${cp.realizedPnl})`
           );
         });
       }
       if (!data.autoExecution?.openedPosition && !data.autoExecution?.closedPositions?.length) {
-        toast.info("Цикл Model D выполнен: новых входов или выходов нет.");
+        toast.info("Цикл Cruise выполнен: новых входов или выходов нет.");
       }
       fetchAccount();
     } catch (err: any) {
-      setModelDError(err?.message || "Ошибка выполнения цикла Model D");
-      toast.error(err?.message || "Ошибка выполнения цикла Model D");
+      setModelDError(err?.message || "Ошибка выполнения цикла Cruise");
+      toast.error(err?.message || "Ошибка выполнения цикла Cruise");
     } finally {
       setExecutingModelD(false);
     }
@@ -166,7 +166,7 @@ export const PaperTradingView: React.FC = () => {
       const data = await res.json();
       if (data.success) {
         setAccount(data.account);
-        toast.success(`Демо-сделка Model D (${modelDData.signal.stance}) открыта (риск 0.5%).`);
+        toast.success(`Демо-сделка Cruise (${modelDData.signal.stance}) открыта (риск 0.5%).`);
       } else {
         toast.error(data.error || "Не удалось открыть демо-позицию");
       }
@@ -208,7 +208,7 @@ export const PaperTradingView: React.FC = () => {
     );
   }
 
-  if (!account) return <div role="alert" className="p-5 text-sm text-[#F59E0B]">Нет связи со счётом Model D. Повторяем запрос…</div>;
+  if (!account) return <div role="alert" className="p-5 text-sm text-[#F59E0B]">Нет связи со счётом Cruise. Повторяем запрос…</div>;
   const equity = account.equity;
   const balance = account.balance - account.positions.reduce((sum,p)=>sum+(p.marginUsed ?? p.notionalValue),0);
   const unrealized = account.unrealizedPnl - account.positions.reduce((sum,p)=>sum+(p.openFee??0),0);
@@ -234,7 +234,7 @@ export const PaperTradingView: React.FC = () => {
         <div className="space-y-1">
           <div className="flex items-center gap-2.5 flex-wrap">
             <h1 className="text-lg font-semibold text-[#F3F4F6] tracking-tight">
-              Model D · Тренд (4H)
+              Cruise · Тренд (4H)
             </h1>
             <span className="inline-flex items-center gap-1.5 text-[11px] text-[#8E95A2]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
@@ -632,7 +632,7 @@ export const PaperTradingView: React.FC = () => {
                       <tr key={pos.id} className="hover:bg-[#1A1D22]/60 transition-colors">
                         <td className="p-3 font-sans font-semibold">{pos.asset}<span className="block text-[11px] font-normal text-[#AEB6C3]">Вход · {tradeDate(pos.openedAt)}</span></td>
                         <td className="p-3 font-sans text-[#8E95A2]">
-                          {isModelD ? "Model D" : "Терминал"}
+                          {isModelD ? "Cruise" : "Терминал"}
                         </td>
                         <td className="p-3">
                           <span
@@ -775,7 +775,7 @@ export const PaperTradingView: React.FC = () => {
 
       <ConfirmDialog
         open={confirmResetOpen}
-        title="Сбросить цикл Model D?"
+        title="Сбросить цикл Cruise?"
         description="Виртуальный портфель вернётся к $10 000. Текущие сделки сохранятся в архив, а открытые позиции будут прерваны."
         confirmLabel="Сбросить цикл"
         variant="danger"

@@ -243,13 +243,17 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
     : loadModels(account.activeModelVersion);
 
   const modelAvailable = Boolean(models.active && validateArtifact(models.active));
-  if (models.champion) {
-    account.challengerSummary.championVersion = models.champion.version;
-    account.challengerSummary.championExperimental = models.champion.experimental;
+  if (models.active) {
+    account.challengerSummary.championVersion = models.active.version;
+    account.challengerSummary.championExperimental = models.active.experimental;
   }
-  if (models.challenger) {
-    account.challengerSummary.challengerVersion = models.challenger.version;
-    account.challengerSummary.challengerExperimental = models.challenger.experimental;
+  if (models.shadow) {
+    if (account.challengerSummary.challengerVersion !== models.shadow.version) {
+      account.challengerSummary.challengerVersion = models.shadow.version;
+      account.challengerSummary.shadowObservations = 0;
+      account.challengerSummary.agreementRatePct = null;
+    }
+    account.challengerSummary.challengerExperimental = models.shadow.experimental;
   }
 
   // Estimate missed cycles from heartbeat gap
@@ -333,34 +337,43 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
 
     // Ratchet trailing stop strictly on completed bars
     if (ctx && closedBars.length >= 20) {
+      const latestClosedBarTs = closedBars[closedBars.length - 1]?.timestamp ?? 0;
       if (pos.exitMode === "swing5") {
-        const slice = closedBars.slice(-5);
-        if (pos.direction === "LONG") {
-          const sw = Math.min(...slice.map((b) => b.low));
-          if (sw > pos.stopPrice) {
-            pos.stopPrice = sw;
-            pos.trailingStopPrice = sw;
-          }
-        } else {
-          const sw = Math.max(...slice.map((b) => b.high));
-          if (sw < pos.stopPrice) {
-            pos.stopPrice = sw;
-            pos.trailingStopPrice = sw;
+        const initRisk = Math.abs(pos.entryPrice - pos.initialStopPrice);
+        const favorableMove = pos.direction === "LONG"
+          ? pos.highestSinceEntry - pos.entryPrice
+          : pos.entryPrice - pos.lowestSinceEntry;
+        if (latestClosedBarTs >= pos.entryBarTimestamp && (initRisk <= 0 || favorableMove >= 0.5 * initRisk)) {
+          const slice = closedBars.slice(-5);
+          if (pos.direction === "LONG") {
+            const sw = Math.min(...slice.map((b) => b.low));
+            if (sw > pos.stopPrice) {
+              pos.stopPrice = sw;
+              pos.trailingStopPrice = sw;
+            }
+          } else {
+            const sw = Math.max(...slice.map((b) => b.high));
+            if (sw < pos.stopPrice) {
+              pos.stopPrice = sw;
+              pos.trailingStopPrice = sw;
+            }
           }
         }
       } else if (pos.exitMode === "swing20") {
-        const slice = closedBars.slice(-20);
-        if (pos.direction === "LONG") {
-          const sw = Math.min(...slice.map((b) => b.low));
-          if (sw > pos.stopPrice) {
-            pos.stopPrice = sw;
-            pos.trailingStopPrice = sw;
-          }
-        } else {
-          const sw = Math.max(...slice.map((b) => b.high));
-          if (sw < pos.stopPrice) {
-            pos.stopPrice = sw;
-            pos.trailingStopPrice = sw;
+        if (latestClosedBarTs >= pos.entryBarTimestamp) {
+          const slice = closedBars.slice(-20);
+          if (pos.direction === "LONG") {
+            const sw = Math.min(...slice.map((b) => b.low));
+            if (sw > pos.stopPrice) {
+              pos.stopPrice = sw;
+              pos.trailingStopPrice = sw;
+            }
+          } else {
+            const sw = Math.max(...slice.map((b) => b.high));
+            if (sw < pos.stopPrice) {
+              pos.stopPrice = sw;
+              pos.trailingStopPrice = sw;
+            }
           }
         }
       } else if (pos.exitMode === "atr_trail") {

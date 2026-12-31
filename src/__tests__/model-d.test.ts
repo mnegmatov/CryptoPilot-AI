@@ -324,6 +324,59 @@ describe("Model D — 4H Dynamic Trend-Following Paper Trading Engine", () => {
       wallet.updateStructuralTrailingStop("ETHUSDT", higherBars);
       expect(pos.stopLoss).toBe(2900); // Preserved! Never moves up.
     });
+
+    it("does not choke a fresh SHORT entry with STRUCTURAL_SWING before +0.5R favorable move", () => {
+      const signal = {
+        id: "sig_test_short_guard",
+        asset: "LTCUSDT",
+        timestamp: Date.now(),
+        stance: "SHORT" as const,
+        type: "SHORT" as const,
+        currentPrice: 40.18,
+        entryRange: { min: 40.1, max: 40.25, ideal: 40.18 },
+        stopLoss: 42.11, // initRisk ~= 1.93 -> 0.5R ~= 0.965 (needs low <= ~39.21)
+        stopLossPercentage: 4.8,
+        takeProfitTargets: [],
+        riskRewardRatio: 3.0,
+        confidenceScore: 85,
+        recommendedRiskPercent: 1.0,
+        invalidationConditions: [],
+        technicalSummary: {} as any,
+        marketStructure: {} as any,
+        marketContext: {} as any,
+        strategyVersion: "MODEL_D" as const,
+      };
+
+      const pos = wallet.openPositionFromSignal(signal, 1.0, "MARKET", {
+        trailingStopType: "STRUCTURAL_SWING",
+        swingTrailingBars: 5,
+      });
+
+      const initialStop = pos.stopLoss;
+      expect(initialStop).toBe(42.11);
+
+      // Sub-0.5R move: lowest low is 39.8 (only ~0.38 move, < 0.965) -> must NOT tighten stop to 40.26
+      wallet.updateStructuralTrailingStop("LTCUSDT", [
+        { low: 39.9, high: 40.26 },
+        { low: 39.85, high: 40.24 },
+        { low: 39.8, high: 40.22 },
+        { low: 39.95, high: 40.25 },
+        { low: 40.0, high: 40.26 },
+      ]);
+      expect(pos.stopLoss).toBe(initialStop);
+      expect(pos.trailingStopPrice).toBe(initialStop);
+
+      // Once favorable move >= 0.5R (low reaches 39.0), ratchet activates
+      wallet.updateStructuralTrailingStop("LTCUSDT", [
+        { low: 39.0, high: 40.26 },
+        { low: 39.2, high: 40.2 },
+        { low: 39.3, high: 40.15 },
+        { low: 39.4, high: 40.1 },
+        { low: 39.5, high: 40.05 },
+      ]);
+      expect(pos.stopLoss).toBe(40.26);
+      expect(pos.trailingStopPrice).toBe(40.26);
+    });
   });
 
   // 4. Отсутствие look-ahead

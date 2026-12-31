@@ -89,7 +89,7 @@ export function AiPilotView() {
       ]);
       const json = (await res.json()) as ApiPayload;
       if (!res.ok || !json.success || !json.account) {
-        throw new Error(json.error || "Не удалось загрузить состояние AI Pilot");
+        throw new Error(json.error || "Не удалось загрузить состояние Autopilot");
       }
       setData(json);
       if (execRes && execRes.ok) {
@@ -151,13 +151,13 @@ export function AiPilotView() {
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        throw new Error(json.error || "Не удалось выполнить цикл AI Pilot");
+        throw new Error(json.error || "Не удалось выполнить цикл Autopilot");
       }
       const nextStatus = json.cycleStatus ?? json.account?.status ?? "OK";
-      toast.success(`Цикл AI Pilot выполнен (статус: ${String(nextStatus).toUpperCase()})`);
+      toast.success(`Цикл Autopilot выполнен (статус: ${String(nextStatus).toUpperCase()})`);
       await load();
     } catch (e: any) {
-      toast.error(e?.message || "Ошибка запуска цикла AI Pilot");
+      toast.error(e?.message || "Ошибка запуска цикла Autopilot");
     } finally {
       setBusyAction(null);
     }
@@ -172,7 +172,7 @@ export function AiPilotView() {
         body: JSON.stringify({
           action: "emergency_stop",
           enabled: enable,
-          reason: enable ? "Остановлено оператором из панели AI Pilot" : undefined,
+          reason: enable ? "Остановлено оператором из панели Autopilot" : undefined,
         }),
       });
       const json = await res.json();
@@ -195,7 +195,7 @@ export function AiPilotView() {
     if (enable) {
       setConfirmState({
         title: "Активировать Emergency Stop?",
-        description: "Новые входы AI Pilot будут остановлены. Открытые позиции продолжат сопровождаться по стопам.",
+        description: "Новые входы Autopilot будут остановлены. Открытые позиции продолжат сопровождаться по стопам.",
         confirmLabel: "Остановить входы",
         variant: "danger",
         onConfirm: () => runEmergencyStop(true),
@@ -221,7 +221,7 @@ export function AiPilotView() {
             body: JSON.stringify({
               action: "rollback_model",
               targetVersion,
-              reason: "Переключение из панели AI Pilot",
+              reason: "Переключение из панели Autopilot",
             }),
           });
           const json = await res.json();
@@ -264,7 +264,7 @@ export function AiPilotView() {
     const label = nextMode === "ml_shadow_only" ? "Base + Regime (ML в тени)" : "ML-фильтр активен";
     setConfirmState({
       title: "Изменить режим фильтрации?",
-      description: `AI Pilot переключится на режим «${label}».`,
+      description: `Autopilot переключится на режим «${label}».`,
       confirmLabel: "Применить",
       variant: "warning",
       onConfirm: async () => {
@@ -293,7 +293,7 @@ export function AiPilotView() {
 
   const handleReset = useCallback(() => {
     setConfirmState({
-      title: "Сбросить цикл AI Pilot?",
+      title: "Сбросить цикл Autopilot?",
       description: "Виртуальный счёт вернётся к $10 000. Текущий цикл и все сделки сохранятся в архив.",
       confirmLabel: "Сбросить цикл",
       variant: "danger",
@@ -307,9 +307,9 @@ export function AiPilotView() {
           });
           const json = await res.json();
           if (!res.ok || !json.success) {
-            throw new Error(json.error || "Не удалось сбросить счёт AI Pilot");
+            throw new Error(json.error || "Не удалось сбросить счёт Autopilot");
           }
-          toast.success("Счёт AI Pilot сброшен к $10 000 (предыдущий цикл в архиве)");
+          toast.success("Счёт Autopilot сброшен к $10 000 (предыдущий цикл в архиве)");
           await load();
         } catch (e: any) {
           toast.error(e?.message || "Ошибка сброса счёта");
@@ -421,7 +421,7 @@ export function AiPilotView() {
           <div className="space-y-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <Sparkles className="h-5 w-5 text-[#F59E0B] shrink-0" />
-              <h1 className="text-lg font-semibold tracking-tight">AI Pilot · Бот №7</h1>
+              <h1 className="text-lg font-semibold tracking-tight">Autopilot · Бот №7</h1>
               <span className={`text-[10px] font-mono px-2 py-0.5 rounded border ${statusInfo.cls}`}>
                 {statusInfo.label}
               </span>
@@ -469,7 +469,7 @@ export function AiPilotView() {
             <button
               type="button"
               onClick={load}
-              aria-label="Обновить AI Pilot"
+              aria-label="Обновить Autopilot"
               className="min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-0 sm:px-3 flex items-center justify-center gap-1.5 rounded-md bg-[#131518] hover:bg-[#1A1D22] border border-[#24272E] text-xs text-[#CBD5E1] transition-colors active:scale-95"
             >
               <RefreshCw className="h-3.5 w-3.5" />
@@ -714,7 +714,7 @@ export function AiPilotView() {
                       value={acc.activeModelVersion}
                       onChange={(e) => handleSwitchModel(e.target.value as "champion-v1" | "challenger-v1" | "challenger-v2")}
                       disabled={busyAction !== null}
-                      aria-label="Активная модель AI Pilot"
+                      aria-label="Активная модель Autopilot"
                       className="min-h-[34px] px-2 rounded border border-[#323640] bg-[#1A1D22] text-[11px] font-mono text-[#CBD5E1] focus:border-[#F59E0B] focus:outline-none disabled:opacity-50"
                     >
                       <option value="champion-v1">champion-v1 (Price)</option>
@@ -879,7 +879,7 @@ export function AiPilotView() {
         {section === "positions" && (
           <div className="rounded-lg border border-[#24272E] bg-[#131518] p-4">
             {acc.positions.length === 0 ? (
-              <p className="text-xs text-[#8E95A2] py-6 text-center">Открытых позиций нет — AI Pilot ждёт качественный сигнал.</p>
+              <p className="text-xs text-[#8E95A2] py-6 text-center">Открытых позиций нет — Autopilot ждёт качественный сигнал.</p>
             ) : (
               <>
                 <div className="md:hidden space-y-2.5">

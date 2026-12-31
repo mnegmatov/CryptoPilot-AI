@@ -88,12 +88,12 @@ async function handle(request: NextRequest) {
       alerts.push("External Radar: CRITICAL риск на рынке");
     }
     if (report.account?.status === "RISK_PAUSED") {
-      alerts.push(`AI Pilot: RISK_PAUSED (${report.account.statusMessageRu})`);
+      alerts.push(`Autopilot: RISK_PAUSED (${report.account.statusMessageRu})`);
     }
     const alertText = formatBotCycleAlert({
-      opened: report.opened.map((p) => `AI Pilot ${p.direction} ${p.asset} (${p.strategy}) @ ${p.entryPrice}`),
+      opened: report.opened.map((p) => `Autopilot ${p.direction} ${p.asset} (${p.strategy}) @ ${p.entryPrice}`),
       closed: report.closed.map(
-        (t) => `AI Pilot ${t.direction} ${t.asset} (${t.exitReason}) PnL ${t.netPnl >= 0 ? "+" : ""}$${t.netPnl.toFixed(2)}`
+        (t) => `Autopilot ${t.direction} ${t.asset} (${t.exitReason}) PnL ${t.netPnl >= 0 ? "+" : ""}$${t.netPnl.toFixed(2)}`
       ),
       alerts,
     });

@@ -60,6 +60,21 @@ export interface BotComparisonRow {
   equityCurve?: EquityPoint[];
 }
 
+function computeMaxDrawdownPctFromCurve(initialBalance: number, curve: EquityPoint[]): number {
+  let peak = initialBalance > 0 ? initialBalance : 0;
+  let maxDd = 0;
+  for (const pt of curve) {
+    if (!Number.isFinite(pt.eq)) continue;
+    if (pt.eq > peak) {
+      peak = pt.eq;
+    } else if (peak > 0) {
+      const dd = ((peak - pt.eq) / peak) * 100;
+      if (dd > maxDd) maxDd = dd;
+    }
+  }
+  return Number(maxDd.toFixed(2));
+}
+
 function summarizeLedger(
   id: string,
   name: string,
@@ -189,15 +204,15 @@ export async function GET() {
       : undefined;
 
   const bots: BotComparisonRow[] = [
-    summarizeLedger("cross20-long", "Cross20 LONG", "LONG", cross20, now),
-    summarizeLedger("model-d-long", "Model D LONG", "LONG", modelD, now),
-    summarizeLedger("breakout-long", "Breakout LONG", "LONG", breakout, now),
-    summarizeLedger("cross20-short", "Cross20 SHORT", "SHORT", shorts?.cross, now),
-    summarizeLedger("model-d-short", "Model D SHORT", "SHORT", shorts?.model, now),
-    summarizeLedger("breakout-short", "Breakout SHORT", "SHORT", shorts?.breakout, now),
+    summarizeLedger("cross20-long", "Vector LONG", "LONG", cross20, now),
+    summarizeLedger("model-d-long", "Cruise LONG", "LONG", modelD, now),
+    summarizeLedger("breakout-long", "Afterburner LONG", "LONG", breakout, now),
+    summarizeLedger("cross20-short", "Vector SHORT", "SHORT", shorts?.cross, now),
+    summarizeLedger("model-d-short", "Cruise SHORT", "SHORT", shorts?.model, now),
+    summarizeLedger("breakout-short", "Afterburner SHORT", "SHORT", shorts?.breakout, now),
     summarizeLedger(
       "ai-pilot",
-      "AI Pilot",
+      "Autopilot",
       "ADAPTIVE",
       aiPilot,
       now,
@@ -245,6 +260,10 @@ export async function GET() {
       extraPoints: entry?.extra ?? [],
       now,
     });
+    if (bot.equity !== null && bot.equityCurve.length > 0) {
+      const curveDd = computeMaxDrawdownPctFromCurve(bot.initialBalance, bot.equityCurve);
+      bot.maxDrawdownPct = Number(Math.max(bot.maxDrawdownPct ?? 0, curveDd).toFixed(2));
+    }
   }
 
   const validStarts = bots.map((b) => b.startedAt).filter((v): v is number => v !== null);

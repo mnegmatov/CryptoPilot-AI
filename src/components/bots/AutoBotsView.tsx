@@ -26,10 +26,10 @@ const TABS: Array<{
   tone?: "rose";
 }> = [
   { id: "overview", label: "Сводка (7)", Icon: BarChart2 },
-  { id: "ai-pilot", label: "AI Pilot", Icon: Sparkles },
-  { id: "cross20", label: "Cross20", Icon: Layers },
-  { id: "breakout", label: "Пробой V2", Icon: Zap },
-  { id: "model-d", label: "Model D", Icon: Activity },
+  { id: "ai-pilot", label: "Autopilot", Icon: Sparkles },
+  { id: "cross20", label: "Vector", Icon: Layers },
+  { id: "breakout", label: "Afterburner", Icon: Zap },
+  { id: "model-d", label: "Cruise", Icon: Activity },
   { id: "shorts", label: "SHORT (3)", Icon: TrendingDown, tone: "rose" },
 ];
 

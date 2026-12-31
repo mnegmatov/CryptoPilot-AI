@@ -62,7 +62,7 @@ export function createInitialAiPilotAccount(now = Date.now()): AiPilotAccount {
     lastError: null,
     challengerSummary: {
       championVersion: "ai-pilot-champion-v1",
-      challengerVersion: "ai-pilot-challenger-v1",
+      challengerVersion: "ai-pilot-challenger-v2-external",
       shadowObservations: 0,
       agreementRatePct: null,
       championExperimental: true,

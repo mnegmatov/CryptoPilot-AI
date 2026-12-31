@@ -568,4 +568,123 @@ describe("AI Pilot Engine & Persistence", () => {
     expect(acc.positions[0]).toBeDefined();
     expect(acc.positions[0].stopPrice).toBeGreaterThanOrEqual(ratchetedStop);
   });
+
+  it("guards swing5 trailing stop until a post-entry closed bar AND +0.5R favorable move", () => {
+    const startTs = 1_700_000_000_000;
+    const bars = makeUptrendCandles(230, startTs);
+    const lastClosed = bars[bars.length - 2];
+    const forming = bars[bars.length - 1];
+    const now = forming.timestamp + 10 * 60_000;
+
+    // 1. Same entry bar (lastClosed.timestamp < entryBarTimestamp): must NOT ratchet even with >= +0.5R
+    const accSameBar = createInitialAiPilotAccount(now);
+    const entryPrice = lastClosed.close;
+    const initialStop = entryPrice - 10; // initRisk = 10 -> 0.5R = +5
+    accSameBar.cash = 9000;
+    accSameBar.positions.push({
+      id: "swing5_same_bar",
+      asset: "BTCUSDT",
+      direction: "LONG",
+      strategy: "ModelD",
+      entryTimestamp: now - 30 * 60_000,
+      entryBarTimestamp: forming.timestamp, // lastClosed is BEFORE this
+      entryPrice,
+      currentPrice: entryPrice + 6,
+      stopPrice: initialStop,
+      initialStopPrice: initialStop,
+      trailingStopPrice: null,
+      exitMode: "swing5",
+      atrMult: 2.5,
+      qty: 1,
+      notional: entryPrice,
+      riskDollar: 10,
+      riskPercent: 0.25,
+      openFee: 0.1,
+      slippagePaid: 0.1,
+      fundingAccrued: 0,
+      lastFundingTimestamp: now,
+      unrealizedPnl: 6,
+      unrealizedPnlPercent: 3,
+      highestSinceEntry: entryPrice + 6,
+      lowestSinceEntry: entryPrice,
+      regimeAtEntry: "BULL",
+      modelVersion: "test",
+      aiScore: 0.5,
+      aiCalibrated: false,
+      entryReason: "test",
+    });
+
+    const highForming = bars.map((b, i) =>
+      i === bars.length - 1 ? { ...b, close: entryPrice + 6, high: entryPrice + 6, low: entryPrice } : b
+    );
+    runAiPilotCycleInMemory(accSameBar, { feeds: { BTCUSDT: highForming }, now, overrideModel: null });
+    expect(accSameBar.positions[0].stopPrice).toBe(initialStop);
+    expect(accSameBar.positions[0].trailingStopPrice).toBeNull();
+
+    // 2. New closed bar (>= entryBarTimestamp), but favorableMove < 0.5R: must NOT ratchet
+    const accSubHalfR = createInitialAiPilotAccount(now);
+    const subStop = lastClosed.low - 10; // initRisk ~ 10 -> 0.5R ~ 5
+    const subEntry = lastClosed.low;
+    const shortHigh = bars.map((b, i) =>
+      i === bars.length - 1 ? { ...b, close: subEntry + 1, high: subEntry + 1, low: subEntry } : b
+    );
+    accSubHalfR.cash = 9000;
+    accSubHalfR.positions.push({
+      ...accSameBar.positions[0],
+      id: "swing5_sub_halfr",
+      entryBarTimestamp: lastClosed.timestamp,
+      entryPrice: subEntry,
+      currentPrice: subEntry + 1,
+      stopPrice: subStop,
+      initialStopPrice: subStop,
+      highestSinceEntry: subEntry + 1, // +1 < +5 (0.5R)
+      lowestSinceEntry: subEntry,
+    });
+    runAiPilotCycleInMemory(accSubHalfR, { feeds: { BTCUSDT: shortHigh }, now, overrideModel: null });
+    expect(accSubHalfR.positions[0].stopPrice).toBe(subStop);
+    expect(accSubHalfR.positions[0].trailingStopPrice).toBeNull();
+
+    // 3. New closed bar AND favorableMove >= 0.5R: DOES ratchet to 5-bar swing low
+    const accReady = createInitialAiPilotAccount(now);
+    const sliceMin = Math.min(...bars.slice(0, -1).slice(-5).map((b) => b.low));
+    const readyStop = sliceMin - 10;
+    const readyEntry = sliceMin - 2;
+    const readyBars = bars.map((b, i) =>
+      i === bars.length - 1 ? { ...b, close: readyEntry + 5, high: readyEntry + 5, low: readyEntry } : b
+    );
+    accReady.cash = 9000;
+    accReady.positions.push({
+      ...accSameBar.positions[0],
+      id: "swing5_ready",
+      entryBarTimestamp: lastClosed.timestamp,
+      entryPrice: readyEntry,
+      currentPrice: readyEntry + 5,
+      stopPrice: readyStop,
+      initialStopPrice: readyStop,
+      highestSinceEntry: readyEntry + 5, // +5 >= 0.5 * 8 = 4
+      lowestSinceEntry: readyEntry,
+    });
+    runAiPilotCycleInMemory(accReady, { feeds: { BTCUSDT: readyBars }, now, overrideModel: null });
+    expect(accReady.positions[0].stopPrice).toBeCloseTo(sliceMin, 6);
+    expect(accReady.positions[0].trailingStopPrice).toBeCloseTo(sliceMin, 6);
+  });
+
+  it("syncs challengerSummary to challenger-v2-external when activeModelVersion is champion-v1", () => {
+    const startTs = 1_700_000_000_000;
+    const bars = makeUptrendCandles(230, startTs);
+    const now = bars[bars.length - 1].timestamp + 10 * 60_000;
+    const acc = createInitialAiPilotAccount(now);
+    // Simulate legacy persisted state carrying stale challenger-v1 shadow counters
+    acc.activeModelVersion = "champion-v1";
+    acc.challengerSummary.challengerVersion = "ai-pilot-challenger-v1";
+    acc.challengerSummary.shadowObservations = 57;
+    acc.challengerSummary.agreementRatePct = 59.6;
+
+    runAiPilotCycleInMemory(acc, { feeds: { BTCUSDT: bars }, now });
+
+    expect(acc.challengerSummary.championVersion).toBe("ai-pilot-champion-v1");
+    expect(acc.challengerSummary.challengerVersion).toBe("ai-pilot-challenger-v2-external");
+    expect(acc.challengerSummary.shadowObservations).toBe(0);
+    expect(acc.challengerSummary.agreementRatePct).toBeNull();
+  });
 });

@@ -242,7 +242,7 @@ export async function runFastMultiBotReplay(
   return [
     buildSummary(
       "model-d-long",
-      "Model D LONG",
+      "Cruise LONG",
       modelDLong.initialBalance,
       modelDLong.equity,
       modelDLong.tradeHistory.map((t) => t.realizedPnl),
@@ -251,7 +251,7 @@ export async function runFastMultiBotReplay(
     ),
     buildSummary(
       "cross20-long",
-      "Cross20 LONG",
+      "Vector LONG",
       crossLong.initialBalance,
       crossLong.equity,
       crossLong.tradeHistory.map((t) => t.realizedPnl),
@@ -260,7 +260,7 @@ export async function runFastMultiBotReplay(
     ),
     buildSummary(
       "breakout-long",
-      "Breakout LONG",
+      "Afterburner LONG",
       breakoutLong.initialBalance,
       breakoutLong.equity,
       breakoutLong.tradeHistory.map((t) => t.netPnl),
@@ -269,7 +269,7 @@ export async function runFastMultiBotReplay(
     ),
     buildSummary(
       "cross20-short",
-      "Cross20 SHORT",
+      "Vector SHORT",
       crossShort.initialBalance,
       crossShort.equity,
       crossShort.tradeHistory.map((t) => t.realizedPnl),
@@ -278,7 +278,7 @@ export async function runFastMultiBotReplay(
     ),
     buildSummary(
       "model-d-short",
-      "Model D SHORT",
+      "Cruise SHORT",
       modelDShort.initialBalance,
       modelDShort.equity,
       modelDShort.tradeHistory.map((t) => t.realizedPnl),
@@ -287,7 +287,7 @@ export async function runFastMultiBotReplay(
     ),
     buildSummary(
       "breakout-short",
-      "Breakout SHORT",
+      "Afterburner SHORT",
       breakoutShort.initialBalance,
       breakoutShort.equity,
       breakoutShort.tradeHistory.map((t) => t.netPnl),
@@ -296,7 +296,7 @@ export async function runFastMultiBotReplay(
     ),
     buildSummary(
       "ai-pilot-ml-filter",
-      "AI Pilot (ml_filter)",
+      "Autopilot (ml_filter)",
       aiFilter.initialBalance,
       aiFilter.equity,
       aiFilter.tradeHistory.map((t) => t.netPnl),
@@ -305,7 +305,7 @@ export async function runFastMultiBotReplay(
     ),
     buildSummary(
       "ai-pilot-ml-shadow",
-      "AI Pilot (ml_shadow_only)",
+      "Autopilot (ml_shadow_only)",
       aiShadow.initialBalance,
       aiShadow.equity,
       aiShadow.tradeHistory.map((t) => t.netPnl),

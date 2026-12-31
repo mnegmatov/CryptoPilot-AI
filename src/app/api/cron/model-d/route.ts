@@ -318,13 +318,13 @@ async function handleModelDCron(request: NextRequest) {
           alertLines.push("External Radar: CRITICAL риск на рынке");
         }
         if (aiReport.account?.status === "RISK_PAUSED") {
-          alertLines.push(`AI Pilot: RISK_PAUSED (${aiReport.account.statusMessageRu})`);
+          alertLines.push(`Autopilot: RISK_PAUSED (${aiReport.account.statusMessageRu})`);
         }
         for (const p of aiReport.opened) {
-          aiOpenedLines.push(`AI Pilot ${p.direction} ${p.asset} (${p.strategy}) @ ${p.entryPrice}`);
+          aiOpenedLines.push(`Autopilot ${p.direction} ${p.asset} (${p.strategy}) @ ${p.entryPrice}`);
         }
         for (const t of aiReport.closed) {
-          aiClosedLines.push(`AI Pilot ${t.direction} ${t.asset} (${t.exitReason}) PnL ${t.netPnl >= 0 ? "+" : ""}$${t.netPnl.toFixed(2)}`);
+          aiClosedLines.push(`Autopilot ${t.direction} ${t.asset} (${t.exitReason}) PnL ${t.netPnl >= 0 ? "+" : ""}$${t.netPnl.toFixed(2)}`);
         }
 
         // Opt-in Binance Spot Testnet LONG mirror for AI Pilot (non-fatal)
@@ -365,11 +365,11 @@ async function handleModelDCron(request: NextRequest) {
     // Non-fatal Telegram summary alert on meaningful events
     try {
       const openedLines = [
-        ...modelDOpened.map((p) => `Model D ${p.direction} ${p.symbol} @ ${p.entryPrice}`),
+        ...modelDOpened.map((p) => `Cruise ${p.direction} ${p.symbol} @ ${p.entryPrice}`),
         ...aiOpenedLines,
       ];
       const closedLines = [
-        ...modelDClosed.map((t) => `Model D ${t.direction} ${t.symbol} PnL ${t.pnl >= 0 ? "+" : ""}$${t.pnl.toFixed(2)}`),
+        ...modelDClosed.map((t) => `Cruise ${t.direction} ${t.symbol} PnL ${t.pnl >= 0 ? "+" : ""}$${t.pnl.toFixed(2)}`),
         ...aiClosedLines,
       ];
       const alertText = formatBotCycleAlert({ opened: openedLines, closed: closedLines, alerts: alertLines });
