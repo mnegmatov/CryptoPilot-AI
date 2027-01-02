@@ -339,6 +339,48 @@ describe("AI Pilot Engine & Persistence", () => {
     expect(resAfter.closed[0].exitReason).toBe("STOP_LOSS");
     // Gap-aware fill should be <= stopPrice (and based on open lastPrice - 7 minus slippage)
     expect(resAfter.closed[0].exitPrice).toBeLessThan(lastPrice - 7);
+
+    // The same old candle must not trigger a stop installed after it closed.
+    const accRatchet = createInitialAiPilotAccount(now);
+    accRatchet.cash = 10_000 - lastPrice;
+    accRatchet.positions.push({
+      ...makePos("ratcheted"),
+      initialStopPrice: lastPrice - 15,
+      stopActiveSince: now,
+    });
+    const checkAfterRatchet = (mark: number, time: number, timestamp: number) =>
+      runAiPilotCycleInMemory(accRatchet, {
+        feeds: { BTCUSDT: bars.map((bar, i) => i === bars.length - 1 ? { ...bar, close: mark } : bar) },
+        intrabarFeeds15m: {
+          BTCUSDT: [{
+            timestamp, open: lastPrice - 7, high: lastPrice, low: lastPrice - 12,
+            close: lastPrice, volume: 200,
+          }],
+        },
+        now: time,
+        overrideModel: null,
+      });
+    expect(checkAfterRatchet(lastPrice, now + 60_000, now - 15 * 60_000).closed).toHaveLength(0);
+    expect(checkAfterRatchet(lastPrice, now + 30 * 60_000, now + 15 * 60_000).closed[0]?.exitReason)
+      .toBe("TRAILING_STOP");
+
+    // A replay order placed at the 4H open can use that bar once it is closed.
+    const accAtOpen = createInitialAiPilotAccount(now);
+    const forming = bars.at(-1)!;
+    accAtOpen.cash = 10_000 - lastPrice;
+    accAtOpen.positions.push(makePos("at-open"));
+    Object.assign(accAtOpen.positions[0], { entryTimestamp: forming.timestamp, stopActiveSince: forming.timestamp });
+    const afterClose = forming.timestamp + 4 * 3_600_000;
+    const fallback = runAiPilotCycleInMemory(accAtOpen, {
+      feeds: { BTCUSDT: [
+        ...bars.slice(0, -1), { ...forming, low: lastPrice - 10 },
+        { ...forming, timestamp: afterClose },
+      ] },
+      now: afterClose,
+      overrideModel: null,
+    });
+    expect(fallback.closed[0]?.exitReason).toBe("STOP_LOSS");
+
   });
 
   it("allows regime-valid Base entries in ml_shadow_only mode while still logging ML score", () => {

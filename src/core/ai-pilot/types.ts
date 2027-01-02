@@ -142,6 +142,7 @@ export interface AiPilotPosition {
   entryPrice: number;
   currentPrice: number;
   stopPrice: number;
+  stopActiveSince?: number;
   initialStopPrice: number;
   trailingStopPrice: number | null;
   exitMode: "swing5" | "swing20" | "channel10" | "atr_trail";

@@ -161,14 +161,14 @@ def run_portfolio_sim(
     exposure_bars = 0
     total_bars = len(timeline)
 
-    def current_equity(ts: int) -> float:
+    def current_equity(ts: int, price_column: str = "close") -> float:
         eq = cash
         for sym, pos in positions.items():
             idx = ts_to_idx.get(sym, {}).get(ts)
             if idx is None:
                 mark = pos.entry_price
             else:
-                mark = float(assets_data[sym]["close"].iat[idx])
+                mark = float(assets_data[sym][price_column].iat[idx])
             upnl = (mark - pos.entry_price) * pos.qty if pos.direction == "LONG" else (pos.entry_price - mark) * pos.qty
             eq += pos.notional + upnl - pos.funding_accrued
         return eq
@@ -251,7 +251,7 @@ def run_portfolio_sim(
                 continue
             if ts < cooldown_until.get(sym, 0):
                 continue
-            eq = current_equity(ts)
+            eq = current_equity(ts, price_column="open")
             ok, risk_pct = can_open_risk_ok(ts, eq)
             if not ok:
                 continue
@@ -267,7 +267,8 @@ def run_portfolio_sim(
             prev_atr = float(assets_data[sym]["atr14"].iat[idx - 1])
             if not np.isfinite(raw_open) or raw_open <= 0 or not np.isfinite(prev_atr) or prev_atr <= 0:
                 continue
-            is_hvol = (float(row["high"]) - float(row["low"])) / raw_open > 0.03
+            prev_bar = assets_data[sym].iloc[idx - 1]
+            is_hvol = (float(prev_bar["high"]) - float(prev_bar["low"])) / float(prev_bar["close"]) > 0.03
             slip_r = (cfg.high_vol_slippage if is_hvol else cfg.slippage_rate) + cfg.half_spread
             direction = sig["direction"]
             entry_price = raw_open * (1.0 + slip_r) if direction == "LONG" else raw_open * (1.0 - slip_r)
@@ -325,7 +326,7 @@ def run_portfolio_sim(
         # 2. Manage open positions (funding, stop-first conflict, trailing update at bar close)
         for sym in list(positions.keys()):
             idx = ts_to_idx.get(sym, {}).get(ts)
-            if idx is None:
+            if idx is None or idx == 0:
                 continue
             pos = positions[sym]
             if pos.entry_ts == ts:
@@ -333,7 +334,8 @@ def run_portfolio_sim(
             df = assets_data[sym]
             row = df.iloc[idx]
             bar_o, bar_h, bar_l, bar_c = float(row["open"]), float(row["high"]), float(row["low"]), float(row["close"])
-            is_hvol = (bar_h - bar_l) / max(bar_c, 1e-12) > 0.03
+            prev_bar = df.iloc[idx - 1]
+            is_hvol = (float(prev_bar["high"]) - float(prev_bar["low"])) / max(float(prev_bar["close"]), 1e-12) > 0.03
 
             # Accrue 8h funding every 2x 4h bars
             if ts - pos.last_funding_ts >= 8 * 3_600_000:

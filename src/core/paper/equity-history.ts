@@ -2,10 +2,11 @@ import fs from "fs";
 import path from "path";
 import type { Redis } from "@upstash/redis";
 import { getRedisClient } from "./storage";
+import { acquireRedisLease, commitWithLease } from "../storage/redis-lock";
 
 export const COMPARISON_EQUITY_HISTORY_KEY = "cryptopilot:comparison:equity-history:v1";
-const THIRTY_MIN_MS = 30 * 60_000;
-const MAX_POINTS_PER_BOT = 360;
+const DAY_MS = 86_400_000;
+const DETAILED_HISTORY_DAYS = 5;
 const MAX_CURVE_POINTS = 100;
 
 export interface EquityPoint {
@@ -51,14 +52,21 @@ function saveLocalHistory(history: AllBotsEquityHistory): void {
   fs.renameSync(tmp, localHistoryPath);
 }
 
+async function loadRedisHistory(redis: Redis): Promise<AllBotsEquityHistory> {
+  const raw = await redis.get<AllBotsEquityHistory | string>(COMPARISON_EQUITY_HISTORY_KEY);
+  if (!raw) return {};
+  const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("Invalid stored equity history");
+  }
+  return parsed;
+}
+
 export async function readAllBotsEquityHistory(): Promise<AllBotsEquityHistory> {
   try {
     const redis = getActiveRedis();
     if (redis) {
-      const raw = await redis.get<AllBotsEquityHistory | string>(COMPARISON_EQUITY_HISTORY_KEY);
-      if (!raw) return {};
-      const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
-      return parsed && typeof parsed === "object" ? (parsed as AllBotsEquityHistory) : {};
+      return await loadRedisHistory(redis);
     }
     if (isProd()) return {};
     return loadLocalHistory();
@@ -68,16 +76,67 @@ export async function readAllBotsEquityHistory(): Promise<AllBotsEquityHistory> 
 }
 
 /**
+ * Retain detailed recent marks and compact older UTC days. Keep the day's
+ * range and both ends of its largest drawdown in chronological order.
+ */
+export function compactEquityHistory<T>(
+  points: T[],
+  timestamp: (point: T) => number,
+  equity: (point: T) => number,
+  now: number
+): T[] {
+  const cutoffDay = Math.floor(now / DAY_MS) - DETAILED_HISTORY_DAYS;
+  const result: T[] = [];
+  for (let start = 0; start < points.length;) {
+    const day = Math.floor(timestamp(points[start]) / DAY_MS);
+    if (day >= cutoffDay) {
+      for (let i = start; i < points.length; i++) result.push(points[i]);
+      break;
+    }
+    let end = start + 1;
+    let high = start;
+    let low = start;
+    let drawdownPeak = start;
+    let drawdownLow = start;
+    let maxDrawdown = 0;
+    while (end < points.length && Math.floor(timestamp(points[end]) / DAY_MS) === day) {
+      const current = equity(points[end]);
+      if (current > equity(points[high])) high = end;
+      if (current < equity(points[low])) low = end;
+      const peak = equity(points[high]);
+      const drawdown = peak > 0 ? (peak - current) / peak : 0;
+      if (drawdown > maxDrawdown) {
+        maxDrawdown = drawdown;
+        drawdownPeak = high;
+        drawdownLow = end;
+      }
+      end++;
+    }
+    const selected = new Set([start, high, low, drawdownPeak, drawdownLow, end - 1]);
+    for (const index of [...selected].sort((a, b) => a - b)) result.push(points[index]);
+    start = end;
+  }
+  return result;
+}
+
+/**
  * Records a compact equity snapshot across all 7 bots.
- * Deduplicates points closer than 30 minutes (updating the latest value in-place)
- * and caps each bot series at 360 points. Never throws into cron callers.
+ * Compacts older marks to representative points per UTC day. Never throws into cron callers.
  */
 export async function recordAllBotsEquitySnapshot(
   equities: Record<string, number | null | undefined>,
   now = Date.now()
 ): Promise<void> {
+  const redis = getActiveRedis();
+  const lease = redis ? await acquireRedisLease(redis, `${COMPARISON_EQUITY_HISTORY_KEY}:lock`, {
+    ttlMs: 10_000,
+    failFastOnRedisError: true,
+    errorContext: "Comparison equity history",
+  }).catch(() => null) : null;
+  if (redis && !lease) return;
+
   try {
-    const history = await readAllBotsEquityHistory();
+    const history = redis ? await loadRedisHistory(redis) : isProd() ? {} : loadLocalHistory();
     let changed = false;
 
     for (const [botId, rawEq] of Object.entries(equities)) {
@@ -86,27 +145,21 @@ export async function recordAllBotsEquitySnapshot(
       const series = Array.isArray(history[botId]) ? [...history[botId]] : [];
       const last = series[series.length - 1];
 
-      if (last && now - last.t < THIRTY_MIN_MS && now >= last.t) {
-        if (last.eq !== eq || now !== last.t) {
-          series[series.length - 1] = { t: now, eq };
-          changed = true;
-        }
+      if (last && now < last.t) continue;
+      if (last?.t === now) {
+        if (last.eq === eq) continue;
+        series[series.length - 1] = { t: now, eq };
       } else {
         series.push({ t: now, eq });
-        changed = true;
       }
-
-      if (series.length > MAX_POINTS_PER_BOT) {
-        series.splice(0, series.length - MAX_POINTS_PER_BOT);
-      }
-      history[botId] = series;
+      changed = true;
+      history[botId] = compactEquityHistory(series, (p) => p.t, (p) => p.eq, now);
     }
 
     if (!changed) return;
 
-    const redis = getActiveRedis();
-    if (redis) {
-      await redis.set(COMPARISON_EQUITY_HISTORY_KEY, JSON.stringify(history));
+    if (redis && lease) {
+      await commitWithLease(redis, lease, COMPARISON_EQUITY_HISTORY_KEY, JSON.stringify(history));
       return;
     }
     if (!isProd()) {
@@ -114,6 +167,8 @@ export async function recordAllBotsEquitySnapshot(
     }
   } catch {
     // Non-fatal: equity history recording must never break trading cycles
+  } finally {
+    await lease?.release().catch(() => undefined);
   }
 }
 
@@ -126,6 +181,8 @@ export interface BuildBotEquityCurveParams {
   storedPoints?: EquityPoint[];
   extraPoints?: EquityPoint[];
   now: number;
+  fullResolution?: boolean;
+  historyStart?: number;
 }
 
 /**
@@ -142,22 +199,26 @@ export function buildBotEquityCurve(params: BuildBotEquityCurveParams): EquityPo
     storedPoints = [],
     extraPoints = [],
     now,
+    fullResolution = false,
+    historyStart = 0,
   } = params;
 
   const raw: EquityPoint[] = [];
   const pushPoint = (t: unknown, eq: unknown) => {
     const ts = Number(t);
     const val = Number(eq);
-    if (Number.isFinite(ts) && ts > 0 && Number.isFinite(val)) {
+    if (Number.isFinite(ts) && ts > 0 && ts >= historyStart && ts <= now && Number.isFinite(val)) {
       raw.push({ t: ts, eq: Number(val.toFixed(2)) });
     }
   };
 
-  if (startedAt && startedAt > 0) {
-    pushPoint(startedAt, initialBalance);
+  const firstObservation = Math.min(...[...storedPoints, ...extraPoints].filter((p) => p.t >= historyStart).map((p) => p.t));
+  const start = Math.min(startedAt ?? Infinity, firstObservation);
+  if (Number.isFinite(start)) {
+    pushPoint(start, initialBalance);
   }
 
-  const richPointsCount = storedPoints.length + extraPoints.length;
+  const richPointsCount = [...storedPoints, ...extraPoints].filter((p) => p.t >= historyStart).length;
   if (richPointsCount < 2 && Array.isArray(trades) && trades.length > 0) {
     const sortedTrades = [...trades]
       .map((tr) => ({
@@ -196,14 +257,18 @@ export function buildBotEquityCurve(params: BuildBotEquityCurveParams): EquityPo
     }
   }
 
-  if (deduped.length <= MAX_CURVE_POINTS) return deduped;
+  return fullResolution ? deduped : sampleEquityCurve(deduped);
+}
+
+export function sampleEquityCurve(points: EquityPoint[]): EquityPoint[] {
+  if (points.length <= MAX_CURVE_POINTS) return points;
 
   // Downsample evenly while preserving exact first and last points
-  const out: EquityPoint[] = [deduped[0]];
-  const step = (deduped.length - 1) / (MAX_CURVE_POINTS - 1);
+  const out: EquityPoint[] = [points[0]];
+  const step = (points.length - 1) / (MAX_CURVE_POINTS - 1);
   for (let i = 1; i < MAX_CURVE_POINTS - 1; i++) {
-    out.push(deduped[Math.round(i * step)]);
+    out.push(points[Math.round(i * step)]);
   }
-  out.push(deduped[deduped.length - 1]);
+  out.push(points[points.length - 1]);
   return out;
 }

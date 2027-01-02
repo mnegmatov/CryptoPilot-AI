@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import type { Candle } from "../types";
 import type { ExternalRadarSnapshot } from "../external/types";
+import { compactEquityHistory } from "../paper/equity-history";
 import { BOT_UNIVERSE } from "../paper/universe";
 import { computeAiPilotBarContext, REGIME_LABELS_RU } from "./features";
 import { evaluatePortfolioCorrelation } from "./correlation";
@@ -23,6 +24,7 @@ import type {
 export const AI_PILOT_UNIVERSE = BOT_UNIVERSE;
 const FOUR_HOURS_MS = 4 * 3_600_000;
 const EIGHT_HOURS_MS = 8 * 3_600_000;
+const FIFTEEN_MINUTES_MS = 15 * 60_000;
 const TEN_MINUTES_MS = 10 * 60_000;
 
 function readModelFile(fileName: string): ModelArtifact | null {
@@ -101,7 +103,7 @@ function recomputeAccountTotals(account: AiPilotAccount, now: number) {
     openPositions: account.positions.length,
     dailyPnl: Number(dayPnl.toFixed(2)),
   });
-  if (account.snapshots.length > 720) account.snapshots.splice(0, account.snapshots.length - 720);
+  account.snapshots = compactEquityHistory(account.snapshots, (p) => p.timestamp, (p) => p.equity, now);
 }
 
 function closePosition(
@@ -169,7 +171,6 @@ function closePosition(
   };
 
   account.tradeHistory.unshift(closed);
-  if (account.tradeHistory.length > 500) account.tradeHistory.length = 500;
   account.positions = account.positions.filter((p) => p.id !== pos.id);
   return closed;
 }
@@ -271,7 +272,8 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
     const forming = bars[bars.length - 1];
     const closedBars = bars.slice(0, -1);
     const livePrice = forming.close;
-    const isHighVol = (forming.high - forming.low) / Math.max(livePrice, 1e-12) > 0.03;
+    const previousBar = closedBars[closedBars.length - 1];
+    const isHighVol = (previousBar.high - previousBar.low) / Math.max(previousBar.close, 1e-12) > 0.03;
 
     pos.currentPrice = livePrice;
     pos.highestSinceEntry = Math.max(pos.highestSinceEntry, livePrice);
@@ -279,11 +281,17 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
 
     // Causal post-entry 15m intrabar candles for tighter stop-loss replay between 10m cron ticks
     const post15m = (opts.intrabarFeeds15m?.[pos.asset] ?? []).filter(
-      (b) => b.timestamp >= pos.entryTimestamp
+      (b) => b.timestamp >= pos.entryTimestamp && b.timestamp + FIFTEEN_MINUTES_MS <= now
     );
     for (const b15 of post15m) {
       pos.highestSinceEntry = Math.max(pos.highestSinceEntry, b15.high);
       pos.lowestSinceEntry = Math.min(pos.lowestSinceEntry, b15.low);
+    }
+
+    const newestClosed = closedBars[closedBars.length - 1];
+    if (newestClosed.timestamp >= pos.entryTimestamp && newestClosed.timestamp + FOUR_HOURS_MS <= now) {
+      pos.highestSinceEntry = Math.max(pos.highestSinceEntry, newestClosed.high);
+      pos.lowestSinceEntry = Math.min(pos.lowestSinceEntry, newestClosed.low);
     }
 
     // Accrue funding every 8h using real funding rate or conservative fallback
@@ -295,28 +303,31 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
       pos.lastFundingTimestamp = now;
     }
 
-    // Gap-aware stop check against 15m intrabar extremes, live price & post-entry completed 4H bars
-    const postEntryBars = closedBars.filter((b) => b.timestamp > pos.entryBarTimestamp);
-    const intrabarStopBar = pos.direction === "LONG"
-      ? post15m.find((b) => b.low <= pos.stopPrice)
-      : post15m.find((b) => b.high >= pos.stopPrice);
-
-    const hitStop = pos.direction === "LONG"
-      ? Boolean(intrabarStopBar) || livePrice <= pos.stopPrice || postEntryBars.some((b) => b.low <= pos.stopPrice)
-      : Boolean(intrabarStopBar) || livePrice >= pos.stopPrice || postEntryBars.some((b) => b.high >= pos.stopPrice);
-
-    if (hitStop) {
-      let rawExit: number;
-      if (intrabarStopBar) {
-        const intrabarGapExit = pos.direction === "LONG"
-          ? Math.min(intrabarStopBar.open, pos.stopPrice)
-          : Math.max(intrabarStopBar.open, pos.stopPrice);
-        rawExit = pos.direction === "LONG"
-          ? Math.min(intrabarGapExit, livePrice <= pos.stopPrice ? livePrice : intrabarGapExit)
-          : Math.max(intrabarGapExit, livePrice >= pos.stopPrice ? livePrice : intrabarGapExit);
-      } else {
-        rawExit = pos.direction === "LONG" ? Math.min(livePrice, pos.stopPrice) : Math.max(livePrice, pos.stopPrice);
-      }
+    // Legacy trailing positions lack a ratchet timestamp. Start their candle
+    // checks at the last persisted cycle, and check the current mark immediately.
+    const activeSince = pos.stopActiveSince ?? (pos.stopPrice === pos.initialStopPrice
+      ? pos.entryTimestamp
+      : Math.max(pos.entryTimestamp, account.lastSuccessfulCycleAt || now));
+    pos.stopActiveSince = activeSince;
+    const crossesStop = (bar: Candle) =>
+      pos.direction === "LONG" ? bar.low <= pos.stopPrice : bar.high >= pos.stopPrice;
+    const fineHit = post15m
+      .filter((bar) => bar.timestamp >= activeSince)
+      .sort((a, b) => a.timestamp - b.timestamp)
+      .find(crossesStop);
+    const coarseHit = closedBars.find((bar) =>
+      bar.timestamp >= activeSince && bar.timestamp + FOUR_HOURS_MS <= now && crossesStop(bar)
+    );
+    // Prefer the finer opening price when the coarse candle spans that breach.
+    const stopBar = coarseHit && (!fineHit || coarseHit.timestamp + FOUR_HOURS_MS <= fineHit.timestamp)
+      ? coarseHit
+      : fineHit;
+    const markBreached = pos.direction === "LONG" ? livePrice <= pos.stopPrice : livePrice >= pos.stopPrice;
+    if (stopBar || markBreached) {
+      const observedPrice = stopBar?.open ?? livePrice;
+      const rawExit = pos.direction === "LONG"
+        ? Math.min(observedPrice, pos.stopPrice)
+        : Math.max(observedPrice, pos.stopPrice);
       const improved = pos.direction === "LONG" ? pos.stopPrice > pos.initialStopPrice : pos.stopPrice < pos.initialStopPrice;
       closed.push(closePosition(account, pos, rawExit, now, improved ? "TRAILING_STOP" : "STOP_LOSS", isHighVol));
       continue;
@@ -335,7 +346,8 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
       }
     }
 
-    // Ratchet trailing stop strictly on completed bars
+    // Ratchet the stop only after checking breaches at the previous level.
+    const previousStop = pos.stopPrice;
     if (ctx && closedBars.length >= 20) {
       const latestClosedBarTs = closedBars[closedBars.length - 1]?.timestamp ?? 0;
       if (pos.exitMode === "swing5") {
@@ -394,6 +406,8 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
       }
     }
 
+    if (pos.stopPrice !== previousStop) pos.stopActiveSince = now;
+
     const diff = pos.direction === "LONG" ? livePrice - pos.entryPrice : pos.entryPrice - livePrice;
     pos.unrealizedPnl = Number((diff * pos.qty).toFixed(2));
     pos.unrealizedPnlPercent = Number(((diff / pos.entryPrice) * 100).toFixed(2));
@@ -417,7 +431,8 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
     const forming = bars[bars.length - 1];
     const closedBars = bars.slice(0, -1);
     const livePrice = forming.close;
-    const isHighVol = (forming.high - forming.low) / Math.max(livePrice, 1e-12) > 0.03;
+    const previousBar = closedBars[closedBars.length - 1];
+    const isHighVol = (previousBar.high - previousBar.low) / Math.max(previousBar.close, 1e-12) > 0.03;
 
     const ctx = computeAiPilotBarContext(closedBars, "LONG", asset === "BTCUSDT" ? undefined : btcClosed);
     if (!ctx) continue;
@@ -473,7 +488,8 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
     const alreadyProcessed = (account.lastProcessedCandles[asset] || 0) >= ctx.timestamp;
 
     if (!existingOpen && candidates.length > 0 && !alreadyProcessed) {
-      // Multi-candidate ranking: prefer regime-allowed candidates, then highest calibrated probability
+      const filterMode = account.filterMode ?? "ml_filter";
+      // In shadow mode, the model is observed only. Strategy order breaks ties.
       const liveExternalFeats = {
         funding_rate_latest: typeof fundingRateVal === "number" && Number.isFinite(fundingRateVal) ? fundingRateVal : undefined,
         fng_score: typeof opts.externalRadar?.fearGreed?.score === "number" ? opts.externalRadar.fearGreed.score : undefined,
@@ -488,7 +504,7 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
       });
       evaluated.sort((a, b) => {
         if (a.regimeOk !== b.regimeOk) return a.regimeOk ? -1 : 1;
-        if (Math.abs(b.score - a.score) > 1e-9) return b.score - a.score;
+        if (filterMode === "ml_filter" && Math.abs(b.score - a.score) > 1e-9) return b.score - a.score;
         return a.idx - b.idx;
       });
       const best = evaluated[0];
@@ -531,8 +547,6 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
 
       const effectiveProb = inf.winProbability ?? inf.rawScore;
       const probLabel = inf.calibrated && inf.winProbability !== null ? "вероятность" : "оценка";
-      const filterMode = account.filterMode ?? "ml_filter";
-
       let rejectReason: string | null = null;
       if (filterMode === "ml_filter" && !modelAvailable) rejectReason = "Модель AI недоступна — новые входы заблокированы";
       else if (!regimeOk) rejectReason = `Режим рынка «${REGIME_LABELS_RU[ctx.regime]}» не подходит для ${cand.direction}`;
@@ -592,6 +606,7 @@ export function runAiPilotCycleInMemory(account: AiPilotAccount, opts: RunAiPilo
           currentPrice: livePrice,
           stopPrice,
           initialStopPrice: stopPrice,
+          stopActiveSince: now,
           trailingStopPrice: null,
           exitMode: cand.exitMode,
           atrMult: cand.atrMult,

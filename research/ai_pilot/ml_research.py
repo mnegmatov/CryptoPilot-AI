@@ -120,6 +120,7 @@ def label_candidate_outcome(
     fee_rate: float = 0.0005,
     slip_rate: float = 0.0007,
     max_hold: int = 90,
+    tp_mult: float = 2.5,
 ) -> Tuple[float, int, int]:
     """Simulates single candidate signal from bar sig_idx+1 open with conservative stop-first."""
     if sig_idx + 2 >= len(df):
@@ -128,7 +129,9 @@ def label_candidate_outcome(
     raw_open = float(df["open"].iat[entry_idx])
     entry_p = raw_open * (1.0 + slip_rate) if direction == "LONG" else raw_open * (1.0 - slip_rate)
     stop_p = entry_p - stop_dist if direction == "LONG" else entry_p + stop_dist
-    tp_p = (entry_p + 2.5 * stop_dist) if direction == "LONG" else (entry_p - 2.5 * stop_dist) if exit_mode == "tp_sl" else None
+    tp_p = None
+    if exit_mode == "tp_sl":
+        tp_p = entry_p + (1 if direction == "LONG" else -1) * tp_mult * stop_dist
     highest = float(df["high"].iat[entry_idx])
     lowest = float(df["low"].iat[entry_idx])
     exit_idx = min(entry_idx + max_hold, len(df) - 1)
@@ -201,13 +204,17 @@ def build_candidate_dataset(spot: Dict[str, pd.DataFrame], funding: Dict, candid
                 if sig is None:
                     continue
                 last_seen[sname] = i
-                r_mult, y, exit_idx = label_candidate_outcome(df, i, sig["direction"], sig["stop_dist"], sig["exit_mode"], sym, funding)
+                r_mult, y, exit_idx = label_candidate_outcome(
+                    df, i, sig["direction"], sig["stop_dist"], sig["exit_mode"], sym, funding,
+                    max_hold=int(sig.get("max_hold_bars", 90)),
+                    tp_mult=float(sig.get("tp_mult", 2.5)),
+                )
                 row = {
                     "symbol": sym,
                     "strategy": sname,
                     "mode": smode,
                     "timestamp": ts_i,
-                    "exit_timestamp": int(df["timestamp"].iat[exit_idx]),
+                    "exit_timestamp": int(df["timestamp"].iat[exit_idx]) + 14_400_000,
                     "direction": sig["direction"],
                     "direction_num": 1.0 if sig["direction"] == "LONG" else -1.0,
                     "regime": str(df["regime"].iat[i]),
@@ -356,9 +363,9 @@ def main() -> None:
     print(f"Generated {len(cand)} candidate signals (win rate={cand['label'].mean()*100:.2f}%, mean R={cand['r_mult'].mean():+.4f})", flush=True)
 
     # Strict chronological split
-    tr_df = cand[cand["timestamp"] < SPLITS["VAL"][0]].copy()
-    va_df = cand[(cand["timestamp"] >= SPLITS["VAL"][0]) & (cand["timestamp"] < SPLITS["OOS"][0])].copy()
-    oo_df = cand[(cand["timestamp"] >= SPLITS["OOS"][0]) & (cand["timestamp"] <= SPLITS["OOS"][1])].copy()
+    tr_df = cand[cand["exit_timestamp"] < SPLITS["VAL"][0]].copy()
+    va_df = cand[(cand["timestamp"] >= SPLITS["VAL"][0]) & (cand["exit_timestamp"] < SPLITS["OOS"][0])].copy()
+    oo_df = cand[(cand["timestamp"] >= SPLITS["OOS"][0]) & (cand["exit_timestamp"] < SPLITS["FRESH"][0])].copy()
     fr_df = cand[cand["timestamp"] >= SPLITS["FRESH"][0]].copy()
 
     # Impute & scale strictly on TRAIN
@@ -397,10 +404,14 @@ def main() -> None:
         # CV AUC
         cv_aucs, cv_briers = [], []
         for tr_i, va_i in cv_splits:
-            sc_f = StandardScaler().fit(prep_X(tr_df.iloc[tr_i]))
+            fold_train = tr_df.iloc[tr_i][FEATURE_COLS]
+            fold_medians = fold_train.median().fillna(0.0)
+            x_fold = fold_train.fillna(fold_medians).to_numpy(dtype=np.float64)
+            x_fold_val = tr_df.iloc[va_i][FEATURE_COLS].fillna(fold_medians).to_numpy(dtype=np.float64)
+            sc_f = StandardScaler().fit(x_fold)
             m_clone = type(mdl)(**mdl.get_params())
-            m_clone.fit(sc_f.transform(prep_X(tr_df.iloc[tr_i])), y_tr[tr_i])
-            p_f = m_clone.predict_proba(sc_f.transform(prep_X(tr_df.iloc[va_i])))[:, 1]
+            m_clone.fit(sc_f.transform(x_fold), y_tr[tr_i])
+            p_f = m_clone.predict_proba(sc_f.transform(x_fold_val))[:, 1]
             if len(np.unique(y_tr[va_i])) > 1:
                 cv_aucs.append(roc_auc_score(y_tr[va_i], p_f))
                 cv_briers.append(brier_score_loss(y_tr[va_i], p_f))

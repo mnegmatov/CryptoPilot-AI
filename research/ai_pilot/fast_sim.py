@@ -347,7 +347,7 @@ def run_fast_sim(
                 eq = cash
                 for psym, pv in pos.items():
                     pi = idx_maps[psym].get(ts)
-                    mk = float(arrays_map[psym]["c"][pi]) if pi is not None else pv[2]
+                    mk = float(arrays_map[psym]["o"][pi]) if pi is not None else pv[2]
                     eq += pv[5] + ((mk - pv[2]) * pv[4] if pv[0] == 1 else (pv[2] - mk) * pv[4]) - pv[8]
                 if eq <= 0 or eq <= peak * 0.90:
                     continue
@@ -372,11 +372,11 @@ def run_fast_sim(
                     continue
                 arr = arrays_map[sym]
                 raw_o = float(arr["o"][idx])
-                bar_h = float(arr["h"][idx])
-                bar_l = float(arr["l"][idx])
+                bar_h = float(arr["h"][idx - 1])
+                bar_l = float(arr["l"][idx - 1])
                 if raw_o <= 0 or sd <= 0 or sd / raw_o > 0.12:
                     continue
-                hv = (bar_h - bar_l) / raw_o > 0.03
+                hv = (bar_h - bar_l) / float(arr["c"][idx - 1]) > 0.03
                 sl = (hvol_slip if hv else slip_rate) + half_spread
                 ep = raw_o * (1.0 + sl) if d == 1 else raw_o * (1.0 - sl)
                 sp = ep - sd if d == 1 else ep + sd
@@ -404,11 +404,11 @@ def run_fast_sim(
                 if p[1] == ts:
                     continue
                 idx = idx_maps[sym].get(ts)
-                if idx is None:
+                if idx is None or idx == 0:
                     continue
                 arr = arrays_map[sym]
                 bo, bh, bl, bc = float(arr["o"][idx]), float(arr["h"][idx]), float(arr["l"][idx]), float(arr["c"][idx])
-                hv = (bh - bl) / max(bc, 1e-12) > 0.03
+                hv = (float(arr["h"][idx - 1]) - float(arr["l"][idx - 1])) / max(float(arr["c"][idx - 1]), 1e-12) > 0.03
                 d = p[0]
                 if ts - p[16] >= 28_800_000:
                     rt = fund_rate_at(sym, ts)
@@ -478,7 +478,7 @@ def run_fast_sim(
         eq = cash
         for psym, pv in pos.items():
             pi = idx_maps[psym].get(ts)
-            mk = float(arrays_map[psym]["c"][pi]) if pi is not None else pv[2]
+            mk = float(arrays_map[psym]["o"][pi]) if pi is not None else pv[2]
             eq += pv[5] + ((mk - pv[2]) * pv[4] if pv[0] == 1 else (pv[2] - mk) * pv[4]) - pv[8]
         if eq > peak:
             peak = eq

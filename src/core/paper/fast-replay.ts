@@ -17,6 +17,8 @@ const WINDOW_BARS = 220;
 export interface FastReplayOptions {
   warmupBars?: number;
   maxBars?: number;
+  aiOnly?: boolean;
+  funding?: Record<string, Array<{ timestamp: number; rate: number }>>;
 }
 
 export interface FastReplayBotSummary {
@@ -184,6 +186,7 @@ export async function runFastMultiBotReplay(
     aligned[symbols[s]] = commonTimestamps.map((ts) => maps[s].get(ts)!);
   }
 
+  const fundingIndices: Record<string, number> = {};
   const realDateNow = Date.now;
   try {
     for (let idx = startIdx; idx < commonTimestamps.length; idx++) {
@@ -204,7 +207,9 @@ export async function runFastMultiBotReplay(
       const recent60: Record<string, Candle[]> = {};
       const prices: Record<string, number> = {};
       for (const sym of symbols) {
-        const win = aligned[sym].slice(sliceStart, idx + 1);
+        const completed = aligned[sym].slice(sliceStart, idx);
+        const { open, timestamp } = aligned[sym][idx];
+        const win = [...completed, { timestamp, open, high: open, low: open, close: open, volume: 0 }];
         stepFeeds[sym] = win;
         recent60[sym] = win.slice(-60);
         prices[sym] = win[win.length - 1].close;
@@ -212,26 +217,39 @@ export async function runFastMultiBotReplay(
 
       Date.now = () => barTs;
 
-      runModelDLongStep(modelDLong, stepFeeds);
-      replayCross(crossLong, stepFeeds, barTs, "long");
-      await BreakoutPaperService.executeCycle(PAPER_BREAKOUT, recent60, prices, breakoutLong);
-      replayCross(crossShort, stepFeeds, barTs, "short");
-      replayCross(modelDShort, stepFeeds, barTs, "model-short");
-      await BreakoutPaperService.executeCycle(
-        { ...PAPER_BREAKOUT, longOnly: false, shortOnly: true },
-        recent60,
-        prices,
-        breakoutShort
-      );
-      runAiPilotCycleInMemory(aiFilter, { feeds: stepFeeds, now: barTs });
-      runAiPilotCycleInMemory(aiShadow, { feeds: stepFeeds, now: barTs });
+      if (!options.aiOnly) {
+        runModelDLongStep(modelDLong, stepFeeds);
+        replayCross(crossLong, stepFeeds, barTs, "long");
+        await BreakoutPaperService.executeCycle(PAPER_BREAKOUT, recent60, prices, breakoutLong);
+        replayCross(crossShort, stepFeeds, barTs, "short");
+        replayCross(modelDShort, stepFeeds, barTs, "model-short");
+        await BreakoutPaperService.executeCycle(
+          { ...PAPER_BREAKOUT, longOnly: false, shortOnly: true },
+          recent60,
+          prices,
+          breakoutShort
+        );
+        trackDd(dd.modelDLong, modelDLong.equity);
+        trackDd(dd.crossLong, crossLong.equity);
+        trackDd(dd.breakoutLong, breakoutLong.equity);
+        trackDd(dd.crossShort, crossShort.equity);
+        trackDd(dd.modelDShort, modelDShort.equity);
+        trackDd(dd.breakoutShort, breakoutShort.equity);
+      }
 
-      trackDd(dd.modelDLong, modelDLong.equity);
-      trackDd(dd.crossLong, crossLong.equity);
-      trackDd(dd.breakoutLong, breakoutLong.equity);
-      trackDd(dd.crossShort, crossShort.equity);
-      trackDd(dd.modelDShort, modelDShort.equity);
-      trackDd(dd.breakoutShort, breakoutShort.equity);
+      const fundingRates: Record<string, number> = {};
+      for (const [sym, history] of Object.entries(options.funding ?? {})) {
+        let index = fundingIndices[sym] ?? -1;
+        while (index + 1 < history.length && history[index + 1].timestamp <= barTs) index++;
+        fundingIndices[sym] = index;
+        // Beyond the source's coverage, allow the engine's normal fallback.
+        if (index >= 0 && barTs - history[index].timestamp <= 8 * 3_600_000) {
+          fundingRates[sym] = history[index].rate;
+        }
+      }
+      const cycle = { feeds: stepFeeds, now: barTs, fundingRates };
+      runAiPilotCycleInMemory(aiFilter, cycle);
+      runAiPilotCycleInMemory(aiShadow, cycle);
       trackDd(dd.aiFilter, aiFilter.equity);
       trackDd(dd.aiShadow, aiShadow.equity);
     }
@@ -239,7 +257,7 @@ export async function runFastMultiBotReplay(
     Date.now = realDateNow;
   }
 
-  return [
+  const summaries = [
     buildSummary(
       "model-d-long",
       "Cruise LONG",
@@ -313,4 +331,5 @@ export async function runFastMultiBotReplay(
       dd.aiShadow.maxDd
     ),
   ];
+  return options.aiOnly ? summaries.filter((s) => s.botId.startsWith("ai-pilot-")) : summaries;
 }

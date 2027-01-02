@@ -199,4 +199,21 @@ describe("GET /api/comparison (all 7 bots)", () => {
     expect(md.maxDrawdownPct).toBeLessThan(2.9);
     vi.useRealTimers();
   });
+
+  it("uses the account's high-water mark even when the peak is absent from the chart", async () => {
+    mockModelD = {
+      initialBalance: 10_000,
+      equity: 10_030.85,
+      peakEquity: 10_102.32,
+      positions: [],
+      tradeHistory: [],
+      archive: [],
+      lastUpdated: nowRef.value,
+    };
+    const res = await GET();
+    const body = await res.json();
+    const bot = body.bots.find((b: { id: string }) => b.id === "model-d-long");
+    expect(bot.maxDrawdownPct).toBe(0.71);
+  });
+
 });

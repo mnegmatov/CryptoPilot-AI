@@ -12,7 +12,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "research" / "ai_pilot"))
 
 from indicators import atr_wilder, compute_features, rsi_wilder
-from ml_research import purged_tscv_splits
+from ml_research import label_candidate_outcome, purged_tscv_splits
 from simulator import SimConfig, round_qty
 
 
@@ -67,3 +67,23 @@ def test_round_qty_and_model_schema():
         data = json.loads(champ.read_text(encoding="utf-8"))
         assert data["kind"] == "logistic_regression"
         assert len(data["featureNames"]) == len(data["coefficients"]) == len(data["scalerMean"])
+
+def test_long_and_short_swing_labels_do_not_use_a_fixed_profit_target():
+    candles = pd.DataFrame({
+        "timestamp": np.arange(4) * 14_400_000,
+        "open": [100., 100., 103., 101.],
+        "high": [100., 103., 103., 101.],
+        "low": [100., 100., 101., 100.],
+        "close": [100., 103., 101., 101.],
+    })
+    mirrored = candles.copy()
+    mirrored["open"] = 200 - candles["open"]
+    mirrored["high"] = 200 - candles["low"]
+    mirrored["low"] = 200 - candles["high"]
+    mirrored["close"] = 200 - candles["close"]
+    funding = {"BTCUSDT": (np.array([0]), np.array([0.0]))}
+    args = (1., "swing5", "BTCUSDT", funding)
+    long_result = label_candidate_outcome(candles, 0, "LONG", *args, fee_rate=0., slip_rate=0.)
+    short_result = label_candidate_outcome(mirrored, 0, "SHORT", *args, fee_rate=0., slip_rate=0.)
+    assert long_result == short_result
+    assert long_result[2] == 3

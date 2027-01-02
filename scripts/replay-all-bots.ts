@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { runFastMultiBotReplay } from "../src/core/paper/fast-replay";
+import { BOT_UNIVERSE } from "../src/core/paper/universe";
 import type { Candle } from "../src/core/types";
 
 function parseDaysArg(argv: string[]): number {
@@ -39,7 +40,10 @@ function loadCsvCandles(filePath: string): Candle[] {
 }
 
 async function main() {
-  const days = parseDaysArg(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  const days = parseDaysArg(argv);
+  const aiOnly = argv.includes("--autopilot");
+  const suffix = aiOnly ? "_4h_spot.csv" : "_4h_2021_present.csv";
   const maxBars = days * 6; // 6 x 4H candles per day
   const dataDir = path.join(process.cwd(), "data", "historical");
 
@@ -50,25 +54,45 @@ async function main() {
 
   const files = fs
     .readdirSync(dataDir)
-    .filter((f) => f.endsWith("_4h_2021_present.csv"))
+    .filter((f) => f.endsWith(suffix))
     .sort();
 
   if (files.length === 0) {
-    console.error(`No *_4h_2021_present.csv files found in ${dataDir}`);
+    console.error(`No *${suffix} files found in ${dataDir}`);
     process.exit(1);
   }
 
   const feeds: Record<string, Candle[]> = {};
   for (const file of files) {
-    const symbol = file.replace("_4h_2021_present.csv", "").toUpperCase();
+    const symbol = file.replace(suffix, "").toUpperCase();
+    if (aiOnly && !BOT_UNIVERSE.some((asset) => asset === symbol)) continue;
     feeds[symbol] = loadCsvCandles(path.join(dataDir, file));
   }
 
+  const funding: Record<string, Array<{ timestamp: number; rate: number }>> = {};
+  if (aiOnly) {
+    for (const symbol of BOT_UNIVERSE) {
+      if (!feeds[symbol]?.length) throw new Error(`Missing historical candles for ${symbol}`);
+      const file = path.join(dataDir, `${symbol}_funding.csv`);
+      if (!fs.existsSync(file)) continue;
+      funding[symbol] = fs.readFileSync(file, "utf-8").split(/\r?\n/).flatMap((line) => {
+        const [rawTimestamp, rawRate] = line.split(",");
+        const timestamp = Number(rawTimestamp);
+        const rate = Number(rawRate);
+        return timestamp > 0 && Number.isFinite(rate) ? [{ timestamp, rate }] : [];
+      }).sort((a, b) => a.timestamp - b.timestamp);
+    }
+    const timestamps = Object.values(feeds).map((bars) => new Set(bars.map((bar) => bar.timestamp)));
+    const common = [...timestamps[0]].filter((t) => timestamps.every((series) => series.has(t)));
+    const window = common.slice(Math.max(210, common.length - maxBars));
+    if (window.length === 0) throw new Error("No common replay window after warmup");
+    console.log(`4H open marks UTC: ${new Date(window[0]).toISOString()} to ${new Date(window.at(-1)!).toISOString()}`);
+  }
   const startedAt = Date.now();
-  const summaries = await runFastMultiBotReplay(feeds, { warmupBars: 210, maxBars });
+  const summaries = await runFastMultiBotReplay(feeds, { warmupBars: 210, maxBars, aiOnly, funding });
   const elapsedSec = ((Date.now() - startedAt) / 1000).toFixed(2);
 
-  console.log(`\nFast 7-bot replay (${Object.keys(feeds).join(", ")}, last ${days} days / ${maxBars} 4H bars) — ${elapsedSec}s\n`);
+  console.log(`\n${aiOnly ? "Autopilot comparison" : "Fast 7-bot replay"} (${Object.keys(feeds).join(", ")}, last ${days} days / ${maxBars} 4H bars) — ${elapsedSec}s\n`);
   console.table(
     summaries.map((s) => ({
       Bot: s.label,

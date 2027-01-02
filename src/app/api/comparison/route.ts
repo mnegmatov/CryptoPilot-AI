@@ -7,6 +7,7 @@ import { getAiPilotAccount } from "@/core/ai-pilot/storage";
 import { fetchBinanceBatchTickers } from "@/core/data/binance";
 import {
   buildBotEquityCurve,
+  sampleEquityCurve,
   readAllBotsEquityHistory,
   type EquityPoint,
 } from "@/core/paper/equity-history";
@@ -250,7 +251,12 @@ export async function GET() {
   for (const bot of bots) {
     const entry = accountById[bot.id];
     const acc = entry?.account;
-    bot.equityCurve = buildBotEquityCurve({
+    const lastReset = (acc?.archive ?? []).reduce(
+      (latest: number, cycle: { source: string; recordedAt: number }) =>
+        cycle.source === "reset" ? Math.max(latest, cycle.recordedAt) : latest,
+      0
+    );
+    const fullCurve = buildBotEquityCurve({
       initialBalance: bot.initialBalance,
       currentEquity: bot.equity,
       startedAt: bot.startedAt,
@@ -259,10 +265,15 @@ export async function GET() {
       storedPoints: storedHistory?.[bot.id] ?? [],
       extraPoints: entry?.extra ?? [],
       now,
+      fullResolution: true,
+      historyStart: Math.max(acc?.startedAt ?? 0, lastReset),
     });
-    if (bot.equity !== null && bot.equityCurve.length > 0) {
-      const curveDd = computeMaxDrawdownPctFromCurve(bot.initialBalance, bot.equityCurve);
-      bot.maxDrawdownPct = Number(Math.max(bot.maxDrawdownPct ?? 0, curveDd).toFixed(2));
+    bot.equityCurve = sampleEquityCurve(fullCurve);
+    if (bot.equity !== null) {
+      const curveDd = computeMaxDrawdownPctFromCurve(bot.initialBalance, fullCurve);
+      const peak = Number(acc?.peakEquity);
+      const currentDd = peak > 0 ? ((peak - bot.equity) / peak) * 100 : 0;
+      bot.maxDrawdownPct = Number(Math.max(bot.maxDrawdownPct ?? 0, curveDd, currentDd).toFixed(2));
     }
   }
 

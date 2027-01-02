@@ -109,19 +109,19 @@ def main() -> None:
                 core_rows.append(m)
     pd.DataFrame(core_rows).to_csv(OUT_DIR / "existing_bots_core3.csv", index=False)
 
-    # 3. Rank strategies by Train/Val/OOS stability
+    # 3. Select on Train/Val. OOS metrics are reported, never ranked on.
     val = df_all[df_all["split"] == "VAL"].set_index("strategy")
     oos = df_all[df_all["split"] == "OOS"].set_index("strategy")
     trn = df_all[df_all["split"] == "TRAIN"].set_index("strategy")
     ranked = []
     for s in trn.index.intersection(val.index).intersection(oos.index):
         tm, vm, om = trn.loc[s], val.loc[s], oos.loc[s]
-        if int(tm["trades"]) + int(vm["trades"]) + int(om["trades"]) < 60:
+        if int(tm["trades"]) + int(vm["trades"]) < 60:
             continue
-        avg_pf = (float(tm["profit_factor"]) + float(vm["profit_factor"]) + float(om["profit_factor"])) / 3.0
-        avg_sh = (float(tm["sharpe"]) + float(vm["sharpe"]) + float(om["sharpe"])) / 3.0
-        max_dd = max(float(tm["max_drawdown_pct"]), float(vm["max_drawdown_pct"]), float(om["max_drawdown_pct"]))
-        comp = avg_sh * 0.5 + (min(avg_pf, 3.0) - 1.0) * 1.2 + float(om["sharpe"]) * 0.5 - max(0.0, max_dd - 10.0) * 0.25
+        avg_pf = (float(tm["profit_factor"]) + float(vm["profit_factor"])) / 2.0
+        avg_sh = (float(tm["sharpe"]) + float(vm["sharpe"])) / 2.0
+        max_dd = max(float(tm["max_drawdown_pct"]), float(vm["max_drawdown_pct"]))
+        comp = avg_sh * 0.5 + (min(avg_pf, 3.0) - 1.0) * 1.2 + float(vm["sharpe"]) * 0.5 - max(0.0, max_dd - 10.0) * 0.25
         ranked.append({
             "strategy": s, "base_strategy": str(om["base_strategy"]), "mode": str(om["mode"]),
             "train_ret": float(tm["total_return_pct"]), "train_pf": float(tm["profit_factor"]), "train_dd": float(tm["max_drawdown_pct"]), "train_trades": int(tm["trades"]),
@@ -131,7 +131,7 @@ def main() -> None:
         })
     rdf = pd.DataFrame(ranked).sort_values("composite_score", ascending=False)
     rdf.to_csv(OUT_DIR / "strategy_rankings.csv", index=False)
-    print("\nTop 10 strategies (risk-adjusted Train/Val/OOS stability):")
+    print("\nTop 10 strategies (risk-adjusted Train/Val ranking; OOS shown for evaluation):")
     print(rdf.head(10)[["strategy", "train_pf", "val_pf", "oos_pf", "oos_ret", "oos_dd", "oos_sharpe", "oos_trades", "composite_score"]].to_string(index=False))
 
     # 4. Benchmarks
